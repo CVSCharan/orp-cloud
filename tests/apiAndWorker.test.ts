@@ -1,0 +1,299 @@
+import { describe, expect, it } from "bun:test";
+import { randomBytes } from "node:crypto";
+import { createApp } from "../src/api/app";
+import { loadConfig } from "../src/config";
+import { InMemoryRepository } from "../src/db/repository";
+import { createAccessToken } from "../src/security/auth";
+import { processNextJob } from "../src/worker/runner";
+
+function makeConfig() {
+  return loadConfig({
+    JWT_SECRET: "test-jwt-secret-with-at-least-32-bytes",
+    ORP_MASTER_KEY: randomBytes(32).toString("base64url"),
+    IP_HASH_SALT: "test-salt",
+    DEMO_OPENROUTER_API_KEY: "sk-or-v1-demopoolkey1234567890",
+    DEMO_DAILY_CAP_USD: "1.0",
+    DEMO_MAX_CHATS_PER_IP: "1",
+    DEMO_MAX_QUERIES_PER_IP: "1",
+  });
+}
+
+function makeMockFetch(captured: Array<{ headers: Headers; body: Record<string, unknown> }>) {
+  return (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    captured.push({ headers, body });
+    return new Response(
+      JSON.stringify({
+        id: "gen-cloud-123",
+        model: body.model,
+        choices: [{ message: { role: "assistant", content: "ok" } }],
+        usage: {
+          prompt_tokens: 120,
+          completion_tokens: 30,
+          cost: 0.0025,
+          prompt_tokens_details: { cached_tokens: 40 },
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+}
+
+describe("ORP Cloud Control Plane & Worker", () => {
+  it("enforces 1 chat + 1 query per IP for unauthenticated demo traffic", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const captured: Array<{ headers: Headers; body: Record<string, unknown> }> = [];
+    const app = createApp({ repo, config, fetchImpl: makeMockFetch(captured) });
+
+    const health = await app.request("/health");
+    expect(health.status).toBe(200);
+    expect((await health.json()).status).toBe("ok");
+
+    const r1 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.10" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "chat",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(r1.status).toBe(200);
+
+    const r2 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.10" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "chat",
+        messages: [{ role: "user", content: "hi again" }],
+      }),
+    });
+    expect(r2.status).toBe(429);
+    expect((await r2.json()).detail.error).toBe("demo_quota_exceeded");
+
+    const r3 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.10" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "search" }],
+      }),
+    });
+    expect(r3.status).toBe(200);
+
+    const r4 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.10" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "search 2" }],
+      }),
+    });
+    expect(r4.status).toBe(429);
+  });
+
+  it("supports authenticated BYOK vault, secret redaction, and FinOps spend", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const captured: Array<{ headers: Headers; body: Record<string, unknown> }> = [];
+    const app = createApp({ repo, config, fetchImpl: makeMockFetch(captured) });
+
+    const token = await createAccessToken({
+      userId: "11111111-1111-1111-1111-111111111111",
+      email: "dev@example.com",
+      role: "member",
+      jwtSecret: config.jwtSecret,
+    });
+    const authHeaders = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const putRes = await app.request("/api/keys", {
+      method: "PUT",
+      headers: authHeaders,
+      body: JSON.stringify({ api_key: "sk-or-v1-userbyoksecret999988887777" }),
+    });
+    expect(putRes.status).toBe(200);
+    expect((await putRes.json()).key_prefix).toBe("sk-or-v1-...7777");
+
+    const chatRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        model: "anthropic/claude-sonnet-4",
+        messages: [{ role: "user", content: "Check AKIAIOSFODNN7EXAMPLE" }],
+      }),
+    });
+    expect(chatRes.status).toBe(200);
+    expect(chatRes.headers.get("x-orp-redactions")).toBe("1");
+    expect(captured[0].headers.get("authorization")).toBe(
+      "Bearer sk-or-v1-userbyoksecret999988887777",
+    );
+    expect(JSON.stringify(captured[0].body.messages)).toContain("[REDACTED:AWS_ACCESS_KEY]");
+
+    const spendRes = await app.request("/api/spend", { headers: authHeaders });
+    const spend = await spendRes.json();
+    expect(spend.monthly_spend_usd).toBe(0.0025);
+    expect(spend.recent_requests[0].cached_tokens).toBe(40);
+  });
+
+  it("handles review & turbo Cloud Runner modes with tenant isolation", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const app = createApp({ repo, config });
+
+    const tokenA = await createAccessToken({
+      userId: "11111111-1111-1111-1111-111111111111",
+      email: "a@example.com",
+      role: "member",
+      jwtSecret: config.jwtSecret,
+    });
+    const tokenB = await createAccessToken({
+      userId: "22222222-2222-2222-2222-222222222222",
+      email: "b@example.com",
+      role: "member",
+      jwtSecret: config.jwtSecret,
+    });
+
+    const createRes = await app.request("/api/jobs", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        repo_url: "https://github.com/CVSCharan/orp-gateway",
+        branch: "main",
+        mode: "review",
+        prompt: "Add health check",
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const reviewJob = await createRes.json();
+    expect(reviewJob.status).toBe("queued");
+
+    const forbiddenGet = await app.request(`/api/jobs/${reviewJob.id}`, {
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    expect(forbiddenGet.status).toBe(404);
+
+    const processedReview = await processNextJob(repo);
+    expect(processedReview?.status).toBe("awaiting_review");
+
+    const approveRes = await app.request(`/api/jobs/${reviewJob.id}/approve`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
+    expect(approveRes.status).toBe(200);
+    expect((await approveRes.json()).status).toBe("completed");
+
+    const turboRes = await app.request("/api/jobs", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        repo_url: "https://github.com/CVSCharan/orp-gateway",
+        branch: "main",
+        mode: "turbo",
+        prompt: "Fix typo",
+      }),
+    });
+    const turboJob = await turboRes.json();
+    const processedTurbo = await processNextJob(repo);
+    expect(processedTurbo?.id).toBe(turboJob.id);
+    expect(processedTurbo?.status).toBe("completed");
+    expect(processedTurbo?.prUrl).toBe("https://github.com/CVSCharan/orp-gateway/pull/1");
+  });
+
+  it("exposes /api/demo/quota and enforces admin RBAC on /api/admin/*", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const captured: Array<{ headers: Headers; body: Record<string, unknown> }> = [];
+    const app = createApp({ repo, config, fetchImpl: makeMockFetch(captured) });
+
+    await repo.upsertUser("11111111-1111-1111-1111-111111111111", "member@example.com", "member");
+
+    // Demo user starts with 0/1 chat and 0/1 query
+    const qBefore = await app.request("/api/demo/quota", {
+      headers: { "x-forwarded-for": "198.51.100.42" },
+    });
+    expect(qBefore.status).toBe(200);
+    expect(await qBefore.json()).toMatchObject({
+      chats_used: 0,
+      chats_max: 1,
+      queries_used: 0,
+      queries_max: 1,
+    });
+
+    // Consume 1 demo chat
+    await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "198.51.100.42" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "chat",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+
+    const qAfter = await app.request("/api/demo/quota", {
+      headers: { "x-forwarded-for": "198.51.100.42" },
+    });
+    expect((await qAfter.json()).chats_used).toBe(1);
+
+    // Unauthenticated & member callers are blocked from admin endpoints
+    expect((await app.request("/api/admin/overview")).status).toBe(401);
+
+    const memberToken = await createAccessToken({
+      userId: "11111111-1111-1111-1111-111111111111",
+      email: "member@example.com",
+      role: "member",
+      jwtSecret: config.jwtSecret,
+    });
+    expect(
+      (
+        await app.request("/api/admin/overview", {
+          headers: { Authorization: `Bearer ${memberToken}` },
+        })
+      ).status,
+    ).toBe(403);
+
+    // Admin caller can inspect overview, reset demo IP quota, and update user cap/role
+    const adminToken = await createAccessToken({
+      userId: "99999999-9999-9999-9999-999999999999",
+      email: "admin@example.com",
+      role: "admin",
+      jwtSecret: config.jwtSecret,
+    });
+    const adminHeaders = {
+      Authorization: `Bearer ${adminToken}`,
+      "Content-Type": "application/json",
+    };
+
+    const overviewRes = await app.request("/api/admin/overview", { headers: adminHeaders });
+    expect(overviewRes.status).toBe(200);
+    const overview = await overviewRes.json();
+    expect(overview.demo_quotas.length).toBe(1);
+    const ipHash = overview.demo_quotas[0].ip_hash as string;
+
+    const resetRes = await app.request(`/api/admin/quotas/${ipHash}/reset`, {
+      method: "POST",
+      headers: adminHeaders,
+    });
+    expect(resetRes.status).toBe(200);
+    expect((await resetRes.json()).reset).toBe(true);
+
+    const patchRes = await app.request(
+      "/api/admin/users/11111111-1111-1111-1111-111111111111",
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ role: "admin", monthly_cap_usd: 50 }),
+      },
+    );
+    expect(patchRes.status).toBe(200);
+    expect(await patchRes.json()).toMatchObject({ role: "admin", monthly_cap_usd: 50 });
+  });
+});

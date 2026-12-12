@@ -1,0 +1,449 @@
+import { zValidator } from "@hono/zod-validator";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { z } from "zod";
+import type { AppConfig } from "../config";
+import type { CloudJobRecord, CloudRepository } from "../db/repository";
+import { type AuthenticatedActor, AuthError, resolveActor } from "../security/auth";
+import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../security/crypto";
+import { redactMessages } from "../security/secretGuard";
+
+const ByokKeySchema = z.object({
+  api_key: z.string().min(12).max(256),
+});
+
+const ChatCompletionSchema = z.object({
+  model: z.string().min(1).default("openrouter/auto"),
+  messages: z.array(z.record(z.unknown())).min(1),
+  stream: z.boolean().default(false),
+  kind: z.enum(["chat", "query"]).default("chat"),
+  max_tokens: z.number().int().min(1).max(128_000).optional(),
+  temperature: z.number().min(0).max(2).optional(),
+});
+
+const CreateJobSchema = z.object({
+  repo_url: z.string().min(8).max(512),
+  branch: z.string().min(1).max(128).default("main"),
+  mode: z.enum(["turbo", "review"]).default("review"),
+  prompt: z.string().min(4).max(16_000),
+});
+
+const AdminUserPatchSchema = z
+  .object({
+    role: z.enum(["admin", "member", "demo"]).optional(),
+    monthly_cap_usd: z.number().min(0).max(10_000).optional(),
+  })
+  .refine((v) => v.role !== undefined || v.monthly_cap_usd !== undefined, {
+    message: "Provide at least one field to update.",
+  });
+
+function serializeJob(job: CloudJobRecord) {
+  return {
+    id: job.id,
+    user_id: job.userId,
+    repo_url: job.repoUrl,
+    branch: job.branch,
+    mode: job.mode,
+    prompt: job.prompt,
+    status: job.status,
+    diff_summary: job.diffSummary,
+    pr_url: job.prUrl,
+    error_message: job.errorMessage,
+    created_at: job.createdAt.toISOString(),
+    updated_at: job.updatedAt.toISOString(),
+  };
+}
+
+export function createApp(deps: {
+  repo: CloudRepository;
+  config: AppConfig;
+  fetchImpl?: typeof fetch;
+}) {
+  const { repo, config } = deps;
+  const fetchFn = deps.fetchImpl ?? fetch;
+
+  const app = new Hono<{
+    Variables: {
+      actor: AuthenticatedActor;
+    };
+  }>();
+
+  app.use(
+    "*",
+    cors({
+      origin: config.corsOriginList,
+      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowHeaders: ["Authorization", "Content-Type", "X-Orp-Mode"],
+      credentials: true,
+    }),
+  );
+
+  app.use("*", async (c, next) => {
+    try {
+      const actor = await resolveActor(c.req.raw.headers, {
+        jwtSecret: config.jwtSecret,
+        ipHashSalt: config.ipHashSalt,
+      });
+      c.set("actor", actor);
+      await next();
+    } catch (err) {
+      if (err instanceof AuthError) {
+        return c.json({ detail: err.message }, 401);
+      }
+      throw err;
+    }
+  });
+
+  function requireAuth(actor: AuthenticatedActor): actor is AuthenticatedActor & { userId: string } {
+    return actor.isAuthenticated && actor.userId !== null;
+  }
+
+  app.get("/health", async (c) => {
+    const dbOk = await repo.ping();
+    return c.json({ status: dbOk ? "ok" : "degraded", version: "0.1.0", db: dbOk });
+  });
+
+  app.get("/api/auth/me", async (c) => {
+    const actor = c.get("actor");
+    const keyRec = actor.userId ? await repo.getUserKey(actor.userId) : null;
+    return c.json({
+      authenticated: actor.isAuthenticated,
+      user_id: actor.userId,
+      email: actor.email,
+      role: actor.role,
+      has_byok_key: keyRec !== null,
+      key_prefix: keyRec?.keyPrefix ?? null,
+    });
+  });
+
+  app.put("/api/keys", zValidator("json", ByokKeySchema), async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const { api_key } = c.req.valid("json");
+    const trimmed = api_key.trim();
+    await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
+    const { nonce, ciphertext } = encryptApiKey(trimmed, config.orpMasterKey, actor.userId);
+    const keyPrefix = maskKeyPrefix(trimmed);
+    await repo.upsertUserKey(actor.userId, keyPrefix, nonce, ciphertext);
+    return c.json({ saved: true, key_prefix: keyPrefix });
+  });
+
+  app.delete("/api/keys", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const deleted = await repo.deleteUserKey(actor.userId);
+    return c.json({ deleted });
+  });
+
+  app.get("/api/spend", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const user = await repo.getUser(actor.userId);
+    const monthlySpend = await repo.getUserMonthlySpendUsd(actor.userId);
+    const recent = await repo.listUserRequests(actor.userId, 25);
+    return c.json({
+      monthly_spend_usd: Number(monthlySpend.toFixed(6)),
+      monthly_cap_usd: user?.monthlyCapUsd ?? 15.0,
+      recent_requests: recent.map((r) => ({
+        generation_id: r.generationId,
+        model: r.model,
+        profile: r.profile,
+        prompt_tokens: r.promptTokens,
+        completion_tokens: r.completionTokens,
+        cached_tokens: r.cachedTokens,
+        cost_usd: r.costUsd,
+        status: r.status,
+        created_at: r.createdAt.toISOString(),
+      })),
+    });
+  });
+
+  app.post("/v1/chat/completions", zValidator("json", ChatCompletionSchema), async (c) => {
+    const actor = c.get("actor");
+    const payload = c.req.valid("json");
+    let upstreamKey: string;
+
+    if (requireAuth(actor)) {
+      const keyRec = await repo.getUserKey(actor.userId);
+      if (!keyRec) {
+        return c.json(
+          { detail: "No BYOK OpenRouter key configured. Add one in Settings -> API Keys." },
+          402,
+        );
+      }
+      upstreamKey = decryptApiKey(
+        keyRec.nonce,
+        keyRec.ciphertext,
+        config.orpMasterKey,
+        actor.userId,
+      );
+      const user = await repo.getUser(actor.userId);
+      if (user && (await repo.getUserMonthlySpendUsd(actor.userId)) >= user.monthlyCapUsd) {
+        return c.json({ detail: "Monthly spend cap reached for your account." }, 402);
+      }
+    } else {
+      const { allowed, quota } = await repo.consumeDemoQuota(actor.ipHash, {
+        isChat: payload.kind === "chat",
+        maxChats: config.demoMaxChatsPerIp,
+        maxQueries: config.demoMaxQueriesPerIp,
+      });
+      if (!allowed) {
+        return c.json(
+          {
+            detail: {
+              error: "demo_quota_exceeded",
+              message:
+                "Free demo limit reached (1 chat + 1 query per IP). Sign in with BYOK to continue.",
+              chat_count: quota.chatCount,
+              query_count: quota.queryCount,
+            },
+          },
+          429,
+        );
+      }
+      if ((await repo.getDemoDailySpendUsd()) >= config.demoDailyCapUsd) {
+        return c.json(
+          { detail: "Global daily demo budget exhausted. Sign in with BYOK to continue." },
+          429,
+        );
+      }
+      if (!config.demoOpenrouterApiKey) {
+        return c.json({ detail: "Demo pool key is not configured on this server." }, 503);
+      }
+      upstreamKey = config.demoOpenrouterApiKey;
+    }
+
+    const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
+    const upstreamBody: Record<string, unknown> = {
+      model: payload.model,
+      messages: cleanMessages,
+      stream: payload.stream,
+    };
+    if (payload.max_tokens !== undefined) upstreamBody.max_tokens = payload.max_tokens;
+    if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
+
+    const url = `${config.openrouterBaseUrl.replace(/\/+$/, "")}/chat/completions`;
+    const upstreamRes = await fetchFn(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${upstreamKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://orp-cloud.vercel.app",
+        "X-Title": "ORP Cloud",
+      },
+      body: JSON.stringify(upstreamBody),
+    });
+
+    if (payload.stream) {
+      if (!upstreamRes.ok || !upstreamRes.body) {
+        const errText = await upstreamRes.text();
+        return c.json({ detail: errText }, upstreamRes.status as 400);
+      }
+      await repo.logRequest({
+        userId: actor.userId,
+        ipHash: actor.ipHash,
+        generationId: null,
+        model: payload.model,
+        profile: `cloud/${payload.kind}`,
+        promptTokens: 0,
+        completionTokens: 0,
+        cachedTokens: 0,
+        costUsd: 0,
+        status: "ok",
+      });
+      return new Response(upstreamRes.body, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          "X-Orp-Redactions": String(redactions),
+        },
+      });
+    }
+
+    if (!upstreamRes.ok) {
+      const errText = await upstreamRes.text();
+      return c.json({ detail: errText }, upstreamRes.status as 400);
+    }
+
+    const data = (await upstreamRes.json()) as {
+      id?: string;
+      model?: string;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        cost?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+      };
+    };
+
+    const usage = data.usage ?? {};
+    await repo.logRequest({
+      userId: actor.userId,
+      ipHash: actor.ipHash,
+      generationId: data.id ?? null,
+      model: data.model ?? payload.model,
+      profile: `cloud/${payload.kind}`,
+      promptTokens: Number(usage.prompt_tokens ?? 0),
+      completionTokens: Number(usage.completion_tokens ?? 0),
+      cachedTokens: Number(usage.prompt_tokens_details?.cached_tokens ?? 0),
+      costUsd: Number(usage.cost ?? 0),
+      status: "ok",
+    });
+
+    return c.json(data, 200, { "X-Orp-Redactions": String(redactions) });
+  });
+
+  app.post("/api/jobs", zValidator("json", CreateJobSchema), async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const payload = c.req.valid("json");
+    await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
+    const job = await repo.createJob(
+      actor.userId,
+      payload.repo_url,
+      payload.branch,
+      payload.mode,
+      payload.prompt,
+    );
+    return c.json(serializeJob(job), 201);
+  });
+
+  app.get("/api/jobs", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const jobs = await repo.listJobs(actor.userId);
+    return c.json({ jobs: jobs.map(serializeJob) });
+  });
+
+  app.get("/api/jobs/:id", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const job = await repo.getJob(actor.userId, c.req.param("id"));
+    if (!job) {
+      return c.json({ detail: "Job not found." }, 404);
+    }
+    return c.json(serializeJob(job));
+  });
+
+  app.post("/api/jobs/:id/approve", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const job = await repo.getJob(actor.userId, c.req.param("id"));
+    if (!job) {
+      return c.json({ detail: "Job not found." }, 404);
+    }
+    if (job.status !== "awaiting_review") {
+      return c.json(
+        { detail: `Job is '${job.status}', expected 'awaiting_review'.` },
+        409,
+      );
+    }
+    const updated = await repo.updateJob(job.id, { status: "completed" });
+    return c.json(serializeJob(updated!));
+  });
+
+  app.get("/api/demo/quota", async (c) => {
+    const actor = c.get("actor");
+    const quota = await repo.getDemoQuota(actor.ipHash);
+    const dailySpend = await repo.getDemoDailySpendUsd();
+    return c.json({
+      chats_used: quota?.chatCount ?? 0,
+      chats_max: config.demoMaxChatsPerIp,
+      queries_used: quota?.queryCount ?? 0,
+      queries_max: config.demoMaxQueriesPerIp,
+      daily_demo_spend_usd: Number(dailySpend.toFixed(6)),
+      daily_demo_cap_usd: config.demoDailyCapUsd,
+    });
+  });
+
+  app.get("/api/admin/overview", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    if (actor.role !== "admin") {
+      return c.json({ detail: "Admin role required." }, 403);
+    }
+    const [demoDailySpendUsd, demoQuotas, users, jobs] = await Promise.all([
+      repo.getDemoDailySpendUsd(),
+      repo.listDemoQuotas(50),
+      repo.listAllUsers(50),
+      repo.listAllJobs(50),
+    ]);
+    return c.json({
+      demo_daily_spend_usd: Number(demoDailySpendUsd.toFixed(6)),
+      demo_daily_cap_usd: config.demoDailyCapUsd,
+      demo_quotas: demoQuotas.map((q) => ({
+        ip_hash: q.ipHash,
+        chat_count: q.chatCount,
+        query_count: q.queryCount,
+        last_seen_at: q.lastSeenAt.toISOString(),
+      })),
+      users: users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        role: u.role,
+        monthly_cap_usd: u.monthlyCapUsd,
+        created_at: u.createdAt.toISOString(),
+      })),
+      jobs: jobs.map(serializeJob),
+    });
+  });
+
+  app.post("/api/admin/quotas/:ipHash/reset", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    if (actor.role !== "admin") {
+      return c.json({ detail: "Admin role required." }, 403);
+    }
+    const reset = await repo.resetDemoQuota(c.req.param("ipHash"));
+    return c.json({ reset });
+  });
+
+  app.patch(
+    "/api/admin/users/:userId",
+    zValidator("json", AdminUserPatchSchema),
+    async (c) => {
+      const actor = c.get("actor");
+      if (!requireAuth(actor)) {
+        return c.json({ detail: "Authentication required." }, 401);
+      }
+      if (actor.role !== "admin") {
+        return c.json({ detail: "Admin role required." }, 403);
+      }
+      const body = c.req.valid("json");
+      const updated = await repo.updateUserRoleAndCap(c.req.param("userId"), {
+        role: body.role,
+        monthlyCapUsd: body.monthly_cap_usd,
+      });
+      if (!updated) {
+        return c.json({ detail: "User not found." }, 404);
+      }
+      return c.json({
+        id: updated.id,
+        email: updated.email,
+        role: updated.role,
+        monthly_cap_usd: updated.monthlyCapUsd,
+      });
+    },
+  );
+
+  return app;
+}

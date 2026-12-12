@@ -1,0 +1,29 @@
+{
+  "name": "orp-cloud",
+  "version": "0.1.0",
+  "description": "Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox runner for ORP.",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "worker": "bun src/worker/cli.ts",
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.4.3",
+    "drizzle-orm": "^0.40.0",
+    "hono": "^4.7.0",
+    "jose": "^6.0.8",
+    "pg": "^8.14.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.4",
+    "@types/pg": "^8.11.11",
+    "drizzle-kit": "^0.30.5",
+    "typescript": "^5.8.2"
+  }
+}
