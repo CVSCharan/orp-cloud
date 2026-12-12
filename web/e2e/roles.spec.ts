@@ -79,5 +79,9 @@ test.describe("ORP Cloud Role-Aware Console (Demo / Member / Admin)", () => {
     await expect(resetBtn).toBeVisible();
     await resetBtn.click();
     await expect(page.getByText(/Reset demo IP quota/i)).toBeVisible();
+
+    await expect(page.getByText("Users & Monthly Caps")).toBeVisible();
+    await page.getByRole("button", { name: "+$10 Cap" }).first().click();
+    await expect(page.getByText(/Updated user/i)).toBeVisible();
   });
 });

@@ -296,4 +296,40 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(patchRes.status).toBe(200);
     expect(await patchRes.json()).toMatchObject({ role: "admin", monthly_cap_usd: 50 });
   });
+
+  it("streams job status over SSE via GET /api/jobs/:id/stream", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const app = createApp({ repo, config });
+    const token = await createAccessToken({
+      userId: "11111111-1111-1111-1111-111111111111",
+      email: "dev@example.com",
+      role: "member",
+      jwtSecret: config.jwtSecret,
+    });
+
+    const job = await (
+      await app.request("/api/jobs", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repo_url: "https://github.com/CVSCharan/orp-gateway",
+          branch: "main",
+          mode: "review",
+          prompt: "Stream test",
+        }),
+      })
+    ).json();
+
+    await processNextJob(repo);
+
+    const sseRes = await app.request(`/api/jobs/${job.id}/stream`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get("content-type")).toContain("text/event-stream");
+    const body = await sseRes.text();
+    expect(body).toContain("event: status");
+    expect(body).toContain("awaiting_review");
+  });
 });

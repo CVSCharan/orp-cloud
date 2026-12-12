@@ -226,6 +226,16 @@ export function App() {
     await refreshState();
   }
 
+  async function patchAdminUser(userId: string, patch: { role?: RoleView; monthly_cap_usd?: number }) {
+    const res = await fetch(`${API_BASE}/api/admin/users/${userId}`, {
+      method: "PATCH",
+      headers: apiHeaders(),
+      body: JSON.stringify(patch),
+    });
+    if (res.ok) setStatusBanner(`Updated user ${userId.slice(0, 8)}...`);
+    await refreshState();
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="border-b border-zinc-800 bg-zinc-900/70 backdrop-blur-md">
@@ -549,6 +559,72 @@ export function App() {
                       </button>
                     </div>
                   ))}
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Users &amp; Monthly Caps
+                    </h3>
+                    {adminOverview.users.map((u) => (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-medium">{u.email}</div>
+                          <div className="font-mono text-[11px] text-zinc-400">
+                            {u.role} · ${u.monthly_cap_usd.toFixed(2)}/mo
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchAdminUser(u.id, {
+                                monthly_cap_usd: u.monthly_cap_usd + 10,
+                              })
+                            }
+                            className="rounded border border-zinc-700 px-2 py-0.5 font-mono text-[11px] hover:bg-zinc-800"
+                          >
+                            +$10 Cap
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void patchAdminUser(u.id, {
+                                role: u.role === "admin" ? "member" : "admin",
+                              })
+                            }
+                            className="rounded border border-zinc-700 px-2 py-0.5 font-mono text-[11px] hover:bg-zinc-800"
+                          >
+                            {u.role === "admin" ? "Demote" : "Promote"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      System-Wide Cloud Jobs ({adminOverview.jobs.length})
+                    </h3>
+                    {adminOverview.jobs.length === 0 ? (
+                      <p className="text-xs text-zinc-500">No cloud jobs queued yet.</p>
+                    ) : (
+                      adminOverview.jobs.map((job) => (
+                        <div
+                          key={job.id}
+                          className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
+                        >
+                          <div className="truncate font-medium">{job.prompt}</div>
+                          <div className="font-mono text-[11px] text-zinc-400">
+                            {job.mode} · {job.status} · {job.repo_url}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </>
             )}

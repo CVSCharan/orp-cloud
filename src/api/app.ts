@@ -357,6 +357,52 @@ export function createApp(deps: {
     return c.json(serializeJob(updated!));
   });
 
+  app.get("/api/jobs/:id/stream", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json({ detail: "Authentication required." }, 401);
+    }
+    const jobId = c.req.param("id");
+    const initial = await repo.getJob(actor.userId, jobId);
+    if (!initial) {
+      return c.json({ detail: "Job not found." }, 404);
+    }
+
+    const encoder = new TextEncoder();
+    const signal = c.req.raw.signal;
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let lastPayload = "";
+        for (let i = 0; i < 60 && !signal.aborted; i += 1) {
+          const current = await repo.getJob(actor.userId, jobId);
+          if (!current) break;
+          const serialized = JSON.stringify(serializeJob(current));
+          if (serialized !== lastPayload) {
+            controller.enqueue(encoder.encode(`event: status\ndata: ${serialized}\n\n`));
+            lastPayload = serialized;
+          }
+          if (
+            current.status === "completed" ||
+            current.status === "failed" ||
+            current.status === "awaiting_review"
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        controller.close();
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+      },
+    });
+  });
+
   app.get("/api/demo/quota", async (c) => {
     const actor = c.get("actor");
     const quota = await repo.getDemoQuota(actor.ipHash);
