@@ -332,4 +332,55 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(body).toContain("event: status");
     expect(body).toContain("awaiting_review");
   });
+
+  it("enforces Cloudflare Turnstile on demo requests when TURNSTILE_SECRET_KEY is set", async () => {
+    const repo = new InMemoryRepository();
+    const config = loadConfig({
+      JWT_SECRET: "test-jwt-secret-with-at-least-32-bytes",
+      ORP_MASTER_KEY: randomBytes(32).toString("base64url"),
+      IP_HASH_SALT: "test-salt",
+      DEMO_OPENROUTER_API_KEY: "sk-or-v1-demopoolkey1234567890",
+      TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+    });
+
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("challenges.cloudflare.com/turnstile")) {
+        const body = String(init?.body ?? "");
+        const ok = body.includes("response=valid-token");
+        return new Response(JSON.stringify({ success: ok }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "gen-ts-1",
+          model: "openrouter/auto",
+          choices: [{ message: { role: "assistant", content: "ok" } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0 },
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const app = createApp({ repo, config, fetchImpl: mockFetch });
+
+    // Missing token -> 403
+    const missingRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.55" },
+      body: JSON.stringify({ model: "openrouter/auto", messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(missingRes.status).toBe(403);
+
+    // Valid token -> 200
+    const okRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "203.0.113.55",
+        "x-turnstile-token": "valid-token",
+      },
+      body: JSON.stringify({ model: "openrouter/auto", messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(okRes.status).toBe(200);
+  });
 });

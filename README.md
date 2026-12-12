@@ -15,6 +15,13 @@ bun run db:migrate
 bun run dev
 ```
 
+## Testing & Verification
+```bash
+bun run typecheck
+bun run test
+cd web && bun install && bun run build && bun run test:e2e
+```
+
 ## Documentation
 - [Cloud Architecture & Security Standards](./docs/architecture.md)
 - [Workspace Cloud Roadmap](../docs/future-cloud-and-roadmap.md)

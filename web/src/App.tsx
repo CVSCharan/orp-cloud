@@ -186,6 +186,31 @@ export function App() {
     await refreshState();
   }
 
+  async function subscribeJobStream(jobId: string) {
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs/${jobId}/stream`, { headers: apiHeaders() });
+      if (!res.ok || !res.body) return;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split("\n\n");
+        buf = parts.pop() ?? "";
+        for (const chunk of parts) {
+          const dataLine = chunk.split("\n").find((l) => l.startsWith("data: "));
+          if (!dataLine) continue;
+          const updated = JSON.parse(dataLine.slice(6)) as CloudJob;
+          setJobs((prev) => prev.map((j) => (j.id === updated.id ? updated : j)));
+        }
+      }
+    } catch {
+      // ignore stream disconnect on unmount/navigation
+    }
+  }
+
   async function enqueueJob() {
     if (!jobPrompt.trim()) return;
     const res = await fetch(`${API_BASE}/api/jobs`, {
@@ -199,12 +224,15 @@ export function App() {
       }),
     });
     if (res.ok) {
+      const created = (await res.json()) as CloudJob;
       setJobPrompt("");
       setStatusBanner(`Queued ${jobMode} sandbox job`);
-    } else {
-      const err = await res.json();
-      setStatusBanner(err.detail || "Failed to enqueue job");
+      await refreshState();
+      void subscribeJobStream(created.id);
+      return;
     }
+    const err = await res.json();
+    setStatusBanner(err.detail || "Failed to enqueue job");
     await refreshState();
   }
 

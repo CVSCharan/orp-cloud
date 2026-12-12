@@ -7,6 +7,7 @@ import type { CloudJobRecord, CloudRepository } from "../db/repository";
 import { type AuthenticatedActor, AuthError, resolveActor } from "../security/auth";
 import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../security/crypto";
 import { redactMessages } from "../security/secretGuard";
+import { verifyTurnstileToken } from "../security/turnstile";
 
 const ByokKeySchema = z.object({
   api_key: z.string().min(12).max(256),
@@ -19,6 +20,7 @@ const ChatCompletionSchema = z.object({
   kind: z.enum(["chat", "query"]).default("chat"),
   max_tokens: z.number().int().min(1).max(128_000).optional(),
   temperature: z.number().min(0).max(2).optional(),
+  cf_turnstile_token: z.string().optional(),
 });
 
 const CreateJobSchema = z.object({
@@ -73,7 +75,7 @@ export function createApp(deps: {
     cors({
       origin: config.corsOriginList,
       allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-      allowHeaders: ["Authorization", "Content-Type", "X-Orp-Mode"],
+      allowHeaders: ["Authorization", "Content-Type", "X-Orp-Mode", "X-Turnstile-Token"],
       credentials: true,
     }),
   );
@@ -188,6 +190,14 @@ export function createApp(deps: {
         return c.json({ detail: "Monthly spend cap reached for your account." }, 402);
       }
     } else {
+      const turnstileOk = await verifyTurnstileToken({
+        secretKey: config.turnstileSecretKey,
+        token: payload.cf_turnstile_token ?? c.req.header("x-turnstile-token"),
+        fetchImpl: fetchFn,
+      });
+      if (!turnstileOk) {
+        return c.json({ detail: "Turnstile verification failed for demo request." }, 403);
+      }
       const { allowed, quota } = await repo.consumeDemoQuota(actor.ipHash, {
         isChat: payload.kind === "chat",
         maxChats: config.demoMaxChatsPerIp,
