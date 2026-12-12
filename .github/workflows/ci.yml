@@ -22,8 +22,12 @@ jobs:
         run: bun run typecheck
 
       - name: Backend unit & integration tests
-        run: bun test
+        run: bun run test
 
       - name: Install & build web SPA
         working-directory: web
         run: bun install && bun run build
+
+      - name: Install Playwright & run Role-Aware E2E tests
+        working-directory: web
+        run: bunx playwright install chromium && bun run test:e2e
