@@ -1,8 +1,7 @@
 export function DottedMeter({
   percent,
-  dots = 24,
-  activeClass = "bg-emerald-500",
-  inactiveClass = "bg-zinc-300 dark:bg-zinc-800",
+  activeClass = "bg-gradient-to-r from-emerald-500 to-teal-400",
+  inactiveClass = "bg-zinc-200/90 dark:bg-zinc-800/90",
   title,
 }: {
   percent: number;
@@ -12,24 +11,19 @@ export function DottedMeter({
   title?: string;
 }) {
   const clamped = Math.max(0, Math.min(100, percent));
-  const filled = Math.round((clamped / 100) * dots);
   return (
     <div
       title={title}
-      className="flex w-full items-center justify-between gap-[3px] rounded-full border border-zinc-200 bg-zinc-100/80 px-2 py-1 dark:border-zinc-800/80 dark:bg-zinc-950/60"
+      className={`relative h-2 w-full overflow-hidden rounded-full ${inactiveClass}`}
       role="progressbar"
       aria-valuenow={clamped}
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      {Array.from({ length: dots }, (_, i) => (
-        <span
-          key={i}
-          className={`h-1.5 w-1.5 rounded-full transition-colors ${
-            i < filled ? activeClass : inactiveClass
-          }`}
-        />
-      ))}
+      <div
+        className={`h-full rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-all duration-300 ease-out ${activeClass}`}
+        style={{ width: `${clamped}%` }}
+      />
     </div>
   );
 }
