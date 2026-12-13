@@ -25,8 +25,9 @@ export function PlatformFooter() {
             <span>ORP Platform</span>
           </div>
           <p className="max-w-sm text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Zero-markup OpenRouter FinOps gateway, outbound secret firewall, and isolated agent
-            runner—run locally on 127.0.0.1:4000 or self-host for teams.
+            Zero-markup OpenRouter FinOps gateway, outbound secret firewall, and
+            isolated agent runner—run locally on 127.0.0.1:4000 or self-host for
+            teams.
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
             <a
@@ -38,8 +39,8 @@ export function PlatformFooter() {
               <Layers className="h-3.5 w-3.5" /> MIT License
             </a>
             <span className="inline-flex items-center gap-1">
-              <Bot className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> Built for AI
-              Coding Agents
+              <Bot className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />{" "}
+              Built for AI Coding Agents
             </span>
           </div>
         </div>
@@ -51,22 +52,34 @@ export function PlatformFooter() {
             </div>
             <ul className="space-y-2 text-zinc-600 dark:text-zinc-400">
               <li>
-                <a href="#features" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
+                <a
+                  href="#features"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
                   Features
                 </a>
               </li>
               <li>
-                <a href="#live-demo" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
+                <a
+                  href="#live-demo"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
                   Live Demo
                 </a>
               </li>
               <li>
-                <a href="#security" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
+                <a
+                  href="#security"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
                   Security
                 </a>
               </li>
               <li>
-                <a href="#docs" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
+                <a
+                  href="#docs"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
                   Quickstart &amp; Docs
                 </a>
               </li>
@@ -107,7 +120,10 @@ export function PlatformFooter() {
                 </a>
               </li>
               <li>
-                <a href="#roadmap" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
+                <a
+                  href="#roadmap"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
                   Roadmap
                 </a>
               </li>
@@ -164,7 +180,7 @@ export function PlatformFooter() {
           aria-hidden="true"
           className="relative text-center text-[clamp(2.4rem,10.5vw,9.25rem)] font-bold tracking-tighter leading-[0.88] text-zinc-200 transition-colors duration-300 dark:text-zinc-900 [mask-image:linear-gradient(to_bottom,black_55%,transparent_100%)]"
         >
-          ORP PLATFORM
+          ORP
           <span
             className="pointer-events-none absolute inset-0 bg-clip-text text-transparent transition-opacity duration-300"
             style={{
@@ -172,7 +188,7 @@ export function PlatformFooter() {
               backgroundImage: `radial-gradient(260px circle at ${spot.x}% ${spot.y}%, rgba(16,185,129,0.75), rgba(16,185,129,0.12) 45%, transparent 72%)`,
             }}
           >
-            ORP PLATFORM
+            ORP
           </span>
         </div>
       </div>
