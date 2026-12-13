@@ -216,30 +216,30 @@ export function ArchitectureCanvas() {
         onClick={() => setSelectedId(id)}
         className={`relative z-10 w-full rounded-xl border p-3 text-left transition ${
           active
-            ? "border-emerald-500 bg-emerald-500/10 shadow-[0_0_24px_-6px_rgba(16,185,129,0.55)]"
-            : "border-zinc-800 bg-zinc-950/90 hover:border-zinc-600"
+            ? "border-emerald-500 bg-emerald-500/10 shadow-[0_0_24px_-6px_rgba(16,185,129,0.35)] dark:shadow-[0_0_24px_-6px_rgba(16,185,129,0.55)]"
+            : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/90 dark:hover:border-zinc-600"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
             {spec.lane}
           </span>
-          <Icon className={`h-3.5 w-3.5 ${active ? "text-emerald-400" : "text-zinc-400"}`} />
+          <Icon className={`h-3.5 w-3.5 ${active ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"}`} />
         </div>
-        <div className="mt-1.5 text-xs font-semibold text-zinc-100">{spec.title}</div>
-        <div className="mt-0.5 text-[11px] text-zinc-400">{spec.subtitle}</div>
+        <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">{spec.title}</div>
+        <div className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{spec.subtitle}</div>
       </button>
     );
   };
 
   return (
-    <div className="mt-10 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 backdrop-blur-sm md:p-6">
+    <div className="mt-10 rounded-2xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none md:p-6">
       <div className="mb-5 space-y-3">
         <div>
-          <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
             Interactive System Architecture
           </div>
-          <div className="text-xs text-zinc-400">
+          <div className="text-xs text-zinc-600 dark:text-zinc-400">
             Select an edition topology below, then click any node to inspect its live transform.
           </div>
         </div>
@@ -250,19 +250,19 @@ export function ArchitectureCanvas() {
             className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
               mode === "local"
                 ? "border-emerald-500/70 bg-emerald-500/10"
-                : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
+                : "border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/70 dark:hover:border-zinc-700"
             }`}
           >
             <Terminal
               className={`mt-0.5 h-4 w-4 shrink-0 ${
-                mode === "local" ? "text-emerald-400" : "text-zinc-400"
+                mode === "local" ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
               }`}
             />
             <div>
-              <div className="text-xs font-semibold text-zinc-100">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                 Local Loopback Mode (orp-gateway)
               </div>
-              <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+              <div className="mt-0.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
                 127.0.0.1:4000 · SQLite WAL · $0 Infra
               </div>
             </div>
@@ -273,19 +273,19 @@ export function ArchitectureCanvas() {
             className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
               mode === "cloud"
                 ? "border-emerald-500/70 bg-emerald-500/10"
-                : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
+                : "border-zinc-200 bg-zinc-50 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950/70 dark:hover:border-zinc-700"
             }`}
           >
             <Globe
               className={`mt-0.5 h-4 w-4 shrink-0 ${
-                mode === "cloud" ? "text-emerald-400" : "text-zinc-400"
+                mode === "cloud" ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"
               }`}
             />
             <div>
-              <div className="text-xs font-semibold text-zinc-100">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                 Cloud Multi-Tenant Mode (orp-cloud)
               </div>
-              <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+              <div className="mt-0.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
                 Neon Postgres RLS · AES-256-GCM · SSE Runner
               </div>
             </div>
@@ -294,7 +294,7 @@ export function ArchitectureCanvas() {
       </div>
 
       {/* Archify-style layered topology with SVG Bezier flow connectors */}
-      <div className="relative overflow-hidden rounded-xl border border-zinc-800/80 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:16px_16px] p-4">
+      <div className="relative overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/70 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:border-zinc-800/80 dark:bg-zinc-950/50 dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:16px_16px] p-4">
         <svg
           className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block"
           viewBox="0 0 1000 240"
@@ -305,7 +305,7 @@ export function ArchitectureCanvas() {
           <path
             d="M 225 120 C 255 120, 260 120, 285 120"
             fill="none"
-            stroke={isEdgeActive("clients", "guard") ? "#10b981" : "#3f3f46"}
+            className={isEdgeActive("clients", "guard") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
             strokeWidth={isEdgeActive("clients", "guard") ? "2.5" : "1.5"}
             strokeDasharray="6 4"
           />
@@ -313,7 +313,7 @@ export function ArchitectureCanvas() {
           <path
             d="M 480 105 C 515 105, 515 62, 545 62"
             fill="none"
-            stroke={isEdgeActive("guard", "router") ? "#10b981" : "#3f3f46"}
+            className={isEdgeActive("guard", "router") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
             strokeWidth={isEdgeActive("guard", "router") ? "2.5" : "1.5"}
             strokeDasharray="6 4"
           />
@@ -321,7 +321,7 @@ export function ArchitectureCanvas() {
           <path
             d="M 480 135 C 515 135, 515 178, 545 178"
             fill="none"
-            stroke={isEdgeActive("guard", "runner") ? "#10b981" : "#3f3f46"}
+            className={isEdgeActive("guard", "runner") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
             strokeWidth={isEdgeActive("guard", "runner") ? "2.5" : "1.5"}
             strokeDasharray="6 4"
           />
@@ -329,7 +329,7 @@ export function ArchitectureCanvas() {
           <path
             d="M 740 62 C 765 62, 770 62, 795 62"
             fill="none"
-            stroke={isEdgeActive("router", "upstream") ? "#10b981" : "#3f3f46"}
+            className={isEdgeActive("router", "upstream") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
             strokeWidth={isEdgeActive("router", "upstream") ? "2.5" : "1.5"}
             strokeDasharray="6 4"
           />
@@ -337,7 +337,7 @@ export function ArchitectureCanvas() {
           <path
             d="M 740 178 C 765 178, 770 178, 795 178"
             fill="none"
-            stroke={isEdgeActive("runner", "storage") ? "#10b981" : "#3f3f46"}
+            className={isEdgeActive("runner", "storage") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
             strokeWidth={isEdgeActive("runner", "storage") ? "2.5" : "1.5"}
             strokeDasharray="6 4"
           />
@@ -362,32 +362,32 @@ export function ArchitectureCanvas() {
       </div>
 
       {/* Live Node Inspector */}
-      <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/90 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2.5">
+      <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/90">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-2.5 dark:border-zinc-800/80">
           <div className="flex items-center gap-2">
-            <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="text-xs font-semibold text-zinc-100">{selected.title}</span>
-            <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+            <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{selected.title}</span>
+            <span className="rounded bg-zinc-200/80 px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
               {selected.modulePath}
             </span>
           </div>
-          <span className="text-[11px] text-emerald-300">{selected.guarantee}</span>
+          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">{selected.guarantee}</span>
         </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
+          <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
             <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
               {selected.inputLabel}
             </div>
-            <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+            <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-800 dark:text-zinc-300">
               {selected.inputSnippet}
             </pre>
           </div>
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-400">
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               {selected.outputLabel}
             </div>
-            <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-emerald-200">
+            <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-emerald-900 dark:text-emerald-200">
               {selected.outputSnippet}
             </pre>
           </div>
@@ -399,24 +399,24 @@ export function ArchitectureCanvas() {
 
 export function TechStackSection() {
   return (
-    <div id="tech-stack" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+    <div id="tech-stack" className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/40 dark:shadow-none">
       <div className="mb-4">
-        <h3 className="text-lg font-semibold text-zinc-100">Built With Production Open-Source Stack</h3>
-        <p className="mt-1 text-xs text-zinc-400">
+        <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Built With Production Open-Source Stack</h3>
+        <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
           Typed end-to-end across local Python/SQLite and cloud Bun/Hono/Neon Postgres.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {TECH_STACK.map((group) => (
-          <div key={group.layer} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4">
-            <div className="font-mono text-[11px] font-semibold text-emerald-300">
+          <div key={group.layer} className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/70">
+            <div className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
               {group.layer}
             </div>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               {group.items.map((item) => (
                 <span
                   key={item}
-                  className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300"
+                  className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
                 >
                   {item}
                 </span>

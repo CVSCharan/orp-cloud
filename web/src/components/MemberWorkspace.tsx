@@ -41,14 +41,14 @@ export function MemberWorkspace({
   return (
     <section className="grid gap-6 lg:grid-cols-12">
       <div className="space-y-4 lg:col-span-5">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <KeyRound className="h-4 w-4 text-emerald-400" />
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <KeyRound className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               BYOK Vault (AES-256-GCM)
             </h2>
             {authMe?.has_byok_key && (
-              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
                 {authMe.key_prefix}
               </span>
             )}
@@ -58,7 +58,7 @@ export function MemberWorkspace({
             value={byokInput}
             onChange={(e) => setByokInput(e.target.value)}
             placeholder="sk-or-v1-..."
-            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <div className="flex gap-2">
             <button
@@ -72,7 +72,7 @@ export function MemberWorkspace({
               <button
                 type="button"
                 onClick={() => void deleteByokKey()}
-                className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-300"
+                className="inline-flex items-center gap-1 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Remove
               </button>
@@ -80,38 +80,40 @@ export function MemberWorkspace({
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <Coins className="h-4 w-4 text-emerald-400" />
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+          <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <Coins className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             Monthly BYOK Spend
           </div>
-          <div className="mt-1 font-mono text-2xl font-bold">
+          <div className="mt-1 font-mono text-2xl font-bold text-zinc-900 dark:text-zinc-100">
             ${spendUsd.toFixed(4)}{" "}
-            <span className="text-xs font-normal text-zinc-400">/ ${capUsd.toFixed(2)}</span>
+            <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">/ ${capUsd.toFixed(2)}</span>
           </div>
         </div>
       </div>
 
       <div className="space-y-4 lg:col-span-7">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <GitBranch className="h-4 w-4 text-emerald-400" />
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            <GitBranch className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             Always-On Cloud Runner (Turbo / Review)
           </h2>
           <div className="grid gap-2 sm:grid-cols-3">
             <input
               value={repoUrl}
               onChange={(e) => setRepoUrl(e.target.value)}
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs sm:col-span-2"
+              className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 sm:col-span-2"
             />
-            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
               {(["review", "turbo"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setJobMode(m)}
                   className={`flex-1 rounded-md py-1 capitalize ${
-                    jobMode === m ? "bg-emerald-500/20 text-emerald-300" : "text-zinc-400"
+                    jobMode === m
+                      ? "bg-emerald-500/20 font-medium text-emerald-700 dark:text-emerald-300"
+                      : "text-zinc-600 dark:text-zinc-400"
                   }`}
                 >
                   {m}
@@ -124,7 +126,7 @@ export function MemberWorkspace({
             value={jobPrompt}
             onChange={(e) => setJobPrompt(e.target.value)}
             placeholder="Describe task for isolated cloud sandbox..."
-            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 text-xs"
+            className="w-full rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
           />
           <button
             type="button"
@@ -135,18 +137,18 @@ export function MemberWorkspace({
           </button>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Recent Cloud Jobs ({jobs.length})
           </h3>
           {jobs.map((job) => (
             <div
               key={job.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs"
+              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950"
             >
               <div className="min-w-0">
-                <div className="truncate font-medium">{job.prompt}</div>
-                <div className="font-mono text-[11px] text-zinc-400">
+                <div className="truncate font-medium text-zinc-900 dark:text-zinc-100">{job.prompt}</div>
+                <div className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                   {job.mode} · {job.status}
                 </div>
               </div>

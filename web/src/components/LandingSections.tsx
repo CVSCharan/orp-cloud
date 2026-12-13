@@ -128,18 +128,18 @@ export function LandingHero() {
   }
 
   return (
-    <section className="relative overflow-hidden border-b border-zinc-800/80 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.12),transparent_60%)]">
+    <section className="relative overflow-hidden border-b border-zinc-200 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.10),transparent_60%)] dark:border-zinc-800/80 dark:bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.12),transparent_60%)]">
       <div className="mx-auto max-w-6xl px-4 py-16 md:py-24">
         <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" />
             MIT Open Source · Local-First &amp; Self-Hostable
           </div>
-          <h2 className="text-3xl font-bold tracking-tight text-zinc-50 sm:text-5xl">
+          <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-5xl">
             Route every IDE &amp; AI agent{" "}
-            <span className="text-emerald-400">with hard caps &amp; zero leaked secrets</span>
+            <span className="text-emerald-600 dark:text-emerald-400">with hard caps &amp; zero leaked secrets</span>
           </h2>
-          <p className="mt-4 text-sm leading-relaxed text-zinc-400 sm:text-base">
+          <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
             Protect every AI coding agent with hard spend caps, outbound secret redaction, and
             smart OpenRouter routing—on your laptop or in your own cloud.
           </p>
@@ -147,7 +147,7 @@ export function LandingHero() {
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <a
               href="#live-demo"
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white transition hover:bg-emerald-500"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-500"
             >
               <Play className="h-3.5 w-3.5" />
               Try Free Live Demo
@@ -155,12 +155,12 @@ export function LandingHero() {
             <button
               type="button"
               onClick={copyInstall}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3.5 font-mono text-[11px] text-zinc-200 transition hover:border-emerald-500/50"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 font-mono text-[11px] text-zinc-800 shadow-sm transition hover:border-emerald-500/50 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-200 dark:shadow-none"
             >
               {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <Copy className="h-3.5 w-3.5 text-zinc-400" />
+                <Copy className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
               )}
               {copied ? "Copied CLI install!" : installCmd}
             </button>
@@ -177,18 +177,18 @@ export function LandingTopSections() {
   return (
     <>
       <LandingHero />
-      <section id="features" className="border-b border-zinc-800/80 bg-zinc-950/60">
+      <section id="features" className="border-b border-zinc-200 bg-zinc-50/70 dark:border-zinc-800/80 dark:bg-zinc-950/60">
         <div className="mx-auto max-w-6xl space-y-24 px-4 py-16 md:py-24">
         {/* Supported Clients & Protocols */}
         <div className="space-y-4 text-center">
-          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Supported Clients &amp; Protocols (Drop-In Compatible)
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
             {CLIENT_HARNESSES.map((item) => (
               <span
                 key={item}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-200"
+                className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-200 dark:shadow-none"
               >
                 {item}
               </span>
@@ -198,7 +198,7 @@ export function LandingTopSections() {
             {SUPPORTED_PROTOCOLS.map((proto) => (
               <span
                 key={proto}
-                className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300"
+                className="rounded-md border border-emerald-600/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300"
               >
                 {proto}
               </span>
@@ -207,45 +207,45 @@ export function LandingTopSections() {
         </div>
 
         {/* Flagship Chapter 1: Apple-style Local Edition (orp-gateway) */}
-        <div className="grid items-center gap-8 rounded-3xl border border-zinc-800/90 bg-gradient-to-br from-zinc-900/70 via-zinc-950 to-zinc-950 p-6 md:p-10 lg:grid-cols-12">
+        <div className="grid items-center gap-8 rounded-3xl border border-zinc-200 bg-gradient-to-br from-zinc-100/90 via-white to-white p-6 shadow-sm dark:border-zinc-800/90 dark:from-zinc-900/70 dark:via-zinc-950 dark:to-zinc-950 dark:shadow-none md:p-10 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-6">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300">
               <Terminal className="h-3 w-3" /> Local Edition · orp-gateway
             </span>
-            <h3 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
+            <h3 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
               Your private AI cockpit.{" "}
-              <span className="text-emerald-400">Zero cloud required.</span>
+              <span className="text-emerald-600 dark:text-emerald-400">Zero cloud required.</span>
             </h3>
-            <p className="text-sm leading-relaxed text-zinc-400">
+            <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
               Runs as a lightweight background OS daemon on{" "}
-              <code className="text-zinc-200">127.0.0.1:4000</code>—protecting Claude Code,
+              <code className="rounded bg-zinc-100 px-1 py-0.5 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-200">127.0.0.1:4000</code>—protecting Claude Code,
               Cursor, OpenCode, and VS Code with local FinOps caps and zero token markup.
             </p>
             <div className="grid gap-2.5 pt-2 sm:grid-cols-2">
               {GATEWAY_CAPABILITIES.map((feat) => (
                 <div
                   key={feat.title}
-                  className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3"
+                  className="rounded-xl border border-zinc-200/90 bg-white/90 p-3 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-950/70 dark:shadow-none"
                 >
-                  <div className="text-xs font-semibold text-zinc-100">{feat.title}</div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{feat.desc}</p>
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{feat.title}</div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{feat.desc}</p>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Apple-style visual mockup: Local Cockpit */}
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl lg:col-span-6">
-            <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
+          <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-lg dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-2xl lg:col-span-6">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800/80">
               <div className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                <span className="ml-2 font-mono text-[11px] text-zinc-400">
+                <span className="h-2.5 w-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                <span className="h-2.5 w-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                <span className="h-2.5 w-2.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
+                <span className="ml-2 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                   http://127.0.0.1:4000 · Master Brain
                 </span>
               </div>
-              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                 $4.12 / $15.00
               </span>
             </div>
@@ -258,83 +258,83 @@ export function LandingTopSections() {
               ].map((m) => (
                 <div
                   key={m.name}
-                  className="rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2.5"
+                  className="rounded-lg border border-zinc-200/80 bg-zinc-50 p-2.5 dark:border-zinc-800/80 dark:bg-zinc-900/50"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-zinc-100">{m.name}</span>
-                    <span className="font-mono text-[11px] text-emerald-400">{m.score} pts</span>
+                    <span className="font-medium text-zinc-900 dark:text-zinc-100">{m.name}</span>
+                    <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400">{m.score} pts</span>
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-3">
                     <div className="flex-1">
                       <DottedMeter percent={m.pct} dots={20} />
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] text-zinc-400">{m.tag}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-zinc-500 dark:text-zinc-400">{m.tag}</span>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div className="mt-4 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 font-mono text-[11px] text-zinc-300">
+            <div className="mt-4 rounded-lg border border-zinc-200 bg-zinc-100/80 px-3 py-2 font-mono text-[11px] text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300">
               $ orp-gateway connect claude &amp;&amp; orp-gateway spend
             </div>
           </div>
         </div>
 
         {/* Flagship Chapter 2: Apple-style Cloud Edition (orp-cloud) */}
-        <div className="grid items-center gap-8 rounded-3xl border border-emerald-500/20 bg-gradient-to-bl from-emerald-500/10 via-zinc-950 to-zinc-950 p-6 md:p-10 lg:grid-cols-12">
+        <div className="grid items-center gap-8 rounded-3xl border border-emerald-200/80 bg-gradient-to-bl from-emerald-50/90 via-white to-white p-6 shadow-sm dark:border-emerald-500/20 dark:from-emerald-500/10 dark:via-zinc-950 dark:to-zinc-950 dark:shadow-none md:p-10 lg:grid-cols-12">
           {/* Apple-style visual mockup: Cloud & Mobile Runner */}
-          <div className="order-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl lg:order-1 lg:col-span-6">
-            <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
-              <span className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-300">
-                <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+          <div className="order-2 rounded-2xl border border-zinc-200 bg-white p-5 shadow-lg dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-2xl lg:order-1 lg:col-span-6">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3 dark:border-zinc-800/80">
+              <span className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
+                <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 AES-256-GCM BYOK Vault · RLS Active
               </span>
-              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                 SSE Live
               </span>
             </div>
 
             <div className="mt-4 space-y-3">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5">
+              <div className="rounded-xl border border-zinc-200/80 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-900/50">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-zinc-100">
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     &ldquo;Fix failing auth tests &amp; add rate limit&rdquo;
                   </span>
-                  <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-300">
+                  <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-amber-700 dark:text-amber-300">
                     awaiting_review
                   </span>
                 </div>
-                <div className="mt-2 font-mono text-[11px] text-zinc-400">
+                <div className="mt-2 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
                   github.com/org/app · branch: orp-cloud/8f2a · mode: review
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] font-mono">
-                  <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                  <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
                     1. queued
                   </span>
-                  <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                  <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
                     2. sandbox clone
                   </span>
-                  <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-300">
+                  <span className="rounded bg-amber-500/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">
                     3. approve diff
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 font-mono text-[11px] text-zinc-300">
+              <div className="rounded-lg border border-zinc-200 bg-zinc-100/80 px-3 py-2 font-mono text-[11px] text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300">
                 $ orp-cloud run &quot;Fix failing auth tests&quot; --mode review --watch
               </div>
             </div>
           </div>
 
           <div className="order-1 space-y-4 lg:order-2 lg:col-span-6">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300">
               <Server className="h-3 w-3" /> Cloud Edition · orp-cloud
             </span>
-            <h3 className="text-2xl font-bold tracking-tight text-zinc-50 sm:text-3xl">
+            <h3 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
               Ship from anywhere.{" "}
-              <span className="text-emerald-400">Keep every secret locked.</span>
+              <span className="text-emerald-600 dark:text-emerald-400">Keep every secret locked.</span>
             </h3>
-            <p className="text-sm leading-relaxed text-zinc-400">
+            <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
               Self-host on Vercel + Neon Postgres + Render ($0) or Hostinger KVM 2—giving teams
               AAD-encrypted BYOK vaults, 1/1 public demo sandboxes, and always-on git automation.
             </p>
@@ -342,10 +342,10 @@ export function LandingTopSections() {
               {CLOUD_CAPABILITIES.map((feat) => (
                 <div
                   key={feat.title}
-                  className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3"
+                  className="rounded-xl border border-zinc-200/90 bg-white/90 p-3 shadow-xs dark:border-zinc-800/80 dark:bg-zinc-950/70 dark:shadow-none"
                 >
-                  <div className="text-xs font-semibold text-zinc-100">{feat.title}</div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{feat.desc}</p>
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{feat.title}</div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{feat.desc}</p>
                 </div>
               ))}
             </div>
@@ -371,25 +371,25 @@ export function LandingBottomSections() {
   }
 
   return (
-    <section className="border-t border-zinc-800/80 bg-zinc-950/60">
+    <section className="border-t border-zinc-200 bg-zinc-50/70 dark:border-zinc-800/80 dark:bg-zinc-950/60">
       <div className="mx-auto max-w-6xl space-y-24 px-4 py-16 md:py-24">
         {/* One Product, Two Ways to Run Comparison Matrix */}
-        <div id="compare-editions" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+        <div id="compare-editions" className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/40 dark:shadow-none">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h3 className="text-lg font-semibold text-zinc-100">
+              <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
                 One Platform, Two Ways to Run
               </h3>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                 Shared FinOps &amp; security core—choose local loopback or self-hosted cloud.
               </p>
             </div>
-            <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-300">
-              <span className="inline-flex items-center gap-1 rounded bg-zinc-950 px-2 py-1">
-                <Zap className="h-3 w-3 text-emerald-400" /> Local: orp-gateway
+            <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
+              <span className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-2 py-1 dark:border-zinc-800 dark:bg-zinc-950">
+                <Zap className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> Local: orp-gateway
               </span>
-              <span className="inline-flex items-center gap-1 rounded bg-zinc-950 px-2 py-1">
-                <Server className="h-3 w-3 text-emerald-400" /> Cloud: orp-cloud
+              <span className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-2 py-1 dark:border-zinc-800 dark:bg-zinc-950">
+                <Server className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> Cloud: orp-cloud
               </span>
             </div>
           </div>
@@ -397,18 +397,18 @@ export function LandingBottomSections() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
+                <tr className="border-b border-zinc-200 text-[11px] uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
                   <th className="py-2.5 pr-4 font-medium">Capability</th>
-                  <th className="py-2.5 px-4 font-medium text-emerald-300">Local (`orp-gateway`)</th>
-                  <th className="py-2.5 pl-4 font-medium text-emerald-300">Cloud (`orp-cloud`)</th>
+                  <th className="py-2.5 px-4 font-medium text-emerald-700 dark:text-emerald-300">Local (`orp-gateway`)</th>
+                  <th className="py-2.5 pl-4 font-medium text-emerald-700 dark:text-emerald-300">Cloud (`orp-cloud`)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/70">
+              <tbody className="divide-y divide-zinc-200/80 dark:divide-zinc-800/70">
                 {EDITION_MATRIX.map((row) => (
-                  <tr key={row.feature} className="hover:bg-zinc-900/50">
-                    <td className="py-2.5 pr-4 font-medium text-zinc-200">{row.feature}</td>
-                    <td className="py-2.5 px-4 font-mono text-[11px] text-zinc-300">{row.local}</td>
-                    <td className="py-2.5 pl-4 font-mono text-[11px] text-zinc-300">{row.cloud}</td>
+                  <tr key={row.feature} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/50">
+                    <td className="py-2.5 pr-4 font-medium text-zinc-800 dark:text-zinc-200">{row.feature}</td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">{row.local}</td>
+                    <td className="py-2.5 pl-4 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">{row.cloud}</td>
                   </tr>
                 ))}
               </tbody>
@@ -417,45 +417,45 @@ export function LandingBottomSections() {
         </div>
 
         {/* Security & Trust Architecture */}
-        <div id="security" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+        <div id="security" className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/40 dark:shadow-none">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-lg font-semibold text-zinc-100">
+              <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
                 Security &amp; Trust Architecture
               </h3>
-              <p className="mt-1 text-xs text-zinc-400">
+              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
                 Defense-in-depth built for API keys, private repositories, and multi-tenant teams.
               </p>
             </div>
-            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+            <span className="rounded-full border border-emerald-600/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300">
               AES-256-GCM · RLS · SSRF Guard
             </span>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-              <div className="text-xs font-semibold text-zinc-100">Loopback &amp; Firewall</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Loopback &amp; Firewall</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Local gateway binds strictly to 127.0.0.1; outbound firewall redacts API keys and
                 PEM blocks before leaving your boundary.
               </p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-              <div className="text-xs font-semibold text-zinc-100">AAD-Bound BYOK Vault</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">AAD-Bound BYOK Vault</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                 OpenRouter keys are encrypted with AES-256-GCM bound to each tenant ID—never
                 returned by GET APIs or logged.
               </p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-              <div className="text-xs font-semibold text-zinc-100">Postgres RLS</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Postgres RLS</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Row-Level Security isolates keys, spend ledgers, and Cloud Runner jobs per
                 authenticated user inside transactions.
               </p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
-              <div className="text-xs font-semibold text-zinc-100">Ephemeral Git Sandbox</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/70">
+              <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Ephemeral Git Sandbox</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Allows only https://github.com repositories, strips server secrets from subprocess
                 env, and cleans temp directories on exit.
               </p>
@@ -466,58 +466,58 @@ export function LandingBottomSections() {
         <TechStackSection />
 
         {/* Quickstart & Self-Hosting Docs (Tab-Free Side-by-Side) */}
-        <div id="docs" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 md:p-8">
+        <div id="docs" className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/40 dark:shadow-none md:p-8">
           <div className="mb-6">
-            <h3 className="text-lg font-semibold text-zinc-100">Quickstart &amp; Self-Hosting</h3>
-            <p className="mt-1 text-xs text-zinc-400">
+            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Quickstart &amp; Self-Hosting</h3>
+            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
               Start locally in 30 seconds or self-host the cloud edition—everything visible at a
               glance.
             </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/80">
               <div className="flex items-center justify-between gap-2">
-                <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                <div className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   01 · Local Daemon (127.0.0.1:4000)
                 </div>
                 <button
                   type="button"
                   onClick={() => copySnippet("local", localSnippet)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[10px] text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-700"
                 >
                   {copiedBlock === "local" ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
+                    <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                   ) : (
-                    <Copy className="h-3 w-3 text-zinc-400" />
+                    <Copy className="h-3 w-3 text-zinc-500 dark:text-zinc-400" />
                   )}
                   {copiedBlock === "local" ? "Copied" : "Copy"}
                 </button>
               </div>
-              <pre className="mt-2.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+              <pre className="mt-2.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-800 dark:text-zinc-300">
                 {localSnippet}
               </pre>
             </div>
 
-            <div className="rounded-xl border border-emerald-500/25 bg-zinc-950/80 p-4">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 dark:border-emerald-500/25 dark:bg-zinc-950/80">
               <div className="flex items-center justify-between gap-2">
-                <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                <div className="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   02 · Self-Host Cloud (Vercel + Render / KVM 2)
                 </div>
                 <button
                   type="button"
                   onClick={() => copySnippet("cloud", cloudSnippet)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[10px] text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-700"
                 >
                   {copiedBlock === "cloud" ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
+                    <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                   ) : (
-                    <Copy className="h-3 w-3 text-zinc-400" />
+                    <Copy className="h-3 w-3 text-zinc-500 dark:text-zinc-400" />
                   )}
                   {copiedBlock === "cloud" ? "Copied" : "Copy"}
                 </button>
               </div>
-              <pre className="mt-2.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+              <pre className="mt-2.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-800 dark:text-zinc-300">
                 {cloudSnippet}
               </pre>
             </div>
@@ -525,15 +525,15 @@ export function LandingBottomSections() {
         </div>
 
         {/* Compact Roadmap Strip */}
-        <div id="roadmap" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+        <div id="roadmap" className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/40 dark:shadow-none">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-lg font-semibold text-zinc-100">Upcoming Roadmap</h3>
-              <p className="mt-0.5 text-xs text-zinc-400">
+              <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Upcoming Roadmap</h3>
+              <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                 Next milestones for mobile prompting, linked repos, and isolated cloud sandboxes.
               </p>
             </div>
-            <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+            <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
               Planned
             </span>
           </div>
@@ -541,19 +541,19 @@ export function LandingBottomSections() {
             {ROADMAP_ITEMS.map((item) => (
               <div
                 key={item.title}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4"
+                className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/70"
               >
-                <div className="text-xs font-semibold text-zinc-100">{item.title}</div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{item.desc}</p>
+                <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{item.title}</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{item.desc}</p>
               </div>
             ))}
           </div>
         </div>
 
         {/* Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-6 text-xs text-zinc-500">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-6 text-xs text-zinc-500 dark:border-zinc-800/80">
           <div className="flex items-center gap-2">
-            <Lock className="h-3.5 w-3.5 text-emerald-400" />
+            <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             <span>ORP Platform · Zero-Markup OpenRouter FinOps &amp; Agent Runner</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
@@ -561,7 +561,7 @@ export function LandingBottomSections() {
               href="https://github.com/CVSCharan/orp-gateway"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-zinc-200"
+              className="hover:text-zinc-900 dark:hover:text-zinc-200"
             >
               orp-gateway
             </a>
@@ -569,7 +569,7 @@ export function LandingBottomSections() {
               href="https://github.com/CVSCharan/orp-cloud"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-zinc-200"
+              className="hover:text-zinc-900 dark:hover:text-zinc-200"
             >
               orp-cloud
             </a>
@@ -577,7 +577,7 @@ export function LandingBottomSections() {
               href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-zinc-200"
+              className="hover:text-zinc-900 dark:hover:text-zinc-200"
             >
               Security
             </a>
@@ -585,7 +585,7 @@ export function LandingBottomSections() {
               href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-zinc-200"
+              className="hover:text-zinc-900 dark:hover:text-zinc-200"
             >
               Contributing
             </a>
@@ -593,11 +593,11 @@ export function LandingBottomSections() {
               href="https://github.com/CVSCharan/orp-cloud/blob/main/LICENSE"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"
+              className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
             >
               <Layers className="h-3.5 w-3.5" /> MIT License
             </a>
-            <span className="inline-flex items-center gap-1 text-zinc-400">
+            <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
               <Bot className="h-3.5 w-3.5" /> Built for AI Coding Agents
             </span>
           </div>

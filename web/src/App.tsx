@@ -314,25 +314,25 @@ export function App() {
           <a href="#top" className="flex items-center gap-2.5">
             <OrpLogo className="h-8 w-8" />
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-tight text-zinc-100">ORP Cloud</span>
-              <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300 sm:inline-block">
+              <span className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">ORP Cloud</span>
+              <span className="hidden rounded border border-emerald-600/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300 sm:inline-block">
                 BYOK &amp; Runner
               </span>
             </div>
           </a>
 
           {!authMe?.authenticated && (
-            <nav className="hidden items-center gap-6 text-xs font-medium text-zinc-400 md:flex">
-              <a href="#live-demo" className="transition hover:text-zinc-100">
+            <nav className="hidden items-center gap-6 text-xs font-medium text-zinc-600 dark:text-zinc-400 md:flex">
+              <a href="#live-demo" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
                 Live Demo
               </a>
-              <a href="#features" className="transition hover:text-zinc-100">
+              <a href="#features" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
                 Features
               </a>
-              <a href="#security" className="transition hover:text-zinc-100">
+              <a href="#security" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
                 Security
               </a>
-              <a href="#docs" className="transition hover:text-zinc-100">
+              <a href="#docs" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
                 Docs
               </a>
             </nav>
@@ -351,7 +351,7 @@ export function App() {
             {!authMe?.authenticated && (
               <a
                 href="#live-demo"
-                className="inline-flex h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
+                className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 shadow-xs transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:border-zinc-700 dark:hover:bg-zinc-800"
               >
                 Try Demo
               </a>
@@ -368,7 +368,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void devLogin("member")}
-                className="inline-flex h-8 items-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                className="inline-flex h-8 items-center rounded-lg border border-emerald-600/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-500/40 dark:text-emerald-300"
               >
                 Demo Sign In
               </button>
@@ -377,7 +377,7 @@ export function App() {
               <button
                 type="button"
                 onClick={signOut}
-                className="inline-flex h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 Sign Out
               </button>
@@ -390,29 +390,29 @@ export function App() {
 
       <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-16 md:py-20">
         {/* Console window toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold tracking-tight text-zinc-100">
+              <h1 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
                 {authMe?.authenticated ? "ORP Cloud Console" : "Live Demo Account"}
               </h1>
               {!authMe?.authenticated && (
-                <span className="rounded-full border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">
                   View-Only + 1/1 Sandbox
                 </span>
               )}
               {apiConnected === true && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> API Live
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" /> API Live
                 </span>
               )}
               {apiConnected === false && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> UI Preview
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-700 dark:text-amber-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400" /> UI Preview
                 </span>
               )}
             </div>
-            <p className="font-mono text-[11px] text-zinc-400">
+            <p className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
               {authMe?.authenticated
                 ? `Signed in as ${authMe.email ?? "user"} (${authMe.role})`
                 : "Explore the full platform in read-only mode or test 1 free chat + 1 free query"}
@@ -424,7 +424,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowTokenInput((v) => !v)}
-                className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:border-zinc-700 dark:hover:text-zinc-200"
               >
                 {showTokenInput ? "Hide Token" : "CLI Token"}
               </button>
@@ -438,13 +438,13 @@ export function App() {
                   localStorage.setItem("orp_cloud_jwt", e.target.value);
                 }}
                 placeholder="Paste JWT Bearer token..."
-                className="w-44 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-500"
+                className="w-44 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:placeholder:text-zinc-500"
               />
             )}
             <button
               type="button"
               onClick={() => void refreshState()}
-              className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs hover:bg-zinc-800"
+              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               aria-label="Refresh console"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -452,7 +452,7 @@ export function App() {
           </div>
         </div>
         {statusBanner && (
-          <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
             <span>{statusBanner}</span>
             <button
               type="button"
@@ -467,41 +467,41 @@ export function App() {
         {!isAuthed && (
           <section className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+                <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Free Demo Chats (Per IP)
                 </div>
-                <div className="mt-1 font-mono text-xl font-semibold">
+                <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
                   {demoQuota ? `${demoQuota.chats_used} / ${demoQuota.chats_max}` : "0 / 1"}
                 </div>
               </div>
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+                <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Free Demo Queries (Per IP)
                 </div>
-                <div className="mt-1 font-mono text-xl font-semibold">
+                <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
                   {demoQuota ? `${demoQuota.queries_used} / ${demoQuota.queries_max}` : "0 / 1"}
                 </div>
               </div>
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+                <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Global Demo Pool Today
                 </div>
-                <div className="mt-1 font-mono text-xl font-semibold text-emerald-400">
+                <div className="mt-1 font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400">
                   ${demoQuota?.daily_demo_spend_usd.toFixed(4) ?? "0.0000"} / $
                   {demoQuota?.daily_demo_cap_usd.toFixed(2) ?? "1.00"}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-              <h2 className="text-sm font-semibold">Demo Sandbox (1 Chat + 1 Query Free)</h2>
+            <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60 dark:shadow-none">
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Demo Sandbox (1 Chat + 1 Query Free)</h2>
               <textarea
                 rows={3}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Ask a question or test prompt redaction..."
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-sm text-zinc-100"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
               />
               <div className="flex flex-wrap gap-2">
                 <button
@@ -514,13 +514,13 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => void sendDemoOrMemberChat("query")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium hover:bg-zinc-800"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 >
                   Run Demo Query
                 </button>
               </div>
               {chatOutput && (
-                <pre className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs whitespace-pre-wrap">
+                <pre className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-800 whitespace-pre-wrap dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
                   {chatOutput}
                 </pre>
               )}
@@ -528,54 +528,54 @@ export function App() {
 
             {/* Read-Only Platform Preview (all features visible, view-only permissions) */}
             <div className="grid gap-4 lg:grid-cols-3">
-              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/40 p-4 space-y-2">
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800/90 dark:bg-zinc-900/40 dark:shadow-none">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-                    <Coins className="h-3.5 w-3.5 text-emerald-400" /> FinOps Spend Gauge
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    <Coins className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> FinOps Spend Gauge
                   </span>
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                     Sample Telemetry · View-Only
                   </span>
                 </div>
-                <div className="font-mono text-lg font-semibold text-zinc-100">
-                  $4.12 <span className="text-xs font-normal text-zinc-400">/ $15.00 cap</span>
+                <div className="font-mono text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+                  $4.12 <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">/ $15.00 cap</span>
                 </div>
                 <DottedMeter percent={27} dots={20} title="Sample $4.12 / $15.00 cap" />
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                   Hard monthly cap + soft-buffer freeze + secret redaction logs.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/40 p-4 space-y-2">
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800/90 dark:bg-zinc-900/40 dark:shadow-none">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-                    <KeyRound className="h-3.5 w-3.5 text-emerald-400" /> BYOK Key Vault
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> BYOK Key Vault
                   </span>
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                     Sample Telemetry · View-Only
                   </span>
                 </div>
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-400">
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-400">
                   sk-or-v1-...demo (AES-256-GCM)
                 </div>
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                   Sign in with GitHub to save your own encrypted OpenRouter key.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/40 p-4 space-y-2">
+              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800/90 dark:bg-zinc-900/40 dark:shadow-none">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-                    <GitBranch className="h-3.5 w-3.5 text-emerald-400" /> Cloud Runner Queue
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    <GitBranch className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> Cloud Runner Queue
                   </span>
-                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                     Sample Telemetry · View-Only
                   </span>
                 </div>
-                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-300">
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-[11px] text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-300">
                   review · awaiting_review · orp-cloud/job-42
                 </div>
-                <p className="text-[11px] text-zinc-400">
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                   Sample sandbox run—sign in to dispatch &amp; approve live PR diffs.
                 </p>
               </div>

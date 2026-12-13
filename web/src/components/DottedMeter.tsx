@@ -2,7 +2,7 @@ export function DottedMeter({
   percent,
   dots = 24,
   activeClass = "bg-emerald-500",
-  inactiveClass = "bg-zinc-800 dark:bg-zinc-800",
+  inactiveClass = "bg-zinc-300 dark:bg-zinc-800",
   title,
 }: {
   percent: number;
@@ -16,7 +16,7 @@ export function DottedMeter({
   return (
     <div
       title={title}
-      className="flex w-full items-center justify-between gap-[3px] rounded-full border border-zinc-800/80 bg-zinc-950/60 px-2 py-1"
+      className="flex w-full items-center justify-between gap-[3px] rounded-full border border-zinc-200 bg-zinc-100/80 px-2 py-1 dark:border-zinc-800/80 dark:bg-zinc-950/60"
       role="progressbar"
       aria-valuenow={clamped}
       aria-valuemin={0}
