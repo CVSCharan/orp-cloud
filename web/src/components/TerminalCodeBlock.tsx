@@ -9,6 +9,40 @@ interface TerminalCodeBlockProps {
   showPrompts?: boolean;
 }
 
+function renderHighlightedLine(line: string, accent: "default" | "emerald") {
+  const inlineCommentIdx = line.indexOf("  #");
+  const codePart = inlineCommentIdx >= 0 ? line.slice(0, inlineCommentIdx) : line;
+  const commentPart = inlineCommentIdx >= 0 ? line.slice(inlineCommentIdx) : "";
+  const tokens = codePart.split(/(\s+)/);
+
+  return (
+    <>
+      {tokens.map((tok, i) => {
+        if (/^--?[a-zA-Z0-9-]+$/.test(tok)) {
+          return (
+            <span key={i} className="text-sky-300">
+              {tok}
+            </span>
+          );
+        }
+        if (/^(?:git\+)?https?:\/\/\S+$/.test(tok)) {
+          return (
+            <span key={i} className="text-emerald-300">
+              {tok}
+            </span>
+          );
+        }
+        return (
+          <span key={i} className={accent === "emerald" ? "text-emerald-50" : "text-zinc-100"}>
+            {tok}
+          </span>
+        );
+      })}
+      {commentPart && <span className="text-zinc-500">{commentPart}</span>}
+    </>
+  );
+}
+
 export function TerminalCodeBlock({
   title,
   badge = "bash",
@@ -62,18 +96,19 @@ export function TerminalCodeBlock({
           const isComment = trimmed.startsWith("#") || trimmed.startsWith("//");
           const isEmpty = trimmed.length === 0;
           return (
-            <div key={idx} className="whitespace-pre">
+            <div key={idx} className="flex whitespace-pre">
+              <span className="mr-3 w-4 shrink-0 select-none text-right text-[11px] text-zinc-600 tabular-nums">
+                {idx + 1}
+              </span>
               {isEmpty ? (
                 <span>&nbsp;</span>
               ) : isComment ? (
                 <span className="text-zinc-500">{line}</span>
               ) : (
-                <>
+                <div className="min-w-0 flex-1">
                   {showPrompts && <span className="select-none text-emerald-400">$ </span>}
-                  <span className={accent === "emerald" ? "text-emerald-100" : "text-zinc-100"}>
-                    {line}
-                  </span>
-                </>
+                  {renderHighlightedLine(line, accent)}
+                </div>
               )}
             </div>
           );
