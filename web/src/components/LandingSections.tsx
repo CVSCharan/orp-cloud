@@ -210,6 +210,17 @@ export function LandingHero() {
 }
 
 export function LandingShowcase() {
+  const [copiedBlock, setCopiedBlock] = useState<"local" | "cloud" | null>(null);
+
+  const localSnippet = `uv tool install git+https://github.com/CVSCharan/orp-gateway.git\norp-gateway setup\norp-gateway spend`;
+  const cloudSnippet = `git clone https://github.com/CVSCharan/orp-cloud.git\n# Deploy web/ on Vercel ($0) + API on Render ($0) or Coolify\ndocker compose -f deploy/vps/compose.vps.yaml up -d --build`;
+
+  function copySnippet(which: "local" | "cloud", text: string) {
+    void navigator.clipboard?.writeText(text);
+    setCopiedBlock(which);
+    setTimeout(() => setCopiedBlock(null), 1800);
+  }
+
   return (
     <section id="features" className="border-t border-zinc-800/80 bg-zinc-950/60">
       <div className="mx-auto max-w-6xl space-y-12 px-4 py-12">
@@ -288,8 +299,9 @@ export function LandingShowcase() {
               <Server className="h-4 w-4" /> Cloud Edition — <code>orp-cloud</code>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              Always-on TypeScript + Hono control plane on Neon Postgres + Vercel + Hostinger KVM 2
-              (Docker + Caddy) or Fly.io, with <code className="text-zinc-200">orp-cloud run</code>.
+              Always-on TypeScript + Hono control plane on Neon Postgres + Vercel + Render ($0),
+              Hostinger KVM 2 (Coolify / Caddy), or Fly.io, with{" "}
+              <code className="text-zinc-200">orp-cloud run</code>.
             </p>
             <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-zinc-300">
               <span className="rounded bg-zinc-950 px-2 py-1">AES-256-GCM BYOK</span>
@@ -355,23 +367,47 @@ export function LandingShowcase() {
           </p>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
-              <div className="font-mono text-[11px] font-semibold text-emerald-300">
-                1. Local Edition (orp-gateway)
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                  1. Local Edition (orp-gateway)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copySnippet("local", localSnippet)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+                >
+                  {copiedBlock === "local" ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-zinc-400" />
+                  )}
+                  {copiedBlock === "local" ? "Copied" : "Copy"}
+                </button>
               </div>
               <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
-{`uv tool install git+https://github.com/CVSCharan/orp-gateway.git
-orp-gateway setup
-orp-gateway spend`}
+                {localSnippet}
               </pre>
             </div>
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
-              <div className="font-mono text-[11px] font-semibold text-emerald-300">
-                2. Cloud Edition (orp-cloud)
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                  2. Cloud Edition (orp-cloud)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copySnippet("cloud", cloudSnippet)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+                >
+                  {copiedBlock === "cloud" ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-zinc-400" />
+                  )}
+                  {copiedBlock === "cloud" ? "Copied" : "Copy"}
+                </button>
               </div>
               <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
-{`git clone https://github.com/CVSCharan/orp-cloud.git
-# Deploy web/ on Vercel ($0) + API on Render ($0) or Coolify
-docker compose -f deploy/vps/compose.vps.yaml up -d --build`}
+                {cloudSnippet}
               </pre>
             </div>
           </div>
@@ -400,9 +436,30 @@ docker compose -f deploy/vps/compose.vps.yaml up -d --build`}
             >
               orp-cloud ↗
             </a>
-            <span className="inline-flex items-center gap-1 text-zinc-400">
-              <Layers className="h-3.5 w-3.5" /> MIT Open Source
-            </span>
+            <a
+              href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-zinc-200"
+            >
+              Security
+            </a>
+            <a
+              href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-zinc-200"
+            >
+              Contributing
+            </a>
+            <a
+              href="https://github.com/CVSCharan/orp-cloud/blob/main/LICENSE"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-200"
+            >
+              <Layers className="h-3.5 w-3.5" /> MIT License
+            </a>
             <span className="inline-flex items-center gap-1 text-zinc-400">
               <Bot className="h-3.5 w-3.5" /> Built for AI Coding Agents
             </span>
