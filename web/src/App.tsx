@@ -53,6 +53,27 @@ export function App() {
   });
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("");
+
+  useEffect(() => {
+    const sectionIds = ["features", "live-demo", "security", "docs"];
+    const onScroll = () => {
+      setScrolled(window.scrollY > 16);
+      const offset = window.scrollY + 140;
+      let current = "";
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (el && el.offsetTop <= offset) {
+          current = id;
+        }
+      }
+      setActiveSection(current);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
@@ -310,12 +331,20 @@ export function App() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/85">
+      <header
+        className={`sticky top-0 z-30 border-b backdrop-blur-md transition-all duration-200 ${
+          scrolled
+            ? "border-zinc-200/90 bg-white/95 shadow-sm dark:border-zinc-800 dark:bg-zinc-950/90 dark:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.6)]"
+            : "border-zinc-200/70 bg-white/80 dark:border-zinc-800/70 dark:bg-zinc-950/80"
+        }`}
+      >
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <a href="#top" className="flex items-center gap-2.5">
-            <OrpLogo className="h-8 w-8" />
+          <a href="#top" className="group flex items-center gap-2.5">
+            <OrpLogo className="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">ORP Cloud</span>
+              <span className="text-sm font-semibold tracking-tight text-zinc-900 transition-colors group-hover:text-emerald-600 dark:text-zinc-100 dark:group-hover:text-emerald-400">
+                ORP Cloud
+              </span>
               <span className="hidden rounded border border-emerald-600/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300 sm:inline-block">
                 BYOK &amp; Runner
               </span>
@@ -323,19 +352,36 @@ export function App() {
           </a>
 
           {!authMe?.authenticated && (
-            <nav className="hidden items-center gap-6 text-xs font-medium text-zinc-600 dark:text-zinc-400 md:flex">
-              <a href="#live-demo" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
-                Live Demo
-              </a>
-              <a href="#features" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
-                Features
-              </a>
-              <a href="#security" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
-                Security
-              </a>
-              <a href="#docs" className="transition hover:text-zinc-900 dark:hover:text-zinc-100">
-                Docs
-              </a>
+            <nav
+              aria-label="Primary navigation"
+              className="hidden items-center gap-1 rounded-full border border-zinc-200/80 bg-zinc-100/70 p-1 text-xs font-medium dark:border-zinc-800/80 dark:bg-zinc-900/60 md:flex"
+            >
+              {[
+                { id: "features", label: "Features" },
+                { id: "live-demo", label: "Live Demo" },
+                { id: "security", label: "Security" },
+                { id: "docs", label: "Docs" },
+              ].map((item) => {
+                const isActive = activeSection === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={`#${item.id}`}
+                    className={`relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 transition-all duration-200 ${
+                      isActive
+                        ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-100"
+                        : "text-zinc-600 hover:bg-white/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full bg-emerald-500 transition-all duration-200 ${
+                        isActive ? "scale-100 opacity-100" : "w-0 scale-0 opacity-0"
+                      }`}
+                    />
+                    {item.label}
+                  </a>
+                );
+              })}
             </nav>
           )}
 
@@ -345,7 +391,7 @@ export function App() {
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
               aria-label="Toggle theme"
               title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 transition-all duration-200 hover:scale-105 hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>

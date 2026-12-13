@@ -9,6 +9,12 @@ body {
   overflow-x: clip;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 html:not(.dark),
 html:not(.dark) body {
   background-color: #fafafa;
