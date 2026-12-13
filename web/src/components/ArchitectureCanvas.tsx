@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Cpu, Database, GitBranch, Globe, KeyRound, ShieldCheck, Terminal } from "lucide-react";
+import { ArrowDown, ChevronRight, Cpu, Database, GitBranch, Globe, KeyRound, ShieldCheck, Terminal } from "lucide-react";
 import { TerminalCodeBlock } from "./TerminalCodeBlock";
 
 type ArchMode = "local" | "cloud";
@@ -294,124 +294,149 @@ export function ArchitectureCanvas() {
         </div>
       </div>
 
-      {/* Archify-style layered topology with dedicated non-overlapping connector tracks */}
+      {/* Archify-style layered topology with self-aligning desktop + mobile flow connectors */}
       <div className="relative overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/70 bg-[linear-gradient(to_right,rgba(113,113,122,0.08)_1px,transparent_1px),linear-gradient(to_bottom,rgba(113,113,122,0.08)_1px,transparent_1px)] [background-size:24px_24px] p-4 dark:border-zinc-800/80 dark:bg-zinc-950/50 sm:p-5">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_40px_minmax(0,1fr)_40px_minmax(0,1fr)_40px_minmax(0,1fr)] lg:items-center lg:gap-0">
-          <div className="min-w-0">
+        <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(0,1fr)_40px_minmax(0,1fr)_44px_minmax(0,1fr)_40px_minmax(0,1fr)] lg:items-stretch lg:gap-0">
+          <div className="flex min-w-0 items-center">
             <NodeCard id="clients" />
           </div>
 
-          {/* Track 1: Clients -> Guard */}
-          <div className="hidden h-full items-center justify-center lg:flex" aria-hidden="true">
-            <svg viewBox="0 0 40 40" className="h-10 w-10">
+          {/* Mobile vertical connector 1 */}
+          <div className="flex justify-center py-0.5 lg:hidden" aria-hidden="true">
+            <ArrowDown className={`h-4 w-4 ${isEdgeActive("clients", "guard") ? "text-emerald-500" : "text-zinc-400 dark:text-zinc-600"}`} />
+          </div>
+
+          {/* Desktop Track 1: Clients -> Guard */}
+          <div className="relative hidden items-center justify-center lg:flex" aria-hidden="true">
+            <svg viewBox="0 0 40 40" preserveAspectRatio="none" className="h-10 w-full">
               <line
-                x1="2"
+                x1="0"
                 y1="20"
                 x2="34"
                 y2="20"
+                vectorEffect="non-scaling-stroke"
                 className={isEdgeActive("clients", "guard") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("clients", "guard") ? "2.2" : "1.5"}
+                strokeWidth={isEdgeActive("clients", "guard") ? "2" : "1.5"}
                 strokeDasharray="4 3"
               />
-              <polyline
-                points="30,15 36,20 30,25"
-                fill="none"
-                className={isEdgeActive("clients", "guard") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("clients", "guard") ? "2.2" : "1.5"}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
             </svg>
+            <ChevronRight
+              className={`absolute right-0 h-3.5 w-3.5 ${
+                isEdgeActive("clients", "guard") ? "text-emerald-500" : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
           </div>
 
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center">
             <NodeCard id="guard" />
           </div>
 
-          {/* Track 2: Guard -> Router (top) & Runner (bottom) */}
-          <div className="hidden h-full items-center justify-center lg:flex" aria-hidden="true">
-            <svg viewBox="0 0 40 180" className="h-44 w-10">
+          {/* Mobile vertical connector 2 */}
+          <div className="flex justify-center py-0.5 lg:hidden" aria-hidden="true">
+            <ArrowDown
+              className={`h-4 w-4 ${
+                isEdgeActive("guard", "router") || isEdgeActive("guard", "runner")
+                  ? "text-emerald-500"
+                  : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
+          </div>
+
+          {/* Desktop Track 2: Guard -> Router (top 25%) & Runner (bottom 75%) */}
+          <div className="relative hidden lg:block" aria-hidden="true">
+            <svg viewBox="0 0 44 100" preserveAspectRatio="none" className="h-full w-full">
               <path
-                d="M 2 84 C 20 84, 20 42, 36 42"
+                d="M 0 50 C 22 50, 22 24, 38 24"
                 fill="none"
+                vectorEffect="non-scaling-stroke"
                 className={isEdgeActive("guard", "router") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("guard", "router") ? "2.2" : "1.5"}
+                strokeWidth={isEdgeActive("guard", "router") ? "2" : "1.5"}
                 strokeDasharray="4 3"
               />
-              <polyline
-                points="31,37 37,42 31,47"
-                fill="none"
-                className={isEdgeActive("guard", "router") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("guard", "router") ? "2.2" : "1.5"}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
               <path
-                d="M 2 96 C 20 96, 20 138, 36 138"
+                d="M 0 50 C 22 50, 22 76, 38 76"
                 fill="none"
+                vectorEffect="non-scaling-stroke"
                 className={isEdgeActive("guard", "runner") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("guard", "runner") ? "2.2" : "1.5"}
+                strokeWidth={isEdgeActive("guard", "runner") ? "2" : "1.5"}
                 strokeDasharray="4 3"
-              />
-              <polyline
-                points="31,133 37,138 31,143"
-                fill="none"
-                className={isEdgeActive("guard", "runner") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("guard", "runner") ? "2.2" : "1.5"}
-                strokeLinecap="round"
-                strokeLinejoin="round"
               />
             </svg>
+            <ChevronRight
+              className={`absolute right-0 top-[24%] h-3.5 w-3.5 -translate-y-1/2 ${
+                isEdgeActive("guard", "router") ? "text-emerald-500" : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
+            <ChevronRight
+              className={`absolute right-0 top-[76%] h-3.5 w-3.5 -translate-y-1/2 ${
+                isEdgeActive("guard", "runner") ? "text-emerald-500" : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
           </div>
 
-          <div className="min-w-0 space-y-3">
-            <NodeCard id="router" />
-            <NodeCard id="runner" />
+          <div className="grid min-w-0 grid-rows-2 gap-3">
+            <div className="flex min-w-0 items-center">
+              <NodeCard id="router" />
+            </div>
+            <div className="flex min-w-0 items-center">
+              <NodeCard id="runner" />
+            </div>
           </div>
 
-          {/* Track 3: Router -> Upstream (top) & Runner -> Storage (bottom) */}
-          <div className="hidden h-full items-center justify-center lg:flex" aria-hidden="true">
-            <svg viewBox="0 0 40 180" className="h-44 w-10">
+          {/* Mobile vertical connector 3 */}
+          <div className="flex justify-center py-0.5 lg:hidden" aria-hidden="true">
+            <ArrowDown
+              className={`h-4 w-4 ${
+                isEdgeActive("router", "upstream") || isEdgeActive("runner", "storage")
+                  ? "text-emerald-500"
+                  : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
+          </div>
+
+          {/* Desktop Track 3: Router -> Upstream (top 25%) & Runner -> Storage (bottom 75%) */}
+          <div className="relative hidden lg:block" aria-hidden="true">
+            <svg viewBox="0 0 40 100" preserveAspectRatio="none" className="h-full w-full">
               <line
-                x1="2"
-                y1="42"
-                x2="35"
-                y2="42"
+                x1="0"
+                y1="24"
+                x2="34"
+                y2="24"
+                vectorEffect="non-scaling-stroke"
                 className={isEdgeActive("router", "upstream") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("router", "upstream") ? "2.2" : "1.5"}
+                strokeWidth={isEdgeActive("router", "upstream") ? "2" : "1.5"}
                 strokeDasharray="4 3"
               />
-              <polyline
-                points="31,37 37,42 31,47"
-                fill="none"
-                className={isEdgeActive("router", "upstream") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("router", "upstream") ? "2.2" : "1.5"}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
               <line
-                x1="2"
-                y1="138"
-                x2="35"
-                y2="138"
+                x1="0"
+                y1="76"
+                x2="34"
+                y2="76"
+                vectorEffect="non-scaling-stroke"
                 className={isEdgeActive("runner", "storage") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("runner", "storage") ? "2.2" : "1.5"}
+                strokeWidth={isEdgeActive("runner", "storage") ? "2" : "1.5"}
                 strokeDasharray="4 3"
-              />
-              <polyline
-                points="31,133 37,138 31,143"
-                fill="none"
-                className={isEdgeActive("runner", "storage") ? "stroke-emerald-500" : "stroke-zinc-300 dark:stroke-zinc-700"}
-                strokeWidth={isEdgeActive("runner", "storage") ? "2.2" : "1.5"}
-                strokeLinecap="round"
-                strokeLinejoin="round"
               />
             </svg>
+            <ChevronRight
+              className={`absolute right-0 top-[24%] h-3.5 w-3.5 -translate-y-1/2 ${
+                isEdgeActive("router", "upstream") ? "text-emerald-500" : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
+            <ChevronRight
+              className={`absolute right-0 top-[76%] h-3.5 w-3.5 -translate-y-1/2 ${
+                isEdgeActive("runner", "storage") ? "text-emerald-500" : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            />
           </div>
 
-          <div className="min-w-0 space-y-3">
-            <NodeCard id="upstream" />
-            <NodeCard id="storage" />
+          <div className="grid min-w-0 grid-rows-2 gap-3">
+            <div className="flex min-w-0 items-center">
+              <NodeCard id="upstream" />
+            </div>
+            <div className="flex min-w-0 items-center">
+              <NodeCard id="storage" />
+            </div>
           </div>
         </div>
       </div>
