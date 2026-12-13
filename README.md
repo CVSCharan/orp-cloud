@@ -15,6 +15,15 @@ bun run db:migrate
 bun run dev
 ```
 
+## CLI Usage (Like `gh`, From Any Folder)
+```bash
+bun run build:cli   # builds standalone ./dist/orp-cloud binary
+orp-cloud login --api-url https://your-orp-cloud.fly.dev --token <YOUR_JWT>
+orp-cloud key set sk-or-v1-...
+orp-cloud run "Fix failing tests" --mode review --watch
+orp-cloud approve <job-id>
+```
+
 ## Testing & Verification
 ```bash
 bun run typecheck
