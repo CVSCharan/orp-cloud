@@ -97,6 +97,7 @@ export interface CloudRepository {
   logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void>;
   getUserMonthlySpendUsd(userId: string): Promise<number>;
   listUserRequests(userId: string, limit?: number): Promise<RequestRecord[]>;
+  listAllRequests(limit?: number): Promise<RequestRecord[]>;
 
   createJob(
     userId: string,
@@ -518,6 +519,27 @@ export class PostgresRepository implements CloudRepository {
       .orderBy(desc(schema.cloudJobs.createdAt))
       .limit(limit);
   }
+
+  async listAllRequests(limit = 50): Promise<RequestRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(schema.requests)
+      .orderBy(desc(schema.requests.createdAt))
+      .limit(limit);
+    return rows.map((r) => ({
+      userId: r.userId,
+      ipHash: r.ipHash,
+      generationId: r.generationId,
+      model: r.model,
+      profile: r.profile,
+      promptTokens: r.promptTokens,
+      completionTokens: r.completionTokens,
+      cachedTokens: r.cachedTokens,
+      costUsd: Number(r.costUsd),
+      status: r.status,
+      createdAt: r.createdAt,
+    }));
+  }
 }
 
 export class InMemoryRepository implements CloudRepository {
@@ -725,6 +747,12 @@ export class InMemoryRepository implements CloudRepository {
 
   async listAllJobs(limit = 50): Promise<CloudJobRecord[]> {
     return [...this.jobs.values()]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit);
+  }
+
+  async listAllRequests(limit = 50): Promise<RequestRecord[]> {
+    return [...this.requests]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, limit);
   }

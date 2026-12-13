@@ -276,6 +276,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(overviewRes.status).toBe(200);
     const overview = await overviewRes.json();
     expect(overview.demo_quotas.length).toBe(1);
+    expect(overview.recent_requests.length).toBe(1);
     const ipHash = overview.demo_quotas[0].ip_hash as string;
 
     const resetRes = await app.request(`/api/admin/quotas/${ipHash}/reset`, {

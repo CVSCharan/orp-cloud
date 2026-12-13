@@ -45,4 +45,17 @@ export interface AdminOverview {
     monthly_cap_usd: number;
   }>;
   jobs: CloudJob[];
+  recent_requests?: Array<{
+    generation_id: string | null;
+    model: string;
+    profile: string;
+    prompt_tokens: number;
+    completion_tokens: number;
+    cached_tokens: number;
+    cost_usd: number;
+    status: string;
+    user_id: string | null;
+    ip_hash: string | null;
+    created_at: string;
+  }>;
 }

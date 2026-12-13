@@ -688,11 +688,12 @@ export function createApp(deps: {
     if (actor.role !== "admin") {
       return c.json({ detail: "Admin role required." }, 403);
     }
-    const [demoDailySpendUsd, demoQuotas, users, jobs] = await Promise.all([
+    const [demoDailySpendUsd, demoQuotas, users, jobs, recentRequests] = await Promise.all([
       repo.getDemoDailySpendUsd(),
       repo.listDemoQuotas(50),
       repo.listAllUsers(50),
       repo.listAllJobs(50),
+      repo.listAllRequests(50),
     ]);
     return c.json({
       demo_daily_spend_usd: Number(demoDailySpendUsd.toFixed(6)),
@@ -711,6 +712,19 @@ export function createApp(deps: {
         created_at: u.createdAt.toISOString(),
       })),
       jobs: jobs.map(serializeJob),
+      recent_requests: recentRequests.map((r) => ({
+        generation_id: r.generationId,
+        model: r.model,
+        profile: r.profile,
+        prompt_tokens: r.promptTokens,
+        completion_tokens: r.completionTokens,
+        cached_tokens: r.cachedTokens,
+        cost_usd: r.costUsd,
+        status: r.status,
+        user_id: r.userId,
+        ip_hash: r.ipHash,
+        created_at: r.createdAt.toISOString(),
+      })),
     });
   });
 
