@@ -58,37 +58,53 @@ const BENTO_FEATURES = [
     title: "Configurable Hard Spend Caps",
     desc: "Real-time token accounting in SQLite (local) or Neon Postgres (cloud) with soft-buffer freeze and $ USD / ₹ INR toggle.",
     tag: "FinOps",
+    edition: "Local & Cloud",
   },
   {
     icon: ShieldCheck,
     title: "Outbound Secret Firewall",
     desc: "Automatically scrubs API keys, GitHub tokens, AWS credentials, and private PEM blocks before any prompt leaves your boundary.",
     tag: "Security",
+    edition: "Local & Cloud",
   },
   {
     icon: Cpu,
     title: "Master Brain & Trading Chart",
     desc: "Compare Top-5 models per category with an interactive trading-style comparison chart, Dotted-Matrix scores, and :nitro / :floor pills.",
     tag: "Intelligence",
+    edition: "Local Cockpit",
   },
   {
     icon: GitBranch,
     title: "Cloud Runner (Review & Turbo)",
     desc: "Queue repository tasks into isolated shallow-clone sandboxes, stream live SSE progress, and approve diffs before PR creation.",
     tag: "Automation",
+    edition: "Cloud",
   },
   {
     icon: Terminal,
     title: "Daemon & Cloud CLIs",
-    desc: "Install orp-gateway setup once as an OS background daemon or dispatch remote jobs anywhere via orp-cloud run --watch.",
+    desc: "Auto-wire IDEs via orp-gateway connect or dispatch remote jobs anywhere via orp-cloud run --watch.",
     tag: "Developer UX",
+    edition: "Local & Cloud",
   },
   {
     icon: KeyRound,
     title: "AES-256-GCM BYOK Vault & RLS",
     desc: "Bring your own OpenRouter key encrypted with tenant AAD binding and Postgres Row-Level Security—zero token markup.",
     tag: "Multi-Tenant",
+    edition: "Cloud",
   },
+] as const;
+
+const EDITION_MATRIX = [
+  { feature: "Outbound Secret Redaction & Spend Caps", local: "✓ SQLite", cloud: "✓ Neon Postgres" },
+  { feature: "Zero-Markup OpenRouter Routing", local: "✓ :free / Auto", cloud: "✓ BYOK + Demo" },
+  { feature: "IDE Auto-Config (orp-gateway connect)", local: "✓ Built-in", cloud: "Use Local CLI" },
+  { feature: "Master Brain Top-5 & Trading Chart", local: "✓ Local Cockpit", cloud: "Roadmap" },
+  { feature: "AES-256-GCM BYOK Vault & Postgres RLS", local: "Local .env (0600)", cloud: "✓ Multi-Tenant" },
+  { feature: "Always-On Cloud Runner (review / turbo)", local: "Local Worktrees", cloud: "✓ Ephemeral Git" },
+  { feature: "Infrastructure Cost", local: "$0 Forever", cloud: "$0 Render/Vercel or KVM 2" },
 ] as const;
 
 const ECOSYSTEM = [
@@ -211,9 +227,10 @@ export function LandingHero() {
 
 export function LandingShowcase() {
   const [copiedBlock, setCopiedBlock] = useState<"local" | "cloud" | null>(null);
+  const [quickstartMode, setQuickstartMode] = useState<"local" | "cloud">("local");
 
-  const localSnippet = `uv tool install git+https://github.com/CVSCharan/orp-gateway.git\norp-gateway setup\norp-gateway spend`;
-  const cloudSnippet = `git clone https://github.com/CVSCharan/orp-cloud.git\n# Deploy web/ on Vercel ($0) + API on Render ($0) or Coolify\ndocker compose -f deploy/vps/compose.vps.yaml up -d --build`;
+  const localSnippet = `uv tool install git+https://github.com/CVSCharan/orp-gateway.git\norp-gateway setup\norp-gateway connect opencode   # or claude | cursor | continue\norp-gateway spend`;
+  const cloudSnippet = `git clone https://github.com/CVSCharan/orp-cloud.git\n# Deploy web/ on Vercel ($0) + API on Render ($0) or Hostinger KVM 2\ndocker compose -f deploy/vps/compose.vps.yaml up -d --build\norp-cloud login --api-url https://api.orp.yourdomain.com`;
 
   function copySnippet(which: "local" | "cloud", text: string) {
     void navigator.clipboard?.writeText(text);
@@ -265,9 +282,14 @@ export function LandingShowcase() {
                     <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
                       <Icon className="h-4 w-4" />
                     </div>
-                    <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
-                      {feat.tag}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                        {feat.edition}
+                      </span>
+                      <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                        {feat.tag}
+                      </span>
+                    </div>
                   </div>
                   <h4 className="mt-3 text-sm font-semibold text-zinc-100">{feat.title}</h4>
                   <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{feat.desc}</p>
@@ -277,37 +299,46 @@ export function LandingShowcase() {
           </div>
         </div>
 
-        {/* Local vs Cloud comparison */}
-        <div id="compare-editions" className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-              <Zap className="h-4 w-4" /> Local Edition — <code>orp-gateway</code>
+        {/* One Product, Two Ways to Run Comparison Matrix */}
+        <div id="compare-editions" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-semibold text-zinc-100">
+                One Platform, Two Ways to Run
+              </h3>
+              <p className="mt-1 text-xs text-zinc-400">
+                Shared FinOps &amp; security core—choose local loopback or self-hosted cloud.
+              </p>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              Single-command OS background daemon on <code className="text-zinc-200">127.0.0.1:4000</code>{" "}
-              with local SQLite ledger, Master Brain Top-5 charts, and zero cloud dependency.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-zinc-300">
-              <span className="rounded bg-zinc-950 px-2 py-1">$0 Infra</span>
-              <span className="rounded bg-zinc-950 px-2 py-1">launchd / systemd</span>
-              <span className="rounded bg-zinc-950 px-2 py-1">IDE Setup Cockpit</span>
+            <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-300">
+              <span className="inline-flex items-center gap-1 rounded bg-zinc-950 px-2 py-1">
+                <Zap className="h-3 w-3 text-emerald-400" /> Local: orp-gateway
+              </span>
+              <span className="inline-flex items-center gap-1 rounded bg-zinc-950 px-2 py-1">
+                <Server className="h-3 w-3 text-emerald-400" /> Cloud: orp-cloud
+              </span>
             </div>
           </div>
 
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-              <Server className="h-4 w-4" /> Cloud Edition — <code>orp-cloud</code>
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              Always-on TypeScript + Hono control plane on Neon Postgres + Vercel + Render ($0),
-              Hostinger KVM 2 (Coolify / Caddy), or Fly.io, with{" "}
-              <code className="text-zinc-200">orp-cloud run</code>.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-zinc-300">
-              <span className="rounded bg-zinc-950 px-2 py-1">AES-256-GCM BYOK</span>
-              <span className="rounded bg-zinc-950 px-2 py-1">Postgres RLS</span>
-              <span className="rounded bg-zinc-950 px-2 py-1">SSE Cloud Runner</span>
-            </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
+                  <th className="py-2.5 pr-4 font-medium">Capability</th>
+                  <th className="py-2.5 px-4 font-medium text-emerald-300">Local (`orp-gateway`)</th>
+                  <th className="py-2.5 pl-4 font-medium text-emerald-300">Cloud (`orp-cloud`)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/70">
+                {EDITION_MATRIX.map((row) => (
+                  <tr key={row.feature} className="hover:bg-zinc-900/50">
+                    <td className="py-2.5 pr-4 font-medium text-zinc-200">{row.feature}</td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-zinc-300">{row.local}</td>
+                    <td className="py-2.5 pl-4 font-mono text-[11px] text-zinc-300">{row.cloud}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
 
@@ -358,58 +389,69 @@ export function LandingShowcase() {
           </div>
         </div>
 
-        {/* Quickstart & Self-Hosting Docs */}
+        {/* Quickstart & Self-Hosting Docs (Interactive Switcher) */}
         <div id="docs" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
-          <h3 className="text-lg font-semibold text-zinc-100">Quickstart &amp; Self-Hosting</h3>
-          <p className="mt-1 text-xs text-zinc-400">
-            Start locally in 30 seconds or self-host the cloud edition on Render ($0) or Hostinger
-            KVM 2 + Coolify.
-          </p>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-mono text-[11px] font-semibold text-emerald-300">
-                  1. Local Edition (orp-gateway)
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copySnippet("local", localSnippet)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
-                >
-                  {copiedBlock === "local" ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3 w-3 text-zinc-400" />
-                  )}
-                  {copiedBlock === "local" ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
-                {localSnippet}
-              </pre>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-semibold text-zinc-100">Quickstart &amp; Self-Hosting</h3>
+              <p className="mt-1 text-xs text-zinc-400">
+                Switch between local daemon setup and self-hosted cloud deployment.
+              </p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-mono text-[11px] font-semibold text-emerald-300">
-                  2. Cloud Edition (orp-cloud)
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copySnippet("cloud", cloudSnippet)}
-                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
-                >
-                  {copiedBlock === "cloud" ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3 w-3 text-zinc-400" />
-                  )}
-                  {copiedBlock === "cloud" ? "Copied" : "Copy"}
-                </button>
-              </div>
-              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
-                {cloudSnippet}
-              </pre>
+            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setQuickstartMode("local")}
+                className={`rounded-md px-3 py-1 font-medium transition ${
+                  quickstartMode === "local"
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                Local (orp-gateway)
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickstartMode("cloud")}
+                className={`rounded-md px-3 py-1 font-medium transition ${
+                  quickstartMode === "cloud"
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                Cloud (orp-cloud)
+              </button>
             </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                {quickstartMode === "local"
+                  ? "Local Daemon & IDE Auto-Wire (127.0.0.1:4000)"
+                  : "Self-Hosted Cloud (Vercel + Render / Hostinger KVM 2)"}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  copySnippet(
+                    quickstartMode,
+                    quickstartMode === "local" ? localSnippet : cloudSnippet,
+                  )
+                }
+                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+              >
+                {copiedBlock === quickstartMode ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3 text-zinc-400" />
+                )}
+                {copiedBlock === quickstartMode ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+              {quickstartMode === "local" ? localSnippet : cloudSnippet}
+            </pre>
           </div>
         </div>
 
