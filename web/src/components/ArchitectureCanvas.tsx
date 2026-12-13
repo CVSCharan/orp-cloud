@@ -234,37 +234,61 @@ export function ArchitectureCanvas() {
 
   return (
     <div className="mt-10 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 backdrop-blur-sm md:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-5 space-y-3">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
             Interactive System Architecture
           </div>
           <div className="text-xs text-zinc-400">
-            Switch editions or click any node to inspect its live data flow &amp; security boundary.
+            Select an edition topology below, then click any node to inspect its live transform.
           </div>
         </div>
-        <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+        <div className="grid gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setMode("local")}
-            className={`rounded-md px-3 py-1 font-medium transition ${
+            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
               mode === "local"
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "text-zinc-400 hover:text-zinc-200"
+                ? "border-emerald-500/70 bg-emerald-500/10"
+                : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
             }`}
           >
-            Local (orp-gateway)
+            <Terminal
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                mode === "local" ? "text-emerald-400" : "text-zinc-400"
+              }`}
+            />
+            <div>
+              <div className="text-xs font-semibold text-zinc-100">
+                Local Loopback Mode (orp-gateway)
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                127.0.0.1:4000 · SQLite WAL · $0 Infra
+              </div>
+            </div>
           </button>
           <button
             type="button"
             onClick={() => setMode("cloud")}
-            className={`rounded-md px-3 py-1 font-medium transition ${
+            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
               mode === "cloud"
-                ? "bg-emerald-500/15 text-emerald-300"
-                : "text-zinc-400 hover:text-zinc-200"
+                ? "border-emerald-500/70 bg-emerald-500/10"
+                : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
             }`}
           >
-            Cloud (orp-cloud)
+            <Globe
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                mode === "cloud" ? "text-emerald-400" : "text-zinc-400"
+              }`}
+            />
+            <div>
+              <div className="text-xs font-semibold text-zinc-100">
+                Cloud Multi-Tenant Mode (orp-cloud)
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                Neon Postgres RLS · AES-256-GCM · SSE Runner
+              </div>
+            </div>
           </button>
         </div>
       </div>

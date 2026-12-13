@@ -129,7 +129,7 @@ export function LandingHero() {
 
   return (
     <section className="relative overflow-hidden border-b border-zinc-800/80 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.12),transparent_60%)]">
-      <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
+      <div className="mx-auto max-w-6xl px-4 py-16 md:py-24">
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" />
@@ -173,22 +173,12 @@ export function LandingHero() {
   );
 }
 
-export function LandingShowcase() {
-  const [copiedBlock, setCopiedBlock] = useState<"local" | "cloud" | null>(null);
-  const [quickstartMode, setQuickstartMode] = useState<"local" | "cloud">("local");
-
-  const localSnippet = `uv tool install git+https://github.com/CVSCharan/orp-gateway.git\norp-gateway setup\norp-gateway connect opencode   # or claude | cursor | continue\norp-gateway spend`;
-  const cloudSnippet = `git clone https://github.com/CVSCharan/orp-cloud.git\n# Deploy web/ on Vercel ($0) + API on Render ($0) or Hostinger KVM 2\ndocker compose -f deploy/vps/compose.vps.yaml up -d --build\norp-cloud login --api-url https://api.orp.yourdomain.com`;
-
-  function copySnippet(which: "local" | "cloud", text: string) {
-    void navigator.clipboard?.writeText(text);
-    setCopiedBlock(which);
-    setTimeout(() => setCopiedBlock(null), 1800);
-  }
-
+export function LandingTopSections() {
   return (
-    <section id="features" className="border-t border-zinc-800/80 bg-zinc-950/60">
-      <div className="mx-auto max-w-6xl space-y-12 px-4 py-12">
+    <>
+      <LandingHero />
+      <section id="features" className="border-b border-zinc-800/80 bg-zinc-950/60">
+        <div className="mx-auto max-w-6xl space-y-24 px-4 py-16 md:py-24">
         {/* Supported Clients & Protocols */}
         <div className="space-y-4 text-center">
           <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
@@ -362,6 +352,27 @@ export function LandingShowcase() {
           </div>
         </div>
 
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function LandingBottomSections() {
+  const [copiedBlock, setCopiedBlock] = useState<"local" | "cloud" | null>(null);
+
+  const localSnippet = `uv tool install git+https://github.com/CVSCharan/orp-gateway.git\norp-gateway setup\norp-gateway connect opencode   # or claude | cursor | continue\norp-gateway spend`;
+  const cloudSnippet = `git clone https://github.com/CVSCharan/orp-cloud.git\n# Deploy web/ on Vercel ($0) + API on Render ($0) or Hostinger KVM 2\ndocker compose -f deploy/vps/compose.vps.yaml up -d --build\norp-cloud login --api-url https://api.orp.yourdomain.com`;
+
+  function copySnippet(which: "local" | "cloud", text: string) {
+    void navigator.clipboard?.writeText(text);
+    setCopiedBlock(which);
+    setTimeout(() => setCopiedBlock(null), 1800);
+  }
+
+  return (
+    <section className="border-t border-zinc-800/80 bg-zinc-950/60">
+      <div className="mx-auto max-w-6xl space-y-24 px-4 py-16 md:py-24">
         {/* One Product, Two Ways to Run Comparison Matrix */}
         <div id="compare-editions" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
@@ -454,69 +465,62 @@ export function LandingShowcase() {
 
         <TechStackSection />
 
-        {/* Quickstart & Self-Hosting Docs (Interactive Switcher) */}
-        <div id="docs" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-semibold text-zinc-100">Quickstart &amp; Self-Hosting</h3>
-              <p className="mt-1 text-xs text-zinc-400">
-                Switch between local daemon setup and self-hosted cloud deployment.
-              </p>
-            </div>
-            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setQuickstartMode("local")}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  quickstartMode === "local"
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                Local (orp-gateway)
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickstartMode("cloud")}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  quickstartMode === "cloud"
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "text-zinc-400 hover:text-zinc-200"
-                }`}
-              >
-                Cloud (orp-cloud)
-              </button>
-            </div>
+        {/* Quickstart & Self-Hosting Docs (Tab-Free Side-by-Side) */}
+        <div id="docs" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6 md:p-8">
+          <div className="mb-6">
+            <h3 className="text-lg font-semibold text-zinc-100">Quickstart &amp; Self-Hosting</h3>
+            <p className="mt-1 text-xs text-zinc-400">
+              Start locally in 30 seconds or self-host the cloud edition—everything visible at a
+              glance.
+            </p>
           </div>
 
-          <div className="mt-4 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="font-mono text-[11px] font-semibold text-emerald-300">
-                {quickstartMode === "local"
-                  ? "Local Daemon & IDE Auto-Wire (127.0.0.1:4000)"
-                  : "Self-Hosted Cloud (Vercel + Render / Hostinger KVM 2)"}
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                  01 · Local Daemon (127.0.0.1:4000)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copySnippet("local", localSnippet)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+                >
+                  {copiedBlock === "local" ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-zinc-400" />
+                  )}
+                  {copiedBlock === "local" ? "Copied" : "Copy"}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  copySnippet(
-                    quickstartMode,
-                    quickstartMode === "local" ? localSnippet : cloudSnippet,
-                  )
-                }
-                className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
-              >
-                {copiedBlock === quickstartMode ? (
-                  <Check className="h-3 w-3 text-emerald-400" />
-                ) : (
-                  <Copy className="h-3 w-3 text-zinc-400" />
-                )}
-                {copiedBlock === quickstartMode ? "Copied" : "Copy"}
-              </button>
+              <pre className="mt-2.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+                {localSnippet}
+              </pre>
             </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
-              {quickstartMode === "local" ? localSnippet : cloudSnippet}
-            </pre>
+
+            <div className="rounded-xl border border-emerald-500/25 bg-zinc-950/80 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                  02 · Self-Host Cloud (Vercel + Render / KVM 2)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copySnippet("cloud", cloudSnippet)}
+                  className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-300 hover:border-zinc-700"
+                >
+                  {copiedBlock === "cloud" ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-zinc-400" />
+                  )}
+                  {copiedBlock === "cloud" ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <pre className="mt-2.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+                {cloudSnippet}
+              </pre>
+            </div>
           </div>
         </div>
 

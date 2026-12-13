@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Coins, GitBranch, KeyRound, Moon, RefreshCw, Send, Sun } from "lucide-react";
 import { DottedMeter } from "./components/DottedMeter";
-import { LandingHero, LandingShowcase } from "./components/LandingSections";
+import { LandingBottomSections, LandingTopSections } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
 import type { AdminOverview, AuthMeState, CloudJob, DemoQuotaState, RoleView } from "./types";
 
@@ -386,9 +386,9 @@ export function App() {
         </div>
       </header>
 
-      {!authMe?.authenticated && <LandingHero />}
+      {!authMe?.authenticated && <LandingTopSections />}
 
-      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-16 md:py-20">
         {/* Console window toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-3">
           <div>
@@ -615,7 +615,7 @@ export function App() {
         </Suspense>
       </main>
 
-      {!authMe?.authenticated && <LandingShowcase />}
+      {!authMe?.authenticated && <LandingBottomSections />}
     </div>
   );
 }
