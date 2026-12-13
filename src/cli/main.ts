@@ -133,6 +133,17 @@ export async function runCli(
   }
 
   if (cmd === "logout") {
+    const existing = loadCredentials(env);
+    if (existing) {
+      try {
+        await fetchFn(`${existing.apiUrl}/api/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${existing.token}` },
+        });
+      } catch {
+        // best-effort server revocation; always clear local credentials
+      }
+    }
     const removed = clearCredentials(env);
     out(removed ? "Signed out." : "No saved credentials found.");
     return 0;

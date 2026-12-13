@@ -298,6 +298,12 @@ export function App() {
   }
 
   function signOut() {
+    if (token) {
+      void fetch(`${API_BASE}/api/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
     setToken("");
     localStorage.removeItem("orp_cloud_jwt");
     setAdminOverview(null);

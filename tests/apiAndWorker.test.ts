@@ -438,5 +438,17 @@ describe("ORP Cloud Control Plane & Worker", () => {
       email: "owner@orp.cloud",
       role: "admin",
     });
+
+    const logoutRes = await oauthApp.request("/api/auth/logout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${jwt}` },
+    });
+    expect(logoutRes.status).toBe(200);
+    expect(await logoutRes.json()).toEqual({ ok: true, revoked: true });
+
+    const afterLogout = await oauthApp.request("/api/auth/me", {
+      headers: { Authorization: `Bearer ${jwt}` },
+    });
+    expect(afterLogout.status).toBe(401);
   });
 });

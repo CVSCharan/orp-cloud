@@ -10,6 +10,7 @@ import {
   AuthError,
   createAccessToken,
   resolveActor,
+  revokeAccessToken,
 } from "../security/auth";
 import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../security/crypto";
 import { redactMessages } from "../security/secretGuard";
@@ -139,6 +140,16 @@ export function createApp(deps: {
       github_enabled: Boolean(config.githubClientId && config.githubClientSecret),
       dev_login_enabled: config.enableDevLogin,
     });
+  });
+
+  app.post("/api/auth/logout", async (c) => {
+    const authHeader = c.req.raw.headers.get("authorization") ?? "";
+    const [scheme, token] = authHeader.split(" ", 2);
+    if (scheme?.toLowerCase() !== "bearer" || !token) {
+      return c.json({ ok: true, revoked: false });
+    }
+    const revoked = await revokeAccessToken(token, config.jwtSecret);
+    return c.json({ ok: true, revoked });
   });
 
   app.get("/api/auth/github", (c) => {

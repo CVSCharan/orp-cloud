@@ -1,6 +1,32 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { jwtVerify, SignJWT } from "jose";
 import type { RoleType } from "../db/repository";
+
+const revokedTokens = new Map<string, number>();
+
+function pruneRevokedTokens(nowMs = Date.now()): void {
+  for (const [key, expMs] of revokedTokens) {
+    if (expMs <= nowMs) revokedTokens.delete(key);
+  }
+}
+
+function tokenDigest(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+export async function revokeAccessToken(token: string, jwtSecret: string): Promise<boolean> {
+  try {
+    const secret = new TextEncoder().encode(jwtSecret);
+    const { payload } = await jwtVerify(token.trim(), secret);
+    const key = typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(token.trim());
+    const expMs = typeof payload.exp === "number" ? payload.exp * 1000 : Date.now() + 24 * 3600 * 1000;
+    pruneRevokedTokens();
+    revokedTokens.set(key, expMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface AuthenticatedActor {
   userId: string | null;
@@ -27,6 +53,7 @@ export async function createAccessToken(opts: {
   return new SignJWT({ email: opts.email, role: opts.role })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(opts.userId)
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime(opts.expiresIn ?? "24h")
     .sign(secret);
@@ -49,7 +76,14 @@ export async function resolveActor(
 
   try {
     const secret = new TextEncoder().encode(opts.jwtSecret);
-    const { payload } = await jwtVerify(token.trim(), secret);
+    const trimmed = token.trim();
+    const { payload } = await jwtVerify(trimmed, secret);
+    pruneRevokedTokens();
+    const revocationKey =
+      typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
+    if (revokedTokens.has(revocationKey) || revokedTokens.has(tokenDigest(trimmed))) {
+      throw new AuthError("Access token has been revoked.");
+    }
     const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
     if (!sub) {
       throw new AuthError("Token missing subject claim.");
