@@ -16,6 +16,13 @@ Deployable as a static SPA on **Vercel (`$0`)** via [`vercel.json`](./vercel.jso
 - Dark-first Tailwind v4 palette (`bg-zinc-950`, `emerald-500` primary accents) matching `orp-gateway`.
 - Unauthenticated `/` leads with the product showcase and embeds the live `1/1` Demo Console directly in `#live-demo`; authenticated users jump straight into their Member/Admin workspace.
 
+## Vercel Deployment Checklist (`$0` Hobby)
+1. Import **`CVSCharan/orp-cloud`** in [Vercel](https://vercel.com/new).
+2. Set **Root Directory** to `web` (Framework Preset: **Vite**, Build Command: `bun run build` or `npm run build`, Output Directory: `dist`).
+3. Add Environment Variable:
+   - `VITE_API_BASE_URL` = `https://<your-render-service>.onrender.com` (no trailing slash needed; normalized automatically).
+4. After Vercel gives you `https://<your-app>.vercel.app`, set `CORS_ORIGINS` and `FRONTEND_URL` on Render to that exact origin.
+
 ## Development & Verification
 
 ```bash
