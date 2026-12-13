@@ -290,7 +290,6 @@ export function createApp(deps: {
     const identityKey = deviceHash ?? actor.ipHash;
     const userId = githubIdToUuid(`demo:${identityKey}`);
     const email = "demo@orp.cloud";
-    await repo.upsertUser(userId, email, "demo");
     const jwt = await createAccessToken({
       userId,
       email,
