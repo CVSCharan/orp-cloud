@@ -16,41 +16,7 @@ import {
   Terminal,
   Zap,
 } from "lucide-react";
-
-const PIPELINE_NODES = [
-  {
-    id: "clients",
-    title: "IDE & CLI Clients",
-    subtitle: "VS Code · Claude Code · OpenCode · CLI",
-    detail:
-      "Drop-in OpenAI (/v1/chat/completions, /v1/responses) and Anthropic (/v1/messages) endpoints with zero code changes.",
-    badge: "127.0.0.1:4000 / Cloud",
-  },
-  {
-    id: "guard",
-    title: "ORP Guard",
-    subtitle: "Secret Firewall · Spend Cap · Loop Guard",
-    detail:
-      "Redacts sk-or-v1-, sk-ant-, ghp_, AKIA, and PEM keys outbound, enforces hard monthly caps, and stops infinite agent loops.",
-    badge: "Outbound Redaction",
-  },
-  {
-    id: "brain",
-    title: "Master Brain",
-    subtitle: "Weighted Top-5 · :free · :nitro · :floor",
-    detail:
-      "Scores 600+ OpenRouter models across Paper Prior (35%), Local Outcomes (35%), Capabilities (15%), and Cost (15%).",
-    badge: "Smart Routing",
-  },
-  {
-    id: "runner",
-    title: "Cloud & Local Output",
-    subtitle: "SSE Stream · Ephemeral Git Sandbox",
-    detail:
-      "Run locally at $0 markup or dispatch always-on Cloud Runner jobs (review or turbo mode) and approve diffs from any terminal.",
-    badge: "Review & Turbo",
-  },
-] as const;
+import { ArchitectureCanvas, TechStackSection } from "./ArchitectureCanvas";
 
 const BENTO_FEATURES = [
   {
@@ -118,10 +84,8 @@ const ECOSYSTEM = [
 ];
 
 export function LandingHero() {
-  const [activeNode, setActiveNode] = useState<(typeof PIPELINE_NODES)[number]["id"]>("guard");
   const [copied, setCopied] = useState(false);
 
-  const selected = PIPELINE_NODES.find((n) => n.id === activeNode) ?? PIPELINE_NODES[1];
   const installCmd = "uv tool install git+https://github.com/CVSCharan/orp-gateway.git";
 
   function copyInstall() {
@@ -172,54 +136,7 @@ export function LandingHero() {
           </div>
         </div>
 
-        {/* n8n-style interactive node pipeline */}
-        <div className="mt-10 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 backdrop-blur-sm md:p-6">
-          <div className="mb-3 flex items-center justify-between text-[11px] text-zinc-400">
-            <span className="font-mono uppercase tracking-wider">
-              Interactive Routing Pipeline (click any node)
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live Architecture
-            </span>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-4">
-            {PIPELINE_NODES.map((node, idx) => {
-              const isSelected = node.id === activeNode;
-              return (
-                <button
-                  key={node.id}
-                  type="button"
-                  onClick={() => setActiveNode(node.id)}
-                  className={`group relative rounded-xl border p-3.5 text-left transition ${
-                    isSelected
-                      ? "border-emerald-500/70 bg-emerald-500/10 shadow-[0_0_24px_-8px_rgba(16,185,129,0.45)]"
-                      : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] text-zinc-500">0{idx + 1}</span>
-                    <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                      {node.badge}
-                    </span>
-                  </div>
-                  <div className="mt-2 text-xs font-semibold text-zinc-100">{node.title}</div>
-                  <div className="mt-0.5 text-[11px] text-zinc-400">{node.subtitle}</div>
-                  {idx < PIPELINE_NODES.length - 1 && (
-                    <ArrowRight className="pointer-events-none absolute -right-2.5 top-1/2 hidden h-4 w-4 -translate-y-1/2 rounded-full bg-zinc-900 p-0.5 text-emerald-400/80 ring-1 ring-zinc-800 md:block" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/80 px-4 py-3 text-xs text-zinc-300">
-            <div>
-              <span className="font-semibold text-emerald-300">{selected.title}:</span>{" "}
-              {selected.detail}
-            </div>
-          </div>
-        </div>
+        <ArchitectureCanvas />
       </div>
     </section>
   );
@@ -388,6 +305,8 @@ export function LandingShowcase() {
             </div>
           </div>
         </div>
+
+        <TechStackSection />
 
         {/* Quickstart & Self-Hosting Docs (Interactive Switcher) */}
         <div id="docs" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
