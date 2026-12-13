@@ -308,7 +308,7 @@ export function App() {
   const isAdmin = Boolean(authMe?.authenticated && authMe.role === "admin");
 
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/85">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
           <a href="#top" className="flex items-center gap-2.5">

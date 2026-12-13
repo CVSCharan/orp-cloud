@@ -1,6 +1,15 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+html,
+body {
+  background-color: #09090b;
+  color: #f4f4f5;
+  overscroll-behavior: none;
+  overflow-x: clip;
+}
+
+html:not(.dark),
 html:not(.dark) body {
   background-color: #fafafa;
   color: #18181b;
