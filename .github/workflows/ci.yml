@@ -24,9 +24,9 @@ jobs:
       - name: Backend unit & integration tests
         run: bun run test
 
-      - name: Install & build web SPA
+      - name: Install, lint, test & build web SPA
         working-directory: web
-        run: bun install && bun run build
+        run: bun install && bun run lint && bun run test && bun run build
 
       - name: Install Playwright & run Role-Aware E2E tests
         working-directory: web
