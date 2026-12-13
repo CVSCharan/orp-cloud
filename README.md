@@ -3,9 +3,10 @@
 Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox runner for **Open Router Platform** (sibling to the local-first [`orp-gateway`](../orp-gateway)).
 
 ## Architecture (Split Hosting)
-- **Web SPA:** Static Vite/React build hosted on **Vercel** (CDN).
-- **Control Plane + SSE + Job Worker:** **TypeScript (`Bun` / `Node 22` + `Hono` + `Drizzle ORM`)** hosted on **Hostinger KVM 2 VPS** ([`deploy/vps/`](./deploy/vps/README.md), Docker + `systemd` + Caddy) or **Fly.io / Render / Railway** (supports long-lived SSE streams and background job execution).
+- **Web SPA (`web/`):** Static Vite/React build hosted on **Vercel** (CDN, `VITE_API_BASE_URL` pointing to the API origin).
+- **Control Plane + SSE + Job Worker (`src/`):** **TypeScript (`Bun` / `Node 22` + `Hono` + `Drizzle ORM`)** hosted on **Render (`$0` Free Tier Docker)**, **Hostinger KVM 2 VPS** ([`deploy/vps/`](./deploy/vps/README.md), Docker + `systemd` + Caddy), or **Fly.io / Railway** (supports long-lived SSE streams and background job execution).
 - **Database:** **Neon / Supabase Postgres** with pooled runtime connections (`DATABASE_URL`), direct migration connections (`DIRECT_DATABASE_URL`), Row-Level Security (`RLS`), and `FOR UPDATE SKIP LOCKED` job queues.
+- **Demo Sandbox (`POST /api/auth/demo-login`):** Issues `1h` `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
 
 ## Quick Start
 ```bash

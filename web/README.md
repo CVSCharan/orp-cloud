@@ -6,16 +6,19 @@ Deployable as a static SPA on **Vercel (`$0`)** via [`vercel.json`](./vercel.jso
 
 ## Views & Architecture (`src/`)
 
-- `components/ArchitectureCanvas.tsx` — **Archify-Style System Architecture & Tech Stack** (`Local (orp-gateway)` | `Cloud (orp-cloud)` mode toggle, SVG Bezier flow paths, Live Node Inspector with input/output transforms, and layered `TechStackSection`).
-- `components/LandingSections.tsx` — **Open-Source Product Landing** (`LandingHero`, 6-card Bento Feature Grid with edition pills, `One Platform, Two Ways to Run` comparison matrix, Security & Trust section, and interactive `Local | Cloud` Quickstart switcher).
+- `components/HeroRoutingCanvas.tsx` — Lightweight `~2KB` 3D-projected HTML5 `<canvas>` routing lattice with mouse-parallax, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
+- `components/ArchitectureCanvas.tsx` — **Archify-Style System Architecture & Tech Stack** (`Local (orp-gateway)` | `Cloud (orp-cloud)` mode toggle, dedicated non-overlapping flow tracks, Live Node Inspector using `TerminalCodeBlock`, and layered `TechStackSection`).
+- `components/LandingSections.tsx` & `components/TerminalCodeBlock.tsx` — **Open-Source Product Landing** (`LandingHero`, Apple-style Local & Cloud flagship chapters, 2-card edition comparison, Security & Trust section, syntax-tinted `Local | Cloud` Quickstart, and compact Roadmap).
+- `components/PlatformFooter.tsx` — Antigravity-style editorial footer with link columns and cursor-spotlight `ORP PLATFORM` wordmark.
+- `components/DottedMeter.tsx` — Sleek gradient precision progress bar (`h-2`) for FinOps cap and model score meters.
 - `components/OrpLogo.tsx` & `public/favicon.svg` — Official **ORP routing-prism** SVG brand mark and favicon synced with `orp-gateway`.
-- `App.tsx` — **Live Demo Account & Authenticated Workspaces** (`#live-demo`):
-  - **Public Demo Account (`!authenticated`):** View-only platform preview (FinOps Spend Gauge, BYOK Vault, Cloud Runner Queue) + IP-capped `1` free Chat + `1` free Query (`SELECT ... FOR UPDATE`), `API Live` / `UI Preview` status pill, and `HTTP 429` BYOK upgrade flow.
+- `App.tsx` — **Scroll-Spy Pill Navbar + Gated Demo User & Authenticated Workspaces** (`#live-demo`):
+  - **Public Demo Account (`!authenticated` / `role: "demo"`):** `Login as Demo User` (`POST /api/auth/demo-login`) issues a `1h` view-only session with dual **IP + Device (`X-Device-Id`) `1/1`** free query enforcement, `FinOps Spend Gauge` / `BYOK Key Vault` / `Cloud Runner Queue` read-only preview, and `HTTP 429` GitHub BYOK upgrade flow.
   - **Authenticated Member & Admin:** Automatic role-based routing—members get their AES-256-GCM BYOK Vault, monthly spend gauge, and SSE Cloud Runner; admins get **both** Admin controls (demo pool, IP reset, user caps) **and** their own workspace.
 
 ## Design & UX Conventions
-- Dark-first Tailwind v4 palette (`bg-zinc-950`, `emerald-500` primary accents) matching `orp-gateway`.
-- Unauthenticated `/` leads with the product showcase and embeds the live `1/1` Demo Console directly in `#live-demo`; authenticated users jump straight into their Member/Admin workspace.
+- Full Light & Dark theme support via Tailwind v4 `dark:` tokens (`bg-zinc-50` / `bg-zinc-950`, `emerald-500`/`emerald-600` accents) with `overscroll-behavior: none` and `overflow-x: clip`.
+- Unauthenticated `/` leads with the `max-w-7xl` product showcase and embeds the gated Demo User console in `#live-demo`; authenticated `member`/`admin` users jump straight into their workspace.
 
 ## Vercel Deployment Checklist (`$0` Hobby)
 1. Import **`CVSCharan/orp-cloud`** in [Vercel](https://vercel.com/new).
