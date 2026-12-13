@@ -233,7 +233,7 @@ export function ArchitectureCanvas() {
   };
 
   return (
-    <div className="mt-10 rounded-2xl border border-zinc-200 bg-white/90 p-4 shadow-sm backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none md:p-6">
+    <div className="mt-8 rounded-2xl border border-zinc-200 bg-white/90 p-3.5 shadow-sm backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none sm:mt-10 sm:p-4 md:p-6">
       <div className="mb-5 space-y-3">
         <div>
           <div className="font-mono text-[11px] uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -362,12 +362,12 @@ export function ArchitectureCanvas() {
       </div>
 
       {/* Live Node Inspector */}
-      <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/90">
+      <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 dark:border-zinc-800 dark:bg-zinc-950/90 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-2.5 dark:border-zinc-800/80">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{selected.title}</span>
-            <span className="rounded bg-zinc-200/80 px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
+            <span className="break-all rounded bg-zinc-200/80 px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
               {selected.modulePath}
             </span>
           </div>
@@ -375,7 +375,7 @@ export function ArchitectureCanvas() {
         </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <div className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
+          <div className="min-w-0 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
             <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
               {selected.inputLabel}
             </div>
@@ -383,7 +383,7 @@ export function ArchitectureCanvas() {
               {selected.inputSnippet}
             </pre>
           </div>
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/5">
+          <div className="min-w-0 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/5">
             <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               {selected.outputLabel}
             </div>

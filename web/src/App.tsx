@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Coins, GitBranch, KeyRound, Moon, RefreshCw, Send, Sun } from "lucide-react";
+import { Coins, GitBranch, KeyRound, Menu, Moon, RefreshCw, Send, Sun, X } from "lucide-react";
 import { DottedMeter } from "./components/DottedMeter";
 import { LandingBottomSections, LandingTopSections } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
@@ -52,6 +52,7 @@ export function App() {
     dev_login_enabled: false,
   });
   const [showTokenInput, setShowTokenInput] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
@@ -351,7 +352,7 @@ export function App() {
             {!authMe?.authenticated && (
               <a
                 href="#live-demo"
-                className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 shadow-xs transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:border-zinc-700 dark:hover:bg-zinc-800"
+                className="hidden h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 shadow-xs transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:border-zinc-700 dark:hover:bg-zinc-800 sm:inline-flex"
               >
                 Try Demo
               </a>
@@ -359,9 +360,10 @@ export function App() {
             {providers.github_enabled && !authMe?.authenticated && (
               <a
                 href={`${API_BASE}/api/auth/github`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white transition hover:bg-emerald-500"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 text-xs font-medium text-white transition hover:bg-emerald-500 sm:px-3"
               >
-                Sign in with GitHub
+                <span className="sm:hidden">Sign in</span>
+                <span className="hidden sm:inline">Sign in with GitHub</span>
               </a>
             )}
             {providers.dev_login_enabled && !authMe?.authenticated && (
@@ -382,13 +384,57 @@ export function App() {
                 Sign Out
               </button>
             )}
+            {!authMe?.authenticated && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label="Toggle navigation menu"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 md:hidden"
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
+            )}
           </div>
         </div>
+        {!authMe?.authenticated && mobileMenuOpen && (
+          <nav className="border-t border-zinc-200 bg-white/95 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950/95 md:hidden">
+            <div className="flex flex-col gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              <a
+                href="#live-demo"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+              >
+                Live Demo
+              </a>
+              <a
+                href="#features"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+              >
+                Features
+              </a>
+              <a
+                href="#security"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+              >
+                Security
+              </a>
+              <a
+                href="#docs"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-md px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+              >
+                Docs
+              </a>
+            </div>
+          </nav>
+        )}
       </header>
 
       {!authMe?.authenticated && <LandingTopSections />}
 
-      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-16 md:py-20">
+      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-12 sm:py-16 md:py-20">
         {/* Console window toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <div>
@@ -438,7 +484,7 @@ export function App() {
                   localStorage.setItem("orp_cloud_jwt", e.target.value);
                 }}
                 placeholder="Paste JWT Bearer token..."
-                className="w-44 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:placeholder:text-zinc-500"
+                className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:placeholder:text-zinc-500 sm:w-48"
               />
             )}
             <button

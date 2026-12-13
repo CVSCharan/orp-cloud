@@ -53,7 +53,7 @@ export function AdminPanel({ adminOverview, resetDemoIp, patchAdminUser }: Admin
             {adminOverview.demo_quotas.map((q) => (
               <div
                 key={q.ip_hash}
-                className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
               >
                 <span className="truncate">{q.ip_hash.slice(0, 18)}...</span>
                 <span>
@@ -71,14 +71,14 @@ export function AdminPanel({ adminOverview, resetDemoIp, patchAdminUser }: Admin
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+            <div className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Users &amp; Monthly Caps
               </h3>
               {adminOverview.users.map((u) => (
                 <div
                   key={u.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-950 sm:flex-nowrap"
                 >
                   <div className="min-w-0">
                     <div className="truncate font-medium text-zinc-900 dark:text-zinc-100">{u.email}</div>
@@ -114,7 +114,7 @@ export function AdminPanel({ adminOverview, resetDemoIp, patchAdminUser }: Admin
               ))}
             </div>
 
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+            <div className="min-w-0 rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-2 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 System-Wide Cloud Jobs ({adminOverview.jobs.length})
               </h3>

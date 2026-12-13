@@ -40,7 +40,7 @@ export function MemberWorkspace({
 }: MemberWorkspaceProps) {
   return (
     <section className="grid gap-6 lg:grid-cols-12">
-      <div className="space-y-4 lg:col-span-5">
+      <div className="min-w-0 space-y-4 lg:col-span-5">
         <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -92,7 +92,7 @@ export function MemberWorkspace({
         </div>
       </div>
 
-      <div className="space-y-4 lg:col-span-7">
+      <div className="min-w-0 space-y-4 lg:col-span-7">
         <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             <GitBranch className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -144,7 +144,7 @@ export function MemberWorkspace({
           {jobs.map((job) => (
             <div
               key={job.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950 sm:flex-nowrap"
             >
               <div className="min-w-0">
                 <div className="truncate font-medium text-zinc-900 dark:text-zinc-100">{job.prompt}</div>
