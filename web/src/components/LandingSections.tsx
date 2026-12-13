@@ -1,0 +1,331 @@
+import { useState } from "react";
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  Coins,
+  Copy,
+  Cpu,
+  GitBranch,
+  KeyRound,
+  Layers,
+  Lock,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
+  Zap,
+} from "lucide-react";
+
+const PIPELINE_NODES = [
+  {
+    id: "clients",
+    title: "IDE & CLI Clients",
+    subtitle: "VS Code · Claude Code · OpenCode · CLI",
+    detail:
+      "Drop-in OpenAI (/v1/chat/completions, /v1/responses) and Anthropic (/v1/messages) endpoints with zero code changes.",
+    badge: "localhost:4000 / Cloud",
+  },
+  {
+    id: "guard",
+    title: "ORP Guard",
+    subtitle: "Secret Firewall · $15 Cap · Loop Guard",
+    detail:
+      "Redacts sk-or-v1-, sk-ant-, ghp_, AKIA, and PEM keys outbound, enforces hard monthly caps, and stops infinite agent loops.",
+    badge: "Zero Leaks",
+  },
+  {
+    id: "brain",
+    title: "Master Brain",
+    subtitle: "Weighted Top-5 · :free · :nitro · :floor",
+    detail:
+      "Scores 600+ OpenRouter models across Paper Prior (35%), Local Outcomes (35%), Capabilities (15%), and Cost (15%).",
+    badge: "Smart Routing",
+  },
+  {
+    id: "runner",
+    title: "Cloud & Local Output",
+    subtitle: "SSE Stream · Ephemeral Git Sandbox",
+    detail:
+      "Run locally at $0 markup or dispatch always-on Cloud Runner jobs (review or turbo mode) and approve diffs from any terminal.",
+    badge: "Review & Turbo",
+  },
+] as const;
+
+const BENTO_FEATURES = [
+  {
+    icon: Coins,
+    title: "Hard $15 Cap & Penny Ledger",
+    desc: "Real-time token accounting in SQLite (local) or Neon Postgres (cloud) with soft-buffer freeze and $ USD / ₹ INR toggle.",
+    tag: "FinOps",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Outbound Secret Firewall",
+    desc: "Automatically scrubs API keys, GitHub tokens, AWS credentials, and private PEM blocks before any prompt leaves your boundary.",
+    tag: "Security",
+  },
+  {
+    icon: Cpu,
+    title: "Master Brain & Trading Chart",
+    desc: "Compare Top-5 models per category with an interactive trading-style comparison chart, Dotted-Matrix scores, and :nitro / :floor pills.",
+    tag: "Intelligence",
+  },
+  {
+    icon: GitBranch,
+    title: "Cloud Runner (Review & Turbo)",
+    desc: "Queue repository tasks into isolated shallow-clone sandboxes, stream live SSE progress, and approve diffs before PR creation.",
+    tag: "Automation",
+  },
+  {
+    icon: Terminal,
+    title: "gh-Style Zero-Clone CLIs",
+    desc: "Install orp-gateway once as a background OS daemon or dispatch remote jobs anywhere via orp-cloud run --watch.",
+    tag: "Developer UX",
+  },
+  {
+    icon: KeyRound,
+    title: "AES-256-GCM BYOK Vault & RLS",
+    desc: "Bring your own OpenRouter key encrypted with tenant AAD binding and Postgres Row-Level Security—zero token markup.",
+    tag: "Multi-Tenant",
+  },
+] as const;
+
+const ECOSYSTEM = [
+  "VS Code · Roo Code",
+  "VS Code · Continue",
+  "Claude Code",
+  "OpenCode · Codex",
+  "Cursor · Antigravity",
+  "Hermes Agent",
+  "OpenAI Python / JS SDK",
+];
+
+export function LandingHero() {
+  const [activeNode, setActiveNode] = useState<(typeof PIPELINE_NODES)[number]["id"]>("guard");
+  const [copied, setCopied] = useState(false);
+
+  const selected = PIPELINE_NODES.find((n) => n.id === activeNode) ?? PIPELINE_NODES[1];
+  const installCmd = "uv tool install git+https://github.com/CVSCharan/orp-gateway.git";
+
+  function copyInstall() {
+    void navigator.clipboard?.writeText(installCmd);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <section className="relative overflow-hidden border-b border-zinc-800/80 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.12),transparent_60%)]">
+      <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
+        <div className="mx-auto max-w-3xl text-center">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+            <Sparkles className="h-3.5 w-3.5" />
+            Open-Source FinOps Gateway &amp; Sandbox Platform
+          </div>
+          <h2 className="text-3xl font-bold tracking-tight text-zinc-50 sm:text-5xl">
+            Route every IDE &amp; AI agent{" "}
+            <span className="text-emerald-400">without burning your budget</span>
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-zinc-400 sm:text-base">
+            Run <code className="text-zinc-200">orp-gateway</code> locally as a zero-clone daemon
+            or deploy <code className="text-zinc-200">orp-cloud</code> for team BYOK vaults,
+            secret redaction, and sandboxed git automation across 600+ OpenRouter models.
+          </p>
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="#live-demo"
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+            >
+              Try Free Live Demo <ArrowRight className="h-3.5 w-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={copyInstall}
+              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/80 px-3.5 py-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-emerald-500/50"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-zinc-400" />
+              )}
+              {copied ? "Copied CLI install!" : installCmd}
+            </button>
+          </div>
+        </div>
+
+        {/* n8n-style interactive node pipeline */}
+        <div className="mt-10 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 backdrop-blur-sm md:p-6">
+          <div className="mb-3 flex items-center justify-between text-[11px] text-zinc-400">
+            <span className="font-mono uppercase tracking-wider">
+              Interactive Routing Pipeline (click any node)
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Live Architecture
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-4">
+            {PIPELINE_NODES.map((node, idx) => {
+              const isSelected = node.id === activeNode;
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => setActiveNode(node.id)}
+                  className={`group relative rounded-xl border p-3.5 text-left transition ${
+                    isSelected
+                      ? "border-emerald-500/70 bg-emerald-500/10 shadow-[0_0_24px_-8px_rgba(16,185,129,0.45)]"
+                      : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-700"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] text-zinc-500">0{idx + 1}</span>
+                    <span className="rounded bg-zinc-800/80 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                      {node.badge}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs font-semibold text-zinc-100">{node.title}</div>
+                  <div className="mt-0.5 text-[11px] text-zinc-400">{node.subtitle}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/80 px-4 py-3 text-xs text-zinc-300">
+            <div>
+              <span className="font-semibold text-emerald-300">{selected.title}:</span>{" "}
+              {selected.detail}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingShowcase() {
+  return (
+    <section id="features" className="border-t border-zinc-800/80 bg-zinc-950/60">
+      <div className="mx-auto max-w-6xl space-y-12 px-4 py-12">
+        {/* Ecosystem strip */}
+        <div className="text-center">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+            Works seamlessly with your existing AI coding stack
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {ECOSYSTEM.map((item) => (
+              <span
+                key={item}
+                className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300"
+              >
+                {item}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* 6-card Bento Feature Grid */}
+        <div>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h3 className="text-xl font-semibold tracking-tight text-zinc-100">
+                Everything built into ORP Platform
+              </h3>
+              <p className="mt-1 text-xs text-zinc-400">
+                FinOps guardrails, model intelligence, and isolated agent execution in one stack.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BENTO_FEATURES.map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={feat.title}
+                  className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 transition hover:border-emerald-500/40"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                      {feat.tag}
+                    </span>
+                  </div>
+                  <h4 className="mt-3 text-sm font-semibold text-zinc-100">{feat.title}</h4>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{feat.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Local vs Cloud comparison */}
+        <div id="compare-editions" className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+              <Zap className="h-4 w-4" /> Local Edition — <code>orp-gateway</code>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              Single-command OS background daemon on <code className="text-zinc-200">127.0.0.1:4000</code>{" "}
+              with local SQLite ledger, Master Brain Top-5 charts, and zero cloud dependency.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-zinc-300">
+              <span className="rounded bg-zinc-950 px-2 py-1">$0 Infra</span>
+              <span className="rounded bg-zinc-950 px-2 py-1">launchd / systemd</span>
+              <span className="rounded bg-zinc-950 px-2 py-1">IDE Setup Cockpit</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+              <Server className="h-4 w-4" /> Cloud Edition — <code>orp-cloud</code>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              Always-on TypeScript + Hono control plane on Neon Postgres + Vercel + Hostinger KVM 2
+              (Docker + Caddy) or Fly.io, with <code className="text-zinc-200">orp-cloud run</code>.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-zinc-300">
+              <span className="rounded bg-zinc-950 px-2 py-1">AES-256-GCM BYOK</span>
+              <span className="rounded bg-zinc-950 px-2 py-1">Postgres RLS</span>
+              <span className="rounded bg-zinc-950 px-2 py-1">SSE Cloud Runner</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-6 text-xs text-zinc-500">
+          <div className="flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5 text-emerald-400" />
+            <span>ORP Platform · Zero-Markup OpenRouter FinOps &amp; Agent Runner</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="https://github.com/CVSCharan/orp-gateway"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-zinc-200"
+            >
+              orp-gateway ↗
+            </a>
+            <a
+              href="https://github.com/CVSCharan/orp-cloud"
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-zinc-200"
+            >
+              orp-cloud ↗
+            </a>
+            <span className="inline-flex items-center gap-1 text-zinc-400">
+              <Layers className="h-3.5 w-3.5" /> MIT Open Source
+            </span>
+            <span className="inline-flex items-center gap-1 text-zinc-400">
+              <Bot className="h-3.5 w-3.5" /> Built for AI Coding Agents
+            </span>
+          </div>
+        </footer>
+      </div>
+    </section>
+  );
+}

@@ -12,6 +12,7 @@ import {
   Trash2,
   UserCheck,
 } from "lucide-react";
+import { LandingHero, LandingShowcase } from "./components/LandingSections";
 
 type RoleView = "demo" | "member" | "admin";
 
@@ -306,7 +307,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="border-b border-zinc-800 bg-zinc-900/70 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-900/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
@@ -319,6 +320,20 @@ export function App() {
               </p>
             </div>
           </div>
+
+          {!authMe?.authenticated && (
+            <nav className="hidden items-center gap-4 text-xs text-zinc-400 md:flex">
+              <a href="#live-demo" className="hover:text-zinc-100">
+                Live Demo
+              </a>
+              <a href="#features" className="hover:text-zinc-100">
+                Features
+              </a>
+              <a href="#compare-editions" className="hover:text-zinc-100">
+                Local vs Cloud
+              </a>
+            </nav>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
@@ -385,7 +400,9 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+      {!authMe?.authenticated && <LandingHero />}
+
+      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-6">
         {statusBanner && (
           <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
             <span>{statusBanner}</span>
@@ -725,6 +742,8 @@ export function App() {
           </section>
         )}
       </main>
+
+      {!authMe?.authenticated && <LandingShowcase />}
     </div>
   );
 }
