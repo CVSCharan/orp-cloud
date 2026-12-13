@@ -1,0 +1,26 @@
+# Example systemd unit for running a normal (non-Docker) backend on the same Hostinger KVM 2 VPS.
+# Copy to /etc/systemd/system/my-other-api.service, customize User/WorkingDirectory/ExecStart, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now my-other-api
+
+[Unit]
+Description=Example Non-Docker Backend (127.0.0.1:3001)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/srv/my-other-api
+EnvironmentFile=/srv/my-other-api/.env
+Environment=PORT=3001
+Environment=HOST=127.0.0.1
+ExecStart=/usr/local/bin/bun run src/index.ts
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

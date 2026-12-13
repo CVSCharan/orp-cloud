@@ -1,0 +1,29 @@
+# Multi-project Caddyfile for Hostinger KVM 2 (automatic Let's Encrypt HTTPS).
+# Point your DNS A-records to your VPS IP before reloading Caddy.
+
+api.orp.yourdomain.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		# Disable response buffering so SSE job streams and LLM token streams flush immediately.
+		flush_interval -1
+	}
+}
+
+# --- Example: Second Project (Normal systemd Bun/Node/Python service on 127.0.0.1:3001) ---
+# api.project2.yourdomain.com {
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.0.1:3001
+# }
+
+# --- Example: Third Project (Another Docker Compose backend on 127.0.0.1:8081) ---
+# api.project3.yourdomain.com {
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.0.1:8081
+# }

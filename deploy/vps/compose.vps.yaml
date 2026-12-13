@@ -1,0 +1,37 @@
+services:
+  orp-cloud-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: orp-cloud-api
+    restart: unless-stopped
+    env_file:
+      - ../../.env
+    environment:
+      PORT: "8080"
+    ports:
+      # Bind strictly to localhost so Docker cannot bypass ufw; Caddy terminates TLS on 80/443.
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    mem_limit: 1024m
+
+  orp-cloud-worker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: orp-cloud-worker
+    restart: unless-stopped
+    command: ["bun", "src/worker/cli.ts"]
+    env_file:
+      - ../../.env
+    environment:
+      ORP_SANDBOX_MODE: "${ORP_SANDBOX_MODE:-git}"
+    depends_on:
+      orp-cloud-api:
+        condition: service_healthy
+    mem_limit: 1536m
