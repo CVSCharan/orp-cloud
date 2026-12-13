@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Bot,
   Check,
   CheckCircle2,
   Coins,
@@ -8,8 +7,6 @@ import {
   Cpu,
   GitBranch,
   KeyRound,
-  Layers,
-  Lock,
   Play,
   ShieldCheck,
   Sparkles,
@@ -20,6 +17,7 @@ import {
 import { ArchitectureCanvas, TechStackSection } from "./ArchitectureCanvas";
 import { DottedMeter } from "./DottedMeter";
 import { HeroRoutingCanvas } from "./HeroRoutingCanvas";
+import { PlatformFooter } from "./PlatformFooter";
 import { TerminalCodeBlock } from "./TerminalCodeBlock";
 
 const GATEWAY_CAPABILITIES = [
@@ -585,58 +583,7 @@ export function LandingBottomSections() {
           </div>
         </div>
 
-        {/* Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 pt-6 text-xs text-zinc-500 dark:border-zinc-800/80">
-          <div className="flex items-center gap-2">
-            <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>ORP Platform · Zero-Markup OpenRouter FinOps &amp; Agent Runner</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <a
-              href="https://github.com/CVSCharan/orp-gateway"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-zinc-900 dark:hover:text-zinc-200"
-            >
-              orp-gateway
-            </a>
-            <a
-              href="https://github.com/CVSCharan/orp-cloud"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-zinc-900 dark:hover:text-zinc-200"
-            >
-              orp-cloud
-            </a>
-            <a
-              href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-zinc-900 dark:hover:text-zinc-200"
-            >
-              Security
-            </a>
-            <a
-              href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-zinc-900 dark:hover:text-zinc-200"
-            >
-              Contributing
-            </a>
-            <a
-              href="https://github.com/CVSCharan/orp-cloud/blob/main/LICENSE"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
-            >
-              <Layers className="h-3.5 w-3.5" /> MIT License
-            </a>
-            <span className="inline-flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
-              <Bot className="h-3.5 w-3.5" /> Built for AI Coding Agents
-            </span>
-          </div>
-        </footer>
+        <PlatformFooter />
       </div>
     </section>
   );
