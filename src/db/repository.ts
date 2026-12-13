@@ -91,6 +91,8 @@ export interface CloudRepository {
     patch: { role?: RoleType; monthlyCapUsd?: number },
   ): Promise<UserRecord | null>;
   listAllJobs(limit?: number): Promise<CloudJobRecord[]>;
+  revokeToken(tokenKey: string, expiresAt: Date): Promise<void>;
+  isTokenRevoked(tokenKey: string): Promise<boolean>;
 
   logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void>;
   getUserMonthlySpendUsd(userId: string): Promise<number>;
@@ -452,6 +454,24 @@ export class PostgresRepository implements CloudRepository {
     return deleted.length > 0;
   }
 
+  async revokeToken(tokenKey: string, expiresAt: Date): Promise<void> {
+    await this.db
+      .insert(schema.revokedTokens)
+      .values({ tokenKey, expiresAt })
+      .onConflictDoUpdate({
+        target: schema.revokedTokens.tokenKey,
+        set: { expiresAt },
+      });
+  }
+
+  async isTokenRevoked(tokenKey: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ expiresAt: schema.revokedTokens.expiresAt })
+      .from(schema.revokedTokens)
+      .where(eq(schema.revokedTokens.tokenKey, tokenKey));
+    return Boolean(row && row.expiresAt.getTime() > Date.now());
+  }
+
   async listAllUsers(limit = 50): Promise<UserRecord[]> {
     const rows = await this.db
       .select()
@@ -506,6 +526,7 @@ export class InMemoryRepository implements CloudRepository {
   quotas = new Map<string, DemoQuotaRecord>();
   requests: RequestRecord[] = [];
   jobs = new Map<string, CloudJobRecord>();
+  private revoked = new Map<string, number>();
 
   async ping(): Promise<boolean> {
     return true;
@@ -706,5 +727,19 @@ export class InMemoryRepository implements CloudRepository {
     return [...this.jobs.values()]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, limit);
+  }
+
+  async revokeToken(tokenKey: string, expiresAt: Date): Promise<void> {
+    this.revoked.set(tokenKey, expiresAt.getTime());
+  }
+
+  async isTokenRevoked(tokenKey: string): Promise<boolean> {
+    const exp = this.revoked.get(tokenKey);
+    if (!exp) return false;
+    if (exp <= Date.now()) {
+      this.revoked.delete(tokenKey);
+      return false;
+    }
+    return true;
   }
 }

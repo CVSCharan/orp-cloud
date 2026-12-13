@@ -97,3 +97,8 @@ export const cloudJobs = pgTable(
       .where(sql`status = 'queued'`),
   ],
 );
+
+export const revokedTokens = pgTable("revoked_tokens", {
+  tokenKey: text("token_key").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});

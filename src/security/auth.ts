@@ -14,7 +14,11 @@ function tokenDigest(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
-export async function revokeAccessToken(token: string, jwtSecret: string): Promise<boolean> {
+export async function revokeAccessToken(
+  token: string,
+  jwtSecret: string,
+  persistRevoke?: (tokenKey: string, expiresAt: Date) => Promise<void>,
+): Promise<boolean> {
   try {
     const secret = new TextEncoder().encode(jwtSecret);
     const { payload } = await jwtVerify(token.trim(), secret);
@@ -22,6 +26,9 @@ export async function revokeAccessToken(token: string, jwtSecret: string): Promi
     const expMs = typeof payload.exp === "number" ? payload.exp * 1000 : Date.now() + 24 * 3600 * 1000;
     pruneRevokedTokens();
     revokedTokens.set(key, expMs);
+    if (persistRevoke) {
+      await persistRevoke(key, new Date(expMs)).catch(() => {});
+    }
     return true;
   } catch {
     return false;
@@ -61,7 +68,11 @@ export async function createAccessToken(opts: {
 
 export async function resolveActor(
   headers: Headers,
-  opts: { jwtSecret: string; ipHashSalt: string },
+  opts: {
+    jwtSecret: string;
+    ipHashSalt: string;
+    isRevoked?: (tokenKey: string) => Promise<boolean>;
+  },
 ): Promise<AuthenticatedActor> {
   const ipHash = hashClientIp(headers, opts.ipHashSalt);
   const authHeader = headers.get("authorization") ?? "";
@@ -81,7 +92,11 @@ export async function resolveActor(
     pruneRevokedTokens();
     const revocationKey =
       typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
-    if (revokedTokens.has(revocationKey) || revokedTokens.has(tokenDigest(trimmed))) {
+    if (
+      revokedTokens.has(revocationKey) ||
+      revokedTokens.has(tokenDigest(trimmed)) ||
+      (opts.isRevoked && (await opts.isRevoked(revocationKey).catch(() => false)))
+    ) {
       throw new AuthError("Access token has been revoked.");
     }
     const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";

@@ -112,6 +112,7 @@ export function createApp(deps: {
       const actor = await resolveActor(c.req.raw.headers, {
         jwtSecret: config.jwtSecret,
         ipHashSalt: config.ipHashSalt,
+        isRevoked: (key) => repo.isTokenRevoked(key),
       });
       c.set("actor", actor);
       await next();
@@ -158,7 +159,9 @@ export function createApp(deps: {
     if (scheme?.toLowerCase() !== "bearer" || !token) {
       return c.json({ ok: true, revoked: false });
     }
-    const revoked = await revokeAccessToken(token, config.jwtSecret);
+    const revoked = await revokeAccessToken(token, config.jwtSecret, (key, exp) =>
+      repo.revokeToken(key, exp),
+    );
     return c.json({ ok: true, revoked });
   });
 

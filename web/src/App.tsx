@@ -93,7 +93,6 @@ export function App() {
     dev_login_enabled: false,
   });
   const [showTokenInput, setShowTokenInput] = useState(false);
-  const [activeTab, setActiveTab] = useState<RoleView>("demo");
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
@@ -134,9 +133,6 @@ export function App() {
         if (me) {
           setApiConnected(true);
           setAuthMe(me);
-          if (me.authenticated && activeTab === "demo") {
-            setActiveTab(me.role === "admin" ? "admin" : "member");
-          }
         } else {
           setApiConnected(false);
         }
@@ -174,7 +170,7 @@ export function App() {
     } catch (err) {
       setStatusBanner((err as Error).message);
     }
-  }, [activeTab, apiHeaders, token]);
+  }, [apiHeaders, token]);
 
   useEffect(() => {
     void refreshState();
@@ -332,7 +328,6 @@ export function App() {
       const data = (await res.json()) as { token: string };
       setToken(data.token);
       localStorage.setItem("orp_cloud_jwt", data.token);
-      setActiveTab(role);
     }
   }
 
@@ -345,10 +340,13 @@ export function App() {
     }
     setToken("");
     localStorage.removeItem("orp_cloud_jwt");
+    setAuthMe(null);
     setAdminOverview(null);
     setJobs([]);
-    setActiveTab("demo");
   }
+
+  const isAuthed = Boolean(authMe?.authenticated);
+  const isAdmin = Boolean(authMe?.authenticated && authMe.role === "admin");
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
@@ -498,7 +496,7 @@ export function App() {
           </div>
         )}
 
-        {activeTab === "demo" && (
+        {!isAuthed && (
           <section className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
@@ -619,7 +617,7 @@ export function App() {
           </section>
         )}
 
-        {activeTab === "member" && (
+        {isAuthed && (
           <section className="grid gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-5">
               <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
@@ -747,7 +745,7 @@ export function App() {
           </section>
         )}
 
-        {activeTab === "admin" && (
+        {isAdmin && (
           <section className="space-y-4">
             {!adminOverview ? (
               <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-6 text-xs text-zinc-300">
