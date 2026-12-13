@@ -187,6 +187,9 @@ export function LandingHero() {
                   </div>
                   <div className="mt-2 text-xs font-semibold text-zinc-100">{node.title}</div>
                   <div className="mt-0.5 text-[11px] text-zinc-400">{node.subtitle}</div>
+                  {idx < PIPELINE_NODES.length - 1 && (
+                    <ArrowRight className="pointer-events-none absolute -right-2.5 top-1/2 hidden h-4 w-4 -translate-y-1/2 rounded-full bg-zinc-900 p-0.5 text-emerald-400/80 ring-1 ring-zinc-800 md:block" />
+                  )}
                 </button>
               );
             })}

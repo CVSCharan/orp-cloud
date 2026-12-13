@@ -68,6 +68,16 @@ const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || "
   "",
 );
 
+async function readJson<T>(res: Response): Promise<T | null> {
+  const ct = res.headers.get("content-type") || "";
+  if (ct.includes("text/html")) return null;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
   const [token, setToken] = useState<string>(() => {
     if (typeof window !== "undefined" && window.location.hash.startsWith("#token=")) {
@@ -112,19 +122,23 @@ export function App() {
         fetch(`${API_BASE}/api/auth/providers`),
       ]);
       if (provRes.ok) {
-        setProviders(
-          (await provRes.json()) as { github_enabled: boolean; dev_login_enabled: boolean },
+        const prov = await readJson<{ github_enabled: boolean; dev_login_enabled: boolean }>(
+          provRes,
         );
+        if (prov) setProviders(prov);
       }
       if (meRes.ok) {
-        const me = (await meRes.json()) as AuthMeState;
-        setAuthMe(me);
-        if (me.authenticated && activeTab === "demo") {
-          setActiveTab(me.role === "admin" ? "admin" : "member");
+        const me = await readJson<AuthMeState>(meRes);
+        if (me) {
+          setAuthMe(me);
+          if (me.authenticated && activeTab === "demo") {
+            setActiveTab(me.role === "admin" ? "admin" : "member");
+          }
         }
       }
       if (quotaRes.ok) {
-        setDemoQuota((await quotaRes.json()) as DemoQuotaState);
+        const q = await readJson<DemoQuotaState>(quotaRes);
+        if (q) setDemoQuota(q);
       }
       if (token.trim()) {
         const [spendRes, jobsRes] = await Promise.all([
@@ -316,33 +330,84 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-900/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
+          <a href="#top" className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
               <Terminal className="h-4 w-4" />
             </div>
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight">ORP Cloud Console</h1>
-              <p className="font-mono text-[11px] text-zinc-400">
-                Multi-Tenant BYOK Gateway &amp; Always-On Sandbox Runner
-              </p>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold tracking-tight text-zinc-100">ORP Cloud</span>
+              <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300 sm:inline-block">
+                BYOK &amp; Runner
+              </span>
             </div>
-          </div>
+          </a>
 
           {!authMe?.authenticated && (
-            <nav className="hidden items-center gap-4 text-xs text-zinc-400 md:flex">
-              <a href="#live-demo" className="hover:text-zinc-100">
+            <nav className="hidden items-center gap-6 text-xs font-medium text-zinc-400 md:flex">
+              <a href="#live-demo" className="transition hover:text-zinc-100">
                 Live Demo
               </a>
-              <a href="#features" className="hover:text-zinc-100">
+              <a href="#features" className="transition hover:text-zinc-100">
                 Features
               </a>
-              <a href="#compare-editions" className="hover:text-zinc-100">
+              <a href="#compare-editions" className="transition hover:text-zinc-100">
                 Local vs Cloud
               </a>
             </nav>
           )}
+
+          <div className="flex items-center gap-2">
+            {!authMe?.authenticated && (
+              <a
+                href="#live-demo"
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
+              >
+                Console
+              </a>
+            )}
+            {providers.github_enabled && !authMe?.authenticated && (
+              <a
+                href={`${API_BASE}/api/auth/github`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+              >
+                Sign in with GitHub
+              </a>
+            )}
+            {providers.dev_login_enabled && !authMe?.authenticated && (
+              <button
+                type="button"
+                onClick={() => void devLogin("member")}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+              >
+                Dev Sign In
+              </button>
+            )}
+            {authMe?.authenticated && (
+              <button
+                type="button"
+                onClick={signOut}
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                Sign Out
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {!authMe?.authenticated && <LandingHero />}
+
+      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+        {/* Console window toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-3">
+          <div>
+            <h1 className="text-sm font-semibold tracking-tight text-zinc-100">ORP Cloud Console</h1>
+            <p className="font-mono text-[11px] text-zinc-400">
+              Multi-Tenant BYOK Gateway &amp; Always-On Sandbox Runner
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
@@ -362,32 +427,6 @@ export function App() {
               ))}
             </div>
 
-            {providers.github_enabled && !authMe?.authenticated && (
-              <a
-                href={`${API_BASE}/api/auth/github`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-white"
-              >
-                Sign in with GitHub
-              </a>
-            )}
-            {providers.dev_login_enabled && !authMe?.authenticated && (
-              <button
-                type="button"
-                onClick={() => void devLogin("member")}
-                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
-              >
-                Dev Sign In
-              </button>
-            )}
-            {authMe?.authenticated && (
-              <button
-                type="button"
-                onClick={signOut}
-                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
-              >
-                Sign Out
-              </button>
-            )}
             <input
               type="password"
               value={token}
@@ -402,16 +441,12 @@ export function App() {
               type="button"
               onClick={() => void refreshState()}
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs hover:bg-zinc-800"
+              aria-label="Refresh console"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
-      </header>
-
-      {!authMe?.authenticated && <LandingHero />}
-
-      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-6">
         {statusBanner && (
           <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
             <span>{statusBanner}</span>
