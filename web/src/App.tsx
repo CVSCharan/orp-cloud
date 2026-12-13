@@ -8,11 +8,11 @@ import {
   Send,
   Shield,
   ShieldAlert,
-  Terminal,
   Trash2,
   UserCheck,
 } from "lucide-react";
 import { LandingHero, LandingShowcase } from "./components/LandingSections";
+import { OrpLogo } from "./components/OrpLogo";
 
 type RoleView = "demo" | "member" | "admin";
 
@@ -354,9 +354,7 @@ export function App() {
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
           <a href="#top" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-              <Terminal className="h-4 w-4" />
-            </div>
+            <OrpLogo className="h-8 w-8" />
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold tracking-tight text-zinc-100">ORP Cloud</span>
               <span className="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300 sm:inline-block">
