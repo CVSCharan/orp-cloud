@@ -13,12 +13,11 @@ function signJwt(payload: { sub: string; email: string; role: "member" | "admin"
   return `${header}.${body}.${sig}`;
 }
 
-test.describe("ORP Cloud Role-Aware Console (Demo / Member / Admin)", () => {
-  test("Demo View enforces 1 free chat + shows 429 upgrade banner on 2nd chat", async ({
-    page,
-  }) => {
+test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
+  test("Public Demo Account enforces 1 free chat + shows view-only preview", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByText("ORP Cloud Console")).toBeVisible();
+    await expect(page.getByText("Live Demo Account")).toBeVisible();
+    await expect(page.getByText("FinOps Spend Gauge")).toBeVisible();
     await expect(page.getByText("0 / 1").first()).toBeVisible();
 
     const textarea = page.getByPlaceholder(/Ask a question or test prompt redaction/i);
@@ -34,42 +33,39 @@ test.describe("ORP Cloud Role-Aware Console (Demo / Member / Admin)", () => {
     await expect(page.getByText(/Free demo limit reached/i)).toBeVisible();
   });
 
-  test("Member View saves encrypted BYOK key and queues a Cloud Runner job", async ({ page }) => {
+  test("Authenticated Member saves encrypted BYOK key and queues a Cloud Runner job", async ({
+    page,
+  }) => {
     const memberToken = signJwt({
       sub: "11111111-1111-1111-1111-111111111111",
       email: "member@orp.cloud",
       role: "member",
     });
 
-    await page.goto("/");
-    await page.getByPlaceholder(/Paste JWT Bearer token/i).fill(memberToken);
+    await page.goto(`/#token=${encodeURIComponent(memberToken)}`);
 
     await expect(page.getByText("BYOK Vault (AES-256-GCM)")).toBeVisible();
     await page.getByPlaceholder("sk-or-v1-...").fill("sk-or-v1-membersecret1234567890");
     await page.getByRole("button", { name: /Encrypt & Save Key/i }).click();
     await expect(page.getByText("sk-or-v1-...7890", { exact: true })).toBeVisible();
 
-    // Queue a Cloud Runner review job
     await page
       .getByPlaceholder(/Describe task for isolated cloud sandbox/i)
       .fill("Add OpenTelemetry spans");
     await page.getByRole("button", { name: /Queue Cloud Job/i }).click();
     await expect(page.getByText("Add OpenTelemetry spans")).toBeVisible();
-
-    // Member cannot access Admin overview
-    await page.getByRole("button", { name: "admin View" }).click();
-    await expect(page.getByText(/Admin role required/i)).toBeVisible();
   });
 
-  test("Admin View loads global demo pool metrics and resets demo IP quota", async ({ page }) => {
+  test("Authenticated Admin loads global demo pool metrics and resets demo IP quota", async ({
+    page,
+  }) => {
     const adminToken = signJwt({
       sub: "99999999-9999-9999-9999-999999999999",
       email: "admin@orp.cloud",
       role: "admin",
     });
 
-    await page.goto("/");
-    await page.getByPlaceholder(/Paste JWT Bearer token/i).fill(adminToken);
+    await page.goto(`/#token=${encodeURIComponent(adminToken)}`);
 
     await expect(page.getByText("Demo Pool Spend")).toBeVisible();
     await expect(page.getByText("Tracked Demo IPs")).toBeVisible();

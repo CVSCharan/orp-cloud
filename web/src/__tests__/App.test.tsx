@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 
-describe("ORP Cloud Console Role Views", () => {
+describe("ORP Cloud Demo Account & Authenticated Routing", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal(
@@ -44,20 +44,22 @@ describe("ORP Cloud Console Role Views", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders Demo View quotas and switches cleanly between Member and Admin views", async () => {
+  it("renders Live Demo Account with view-only preview and hides internal role tabs", async () => {
     render(<App />);
 
-    expect(screen.getByText("ORP Cloud Console")).toBeInTheDocument();
+    expect(screen.getByText("Live Demo Account")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "member View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "admin View" })).not.toBeInTheDocument();
+
     await waitFor(() => {
       expect(screen.getAllByText("0 / 1").length).toBeGreaterThanOrEqual(2);
     });
+    expect(screen.getByText("FinOps Spend Gauge")).toBeInTheDocument();
+    expect(screen.getByText("BYOK Key Vault")).toBeInTheDocument();
+    expect(screen.getByText("Cloud Runner Queue")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Send Demo Chat/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "member View" }));
-    expect(screen.getByText("BYOK Vault (AES-256-GCM)")).toBeInTheDocument();
-    expect(screen.getByText(/Always-On Cloud Runner/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "admin View" }));
-    expect(screen.getByText(/Admin role required/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "CLI Token" }));
+    expect(screen.getByPlaceholderText(/Paste JWT Bearer token/i)).toBeInTheDocument();
   });
 });

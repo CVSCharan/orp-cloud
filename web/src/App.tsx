@@ -92,6 +92,7 @@ export function App() {
     github_enabled: false,
     dev_login_enabled: false,
   });
+  const [showTokenInput, setShowTokenInput] = useState(false);
   const [activeTab, setActiveTab] = useState<RoleView>("demo");
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
@@ -383,7 +384,7 @@ export function App() {
                 href="#live-demo"
                 className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
               >
-                Console
+                Try Demo
               </a>
             )}
             {providers.github_enabled && !authMe?.authenticated && (
@@ -400,7 +401,7 @@ export function App() {
                 onClick={() => void devLogin("member")}
                 className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
               >
-                Dev Sign In
+                Demo Sign In
               </button>
             )}
             {authMe?.authenticated && (
@@ -424,8 +425,13 @@ export function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-semibold tracking-tight text-zinc-100">
-                ORP Cloud Console
+                {authMe?.authenticated ? "ORP Cloud Console" : "Live Demo Account"}
               </h1>
+              {!authMe?.authenticated && (
+                <span className="rounded-full border border-zinc-700 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                  View-Only + 1/1 Sandbox
+                </span>
+              )}
               {apiConnected === true && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> API Live
@@ -438,38 +444,34 @@ export function App() {
               )}
             </div>
             <p className="font-mono text-[11px] text-zinc-400">
-              Multi-Tenant BYOK Gateway &amp; Always-On Sandbox Runner
+              {authMe?.authenticated
+                ? `Signed in as ${authMe.email ?? "user"} (${authMe.role})`
+                : "Explore the full platform in read-only mode or test 1 free chat + 1 free query"}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
-              {(["demo", "member", "admin"] as const).map((role) => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => setActiveTab(role)}
-                  className={`rounded-md px-3 py-1 font-medium capitalize transition-colors ${
-                    activeTab === role
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  {role} View
-                </button>
-              ))}
-            </div>
-
-            <input
-              type="password"
-              value={token}
-              onChange={(e) => {
-                setToken(e.target.value);
-                localStorage.setItem("orp_cloud_jwt", e.target.value);
-              }}
-              placeholder="Paste JWT Bearer token..."
-              className="w-44 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-500"
-            />
+            {!authMe?.authenticated && (
+              <button
+                type="button"
+                onClick={() => setShowTokenInput((v) => !v)}
+                className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+              >
+                {showTokenInput ? "Hide Token" : "CLI Token"}
+              </button>
+            )}
+            {showTokenInput && !authMe?.authenticated && (
+              <input
+                type="password"
+                value={token}
+                onChange={(e) => {
+                  setToken(e.target.value);
+                  localStorage.setItem("orp_cloud_jwt", e.target.value);
+                }}
+                placeholder="Paste JWT Bearer token..."
+                className="w-44 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-500"
+              />
+            )}
             <button
               type="button"
               onClick={() => void refreshState()}
@@ -553,6 +555,63 @@ export function App() {
                   {chatOutput}
                 </pre>
               )}
+            </div>
+
+            {/* Read-Only Platform Preview (all features visible, view-only permissions) */}
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/40 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                    <Coins className="h-3.5 w-3.5 text-emerald-400" /> FinOps Spend Gauge
+                  </span>
+                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                    View-Only
+                  </span>
+                </div>
+                <div className="font-mono text-lg font-semibold text-zinc-100">
+                  $4.12 <span className="text-xs font-normal text-zinc-400">/ $15.00 cap</span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div className="h-full w-[27%] rounded-full bg-emerald-500" />
+                </div>
+                <p className="text-[11px] text-zinc-400">
+                  Hard monthly cap + soft-buffer freeze + secret redaction logs.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/40 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                    <KeyRound className="h-3.5 w-3.5 text-emerald-400" /> BYOK Key Vault
+                  </span>
+                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                    View-Only
+                  </span>
+                </div>
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-400">
+                  sk-or-v1-...demo (AES-256-GCM)
+                </div>
+                <p className="text-[11px] text-zinc-400">
+                  Sign in with GitHub to save your own encrypted OpenRouter key.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/40 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
+                    <GitBranch className="h-3.5 w-3.5 text-emerald-400" /> Cloud Runner Queue
+                  </span>
+                  <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                    View-Only
+                  </span>
+                </div>
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-300">
+                  review · awaiting_review · orp-cloud/job-42
+                </div>
+                <p className="text-[11px] text-zinc-400">
+                  Sample sandbox run—sign in to dispatch &amp; approve live PR diffs.
+                </p>
+              </div>
             </div>
           </section>
         )}
