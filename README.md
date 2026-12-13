@@ -5,8 +5,9 @@ Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox run
 ## Architecture (Split Hosting)
 - **Web SPA (`web/`):** Static Vite/React build hosted on **Vercel** (CDN, `VITE_API_BASE_URL` pointing to the API origin).
 - **Control Plane + SSE + Job Worker (`src/`):** **TypeScript (`Bun` / `Node 22` + `Hono` + `Drizzle ORM`)** hosted on **Render (`$0` Free Tier Docker)**, **Hostinger KVM 2 VPS** ([`deploy/vps/`](./deploy/vps/README.md), Docker + `systemd` + Caddy), or **Fly.io / Railway** (supports long-lived SSE streams and background job execution).
-- **Database:** **Neon / Supabase Postgres** with pooled runtime connections (`DATABASE_URL`), direct migration connections (`DIRECT_DATABASE_URL`), Row-Level Security (`RLS`), and `FOR UPDATE SKIP LOCKED` job queues.
-- **Demo Sandbox (`POST /api/auth/demo-login`):** Issues `1h` `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
+- **Database:** **Neon / Supabase Postgres** configured via [`neon.ts`](./neon.ts) (`neon deploy`) with pooled runtime connections (`DATABASE_URL`), direct migration connections (`DATABASE_URL_UNPOOLED` / `DIRECT_DATABASE_URL`), Row-Level Security (`RLS`), and `FOR UPDATE SKIP LOCKED` job queues.
+- **API Landing & Interactive Docs:** `GET /` (content-negotiated branded status page or JSON), `GET /openapi.json` (OpenAPI 3.1), and `GET /docs` (open-source **Scalar** API Reference).
+- **Demo Sandbox (`POST /api/auth/demo-login`):** Issues `1h` stateless `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
 
 ## Quick Start
 ```bash

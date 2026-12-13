@@ -4,8 +4,8 @@
 - **Language & Runtime:** TypeScript (strict ESM), targeting **Bun 1.3+** for local dev/container execution while using standard Web APIs (`Hono`, `fetch`, `ReadableStream`, `node:crypto`) so it runs identically on **Node.js 22 LTS** if needed.
 - **HTTP Framework:** **Hono** with `@hono/zod-validator` for typed request validation, low-overhead SSE streaming, and clean middleware composition.
 - **Database & Migrations:** **Neon / Supabase Postgres** with **Drizzle ORM** (`node-postgres` / `pg` Pool):
-  - `DATABASE_URL` (**pooled `-pooler`**) for runtime queries.
-  - `DIRECT_DATABASE_URL` (**direct non-pooled**) for `drizzle-kit migrate` / schema migrations.
+  - `DATABASE_URL` (**pooled `-pooler`**) for runtime queries (`neon.ts` + `neon deploy`).
+  - `DATABASE_URL_UNPOOLED` (or `DIRECT_DATABASE_URL`, **direct non-pooled**) for `bun --bun drizzle-kit push` / schema migrations.
   - **Row-Level Security (`RLS`)** enabled on `user_keys`, `requests`, and `cloud_jobs` (`SET LOCAL app.current_user_id = ...` inside transactions).
 
 ## 2. Security, Auth & Multi-Tenancy Standards
@@ -18,9 +18,10 @@
 2. **BYOK Envelope Encryption (AES-256-GCM):**
    - Keys are encrypted with `ORP_MASTER_KEY` and bound to `user_id` via Additional Authenticated Data (`AAD`), preventing cross-tenant ciphertext swapping.
    - Plaintext API keys are never logged, never returned by `GET` endpoints, and only decrypted transiently in memory for upstream OpenRouter calls.
-3. **Demo Anti-Abuse (`demo` role):**
-   - Client IP is hashed with a server-side salt (`IP_HASH_SALT`) using SHA-256 (`X-Forwarded-For` aware).
-   - Transactional row locking (`SELECT ... FOR UPDATE`) enforces max `1` chat + `1` query per IP (`HTTP 429 demo_quota_exceeded`), paired with `DEMO_DAILY_CAP_USD` and optional **Cloudflare Turnstile** (`TURNSTILE_SECRET_KEY`).
+3. **Demo Anti-Abuse (`POST /api/auth/demo-login`, `demo` role):**
+   - `POST /api/auth/demo-login` issues a short-lived (`1h`) stateless `role: "demo"` JWT bound to `X-Device-Id` / client IP (without writing ephemeral rows to `users`), enforcing `403` view-only guards on `/api/keys` and `/api/jobs*`.
+   - Client IP and `X-Device-Id` are hashed with `IP_HASH_SALT` using SHA-256 (`X-Forwarded-For` aware).
+   - Transactional row locking (`SELECT ... FOR UPDATE`) enforces max `1` chat + `1` query per IP **and** per Device (`HTTP 429 demo_quota_exceeded`), paired with `DEMO_DAILY_CAP_USD` and optional **Cloudflare Turnstile** (`TURNSTILE_SECRET_KEY`).
 4. **Outbound Secret-Redaction Firewall (`src/security/secretGuard.ts`):**
    - Scans prompts and multipart text blocks for OpenRouter, Anthropic, OpenAI, GitHub, AWS, and PEM key patterns before leaving the gateway, returning `X-Orp-Redactions`.
 
@@ -30,11 +31,12 @@
 - **`GitSandboxExecutor` (`src/worker/gitSandbox.ts`):** Validates `https://github.com/<owner>/<repo>` URLs (SSRF guard), strips control-plane secrets from child process `env`, clones shallowly into an ephemeral `mkdtemp` directory, creates `orp-cloud/<job-id>`, and cleans up in `finally`.
 - **Modes:** `turbo` auto-completes with PR compare URL; `review` pauses at `awaiting_review` until approved via `POST /api/jobs/:id/approve`.
 
-## 4. Web Landing, Demo Account & Console (`web/`)
-- **Open-Source Product Landing (`LandingSections.tsx`, `ArchitectureCanvas.tsx`):** Single-row sticky navbar, Archify-style interactive System Architecture Canvas (`Local (orp-gateway)` | `Cloud (orp-cloud)` with live payload inspector), 6-card Bento grid, `One Platform, Two Ways to Run` comparison matrix, Security & Trust section, Layered Tech Stack, and interactive Quickstart switcher.
-- **Live Demo Account (`!authenticated`):** View-only platform preview (FinOps Spend Gauge, BYOK Key Vault, Cloud Runner Queue) + `1/1` live Chat & Query sandbox (`HTTP 429` upgrade prompt) and `API Live` / `UI Preview` status pill.
+## 4. API Reference, Web Landing & Console (`src/api/docs.ts`, `web/`)
+- **API Landing & OpenAPI Docs (`src/api/docs.ts`):** `GET /` serves a branded dark status & route directory (or JSON for `Accept: application/json`), `GET /openapi.json` serves the OpenAPI `3.1.0` schema, and `GET /docs` renders the interactive open-source **Scalar** API Reference (zero secrets exposed).
+- **Open-Source Product Landing (`HeroRoutingCanvas.tsx`, `LandingSections.tsx`, `ArchitectureCanvas.tsx`, `PlatformFooter.tsx`):** Scroll-spy pill navbar, `~2KB` 3D-projected Hero routing lattice, Archify-style interactive System Architecture Canvas (`Local` | `Cloud` with dedicated non-overlapping flow tracks and `TerminalCodeBlock` inspector), Apple-style Local & Cloud chapters, 2-card edition comparison, Security & Trust section, and Antigravity-style interactive footer.
+- **Gated Live Demo Account (`!authenticated` / `role: "demo"`):** `Login as Demo User` enters the read-only platform preview (`FinOps Spend Gauge`, `BYOK Key Vault`, `Cloud Runner Queue`) + `1/1` live query sandbox (`HTTP 429` GitHub BYOK upgrade prompt) and `API Live` / `UI Preview` status pill.
 - **Authenticated Workspaces (`authenticated`):** `member` users see their encrypted BYOK Key Vault, spend gauge, and SSE Cloud Runner; `admin` users see **both** the Admin controls (demo pool spend, IP quota reset, user caps) **and** their own workspace.
-- **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`14` tests), `oxlint`, `vitest run`, `vite build`, Playwright E2E (`3` tests), and `gitleaks` `secret-scan` enforced in `.github/workflows/ci.yml`.
+- **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`16` tests), `oxlint`, `vitest run`, `vite build`, Playwright E2E (`3` tests), and `gitleaks` `secret-scan` enforced in `.github/workflows/ci.yml`.
 
 ## 5. `gh`-Style CLI (`src/cli/main.ts`)
 - **`orp-cloud login` / `logout` / `whoami` / `--version`:** Browser OAuth loopback callback (`127.0.0.1:<port>`) or `--token`, durable `POST /api/auth/logout` revocation, and `0600` credentials in `~/.config/orp-cloud/auth.json` (`ORP_CLOUD_CONFIG_DIR` override for tests).

@@ -18,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Admin accounts retain access to their own Member Workspace.
 
 ### Added
+- **API Landing, OpenAPI 3.1 & Scalar Docs (`src/api/docs.ts`, `src/api/app.ts`):**
+  - Added content-negotiated `GET /` (branded ORP Cloud API status & route directory for browsers, JSON metadata for API clients), `GET /openapi.json`, and `GET /docs` (open-source Scalar API Reference).
+- **Neon Provisioning & Driver Config (`neon.ts`, `drizzle.config.ts`, `src/config.ts`, `package.json`):**
+  - Configured Neon `production` branch via `neon init` / `neon deploy`, wired `DATABASE_URL_UNPOOLED` alongside `DIRECT_DATABASE_URL`, added `npm run build` (`tsc --noEmit`), and set `db:migrate` to `bun --bun drizzle-kit push`.
 - **3D Hero Routing Lattice (`web/src/components/HeroRoutingCanvas.tsx`):**
   - Lightweight `~2KB` 3D-projected HTML5 `<canvas>` network with live packet pulses, mouse-parallax tilt, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
 - **Antigravity-Style Editorial Footer (`web/src/components/PlatformFooter.tsx`):**
@@ -37,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Upgraded `DottedMeter` from dot pills to smooth `h-2` precision progress bars.
 
 ### Fixed
+- **Demo Login `users.email` Unique Collision (`src/api/app.ts`):**
+  - Removed ephemeral `upsertUser` from `POST /api/auth/demo-login` so concurrent demo visitors across different `X-Device-Id`s never collide on `users_email_unique` (`HTTP 500`) or bloat the `users` table.
 - **Architecture Flow Connectors (`web/src/components/ArchitectureCanvas.tsx`):**
   - Moved split desktop arrows into dedicated stretching grid tracks (`vectorEffect="non-scaling-stroke"`) so connectors never overlap card content, and added mobile `ArrowDown` indicators.
 
