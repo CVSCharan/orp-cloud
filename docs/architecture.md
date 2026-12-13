@@ -32,4 +32,9 @@
 - **Demo View:** Live `1/1` Chat & Query quota cards + `HTTP 429` BYOK upgrade prompt.
 - **Member View:** Encrypted BYOK Key Vault, monthly spend gauge, and Cloud Runner queue with live SSE updates.
 - **Admin View:** Global demo pool spend, IP quota reset, Users & Monthly Caps editor, and system-wide jobs monitor.
-- **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`12` tests), `oxlint`, `vitest run`, `vite build`, and Playwright E2E (`3` tests) enforced in `.github/workflows/ci.yml`.
+- **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`14` tests), `oxlint`, `vitest run`, `vite build`, and Playwright E2E (`3` tests) enforced in `.github/workflows/ci.yml`.
+
+## 5. `gh`-Style CLI (`src/cli/main.ts`)
+- **`orp-cloud login` / `logout` / `whoami`:** Stores credentials (`0600`) in `~/.config/orp-cloud/auth.json` (`ORP_CLOUD_CONFIG_DIR` override for tests).
+- **`orp-cloud key set` / `delete` & `spend`:** Manage AES-256-GCM BYOK keys and check monthly spend from any directory.
+- **`orp-cloud run "<prompt>" [--mode review|turbo] [--watch]` / `jobs` / `approve <id>`:** Auto-detects `git remote get-url origin`, dispatches Cloud Runner jobs, and streams live SSE progress (`--watch`).
