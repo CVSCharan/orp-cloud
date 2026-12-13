@@ -514,7 +514,7 @@ export function App() {
 
       {!authMe?.authenticated && <LandingTopSections />}
 
-      <main id="live-demo" className="mx-auto max-w-7xl space-y-6 px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
+      <main id="live-demo" className="mx-auto max-w-7xl space-y-6 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         {/* Console window toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <div>
