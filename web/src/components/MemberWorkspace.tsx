@@ -1,0 +1,168 @@
+import { CheckCircle2, Coins, GitBranch, KeyRound, Trash2 } from "lucide-react";
+import type { AuthMeState, CloudJob } from "../types";
+
+interface MemberWorkspaceProps {
+  authMe: AuthMeState | null;
+  byokInput: string;
+  setByokInput: (val: string) => void;
+  saveByokKey: () => Promise<void>;
+  deleteByokKey: () => Promise<void>;
+  spendUsd: number;
+  capUsd: number;
+  repoUrl: string;
+  setRepoUrl: (val: string) => void;
+  jobMode: "review" | "turbo";
+  setJobMode: (val: "review" | "turbo") => void;
+  jobPrompt: string;
+  setJobPrompt: (val: string) => void;
+  enqueueJob: () => Promise<void>;
+  jobs: CloudJob[];
+  approveJob: (jobId: string) => Promise<void>;
+}
+
+export function MemberWorkspace({
+  authMe,
+  byokInput,
+  setByokInput,
+  saveByokKey,
+  deleteByokKey,
+  spendUsd,
+  capUsd,
+  repoUrl,
+  setRepoUrl,
+  jobMode,
+  setJobMode,
+  jobPrompt,
+  setJobPrompt,
+  enqueueJob,
+  jobs,
+  approveJob,
+}: MemberWorkspaceProps) {
+  return (
+    <section className="grid gap-6 lg:grid-cols-12">
+      <div className="space-y-4 lg:col-span-5">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <KeyRound className="h-4 w-4 text-emerald-400" />
+              BYOK Vault (AES-256-GCM)
+            </h2>
+            {authMe?.has_byok_key && (
+              <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                {authMe.key_prefix}
+              </span>
+            )}
+          </div>
+          <input
+            type="password"
+            value={byokInput}
+            onChange={(e) => setByokInput(e.target.value)}
+            placeholder="sk-or-v1-..."
+            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void saveByokKey()}
+              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+            >
+              Encrypt &amp; Save Key
+            </button>
+            {authMe?.has_byok_key && (
+              <button
+                type="button"
+                onClick={() => void deleteByokKey()}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Remove
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <Coins className="h-4 w-4 text-emerald-400" />
+            Monthly BYOK Spend
+          </div>
+          <div className="mt-1 font-mono text-2xl font-bold">
+            ${spendUsd.toFixed(4)}{" "}
+            <span className="text-xs font-normal text-zinc-400">/ ${capUsd.toFixed(2)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4 lg:col-span-7">
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <GitBranch className="h-4 w-4 text-emerald-400" />
+            Always-On Cloud Runner (Turbo / Review)
+          </h2>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <input
+              value={repoUrl}
+              onChange={(e) => setRepoUrl(e.target.value)}
+              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs sm:col-span-2"
+            />
+            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
+              {(["review", "turbo"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setJobMode(m)}
+                  className={`flex-1 rounded-md py-1 capitalize ${
+                    jobMode === m ? "bg-emerald-500/20 text-emerald-300" : "text-zinc-400"
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+          <textarea
+            rows={2}
+            value={jobPrompt}
+            onChange={(e) => setJobPrompt(e.target.value)}
+            placeholder="Describe task for isolated cloud sandbox..."
+            className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 text-xs"
+          />
+          <button
+            type="button"
+            onClick={() => void enqueueJob()}
+            className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+          >
+            Queue Cloud Job
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Recent Cloud Jobs ({jobs.length})
+          </h3>
+          {jobs.map((job) => (
+            <div
+              key={job.id}
+              className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs"
+            >
+              <div className="min-w-0">
+                <div className="truncate font-medium">{job.prompt}</div>
+                <div className="font-mono text-[11px] text-zinc-400">
+                  {job.mode} · {job.status}
+                </div>
+              </div>
+              {job.status === "awaiting_review" && (
+                <button
+                  type="button"
+                  onClick={() => void approveJob(job.id)}
+                  className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
+                >
+                  <CheckCircle2 className="h-3 w-3" /> Approve &amp; Push
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

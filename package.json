@@ -16,7 +16,7 @@
     "test": "bun test ./tests",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit push"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.4.3",

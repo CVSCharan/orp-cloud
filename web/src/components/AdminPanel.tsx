@@ -1,0 +1,142 @@
+import { Shield, ShieldAlert, UserCheck } from "lucide-react";
+import type { AdminOverview, RoleView } from "../types";
+
+interface AdminPanelProps {
+  adminOverview: AdminOverview | null;
+  resetDemoIp: (ipHash: string) => Promise<void>;
+  patchAdminUser: (userId: string, patch: { role?: RoleView; monthly_cap_usd?: number }) => Promise<void>;
+}
+
+export function AdminPanel({ adminOverview, resetDemoIp, patchAdminUser }: AdminPanelProps) {
+  return (
+    <section className="space-y-4">
+      {!adminOverview ? (
+        <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-6 text-xs text-zinc-300">
+          <ShieldAlert className="h-5 w-5 text-amber-400" />
+          <span>
+            Admin role required. Provide an <code className="font-mono">admin</code> JWT Bearer
+            token to inspect global demo pool spend, IP quotas, and tenant jobs.
+          </span>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-400">
+                <Shield className="h-3.5 w-3.5 text-emerald-400" /> Demo Pool Spend
+              </div>
+              <div className="mt-1 font-mono text-xl font-bold">
+                ${adminOverview.demo_daily_spend_usd.toFixed(4)} / $
+                {adminOverview.demo_daily_cap_usd.toFixed(2)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <div className="text-[11px] uppercase tracking-wider text-zinc-400">
+                Tracked Demo IPs
+              </div>
+              <div className="mt-1 font-mono text-xl font-bold">
+                {adminOverview.demo_quotas.length}
+              </div>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-400">
+                <UserCheck className="h-3.5 w-3.5 text-emerald-400" /> Registered Users
+              </div>
+              <div className="mt-1 font-mono text-xl font-bold">{adminOverview.users.length}</div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Demo IP Quotas
+            </h3>
+            {adminOverview.demo_quotas.map((q) => (
+              <div
+                key={q.ip_hash}
+                className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs"
+              >
+                <span className="truncate">{q.ip_hash.slice(0, 18)}...</span>
+                <span>
+                  chats {q.chat_count} · queries {q.query_count}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void resetDemoIp(q.ip_hash)}
+                  className="rounded border border-zinc-700 px-2 py-0.5 text-[11px] hover:bg-zinc-800"
+                >
+                  Reset
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Users &amp; Monthly Caps
+              </h3>
+              {adminOverview.users.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">{u.email}</div>
+                    <div className="font-mono text-[11px] text-zinc-400">
+                      {u.role} · ${u.monthly_cap_usd.toFixed(2)}/mo
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void patchAdminUser(u.id, {
+                          monthly_cap_usd: u.monthly_cap_usd + 10,
+                        })
+                      }
+                      className="rounded border border-zinc-700 px-2 py-0.5 font-mono text-[11px] hover:bg-zinc-800"
+                    >
+                      +$10 Cap
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void patchAdminUser(u.id, {
+                          role: u.role === "admin" ? "member" : "admin",
+                        })
+                      }
+                      className="rounded border border-zinc-700 px-2 py-0.5 font-mono text-[11px] hover:bg-zinc-800"
+                    >
+                      {u.role === "admin" ? "Demote" : "Promote"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                System-Wide Cloud Jobs ({adminOverview.jobs.length})
+              </h3>
+              {adminOverview.jobs.length === 0 ? (
+                <p className="text-xs text-zinc-500">No cloud jobs queued yet.</p>
+              ) : (
+                adminOverview.jobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
+                  >
+                    <div className="truncate font-medium">{job.prompt}</div>
+                    <div className="font-mono text-[11px] text-zinc-400">
+                      {job.mode} · {job.status} · {job.repo_url}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

@@ -1,67 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  Coins,
-  GitBranch,
-  KeyRound,
-  RefreshCw,
-  Send,
-  Shield,
-  ShieldAlert,
-  Trash2,
-  UserCheck,
-} from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Coins, GitBranch, KeyRound, RefreshCw, Send } from "lucide-react";
 import { LandingHero, LandingShowcase } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
+import type { AdminOverview, AuthMeState, CloudJob, DemoQuotaState, RoleView } from "./types";
 
-type RoleView = "demo" | "member" | "admin";
-
-interface DemoQuotaState {
-  chats_used: number;
-  chats_max: number;
-  queries_used: number;
-  queries_max: number;
-  daily_demo_spend_usd: number;
-  daily_demo_cap_usd: number;
-}
-
-interface AuthMeState {
-  authenticated: boolean;
-  user_id: string | null;
-  email: string | null;
-  role: RoleView;
-  has_byok_key: boolean;
-  key_prefix: string | null;
-}
-
-interface CloudJob {
-  id: string;
-  repo_url: string;
-  branch: string;
-  mode: "turbo" | "review";
-  prompt: string;
-  status: string;
-  diff_summary: string | null;
-  pr_url: string | null;
-}
-
-interface AdminOverview {
-  demo_daily_spend_usd: number;
-  demo_daily_cap_usd: number;
-  demo_quotas: Array<{
-    ip_hash: string;
-    chat_count: number;
-    query_count: number;
-    last_seen_at: string;
-  }>;
-  users: Array<{
-    id: string;
-    email: string;
-    role: RoleView;
-    monthly_cap_usd: number;
-  }>;
-  jobs: CloudJob[];
-}
+const MemberWorkspace = lazy(() =>
+  import("./components/MemberWorkspace").then((m) => ({ default: m.MemberWorkspace })),
+);
+const AdminPanel = lazy(() =>
+  import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })),
+);
 
 const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || "").replace(
   /\/+$/,
@@ -617,267 +565,36 @@ export function App() {
           </section>
         )}
 
-        {isAuthed && (
-          <section className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-5">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold">
-                    <KeyRound className="h-4 w-4 text-emerald-400" />
-                    BYOK Vault (AES-256-GCM)
-                  </h2>
-                  {authMe?.has_byok_key && (
-                    <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
-                      {authMe.key_prefix}
-                    </span>
-                  )}
-                </div>
-                <input
-                  type="password"
-                  value={byokInput}
-                  onChange={(e) => setByokInput(e.target.value)}
-                  placeholder="sk-or-v1-..."
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void saveByokKey()}
-                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
-                  >
-                    Encrypt &amp; Save Key
-                  </button>
-                  {authMe?.has_byok_key && (
-                    <button
-                      type="button"
-                      onClick={() => void deleteByokKey()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-300"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
-                    </button>
-                  )}
-                </div>
-              </div>
+        <Suspense fallback={null}>
+          {isAuthed && (
+            <MemberWorkspace
+              authMe={authMe}
+              byokInput={byokInput}
+              setByokInput={setByokInput}
+              saveByokKey={saveByokKey}
+              deleteByokKey={deleteByokKey}
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              repoUrl={repoUrl}
+              setRepoUrl={setRepoUrl}
+              jobMode={jobMode}
+              setJobMode={setJobMode}
+              jobPrompt={jobPrompt}
+              setJobPrompt={setJobPrompt}
+              enqueueJob={enqueueJob}
+              jobs={jobs}
+              approveJob={approveJob}
+            />
+          )}
 
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                <div className="flex items-center gap-2 text-xs text-zinc-400">
-                  <Coins className="h-4 w-4 text-emerald-400" />
-                  Monthly BYOK Spend
-                </div>
-                <div className="mt-1 font-mono text-2xl font-bold">
-                  ${spendUsd.toFixed(4)}{" "}
-                  <span className="text-xs font-normal text-zinc-400">/ ${capUsd.toFixed(2)}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 lg:col-span-7">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
-                <h2 className="flex items-center gap-2 text-sm font-semibold">
-                  <GitBranch className="h-4 w-4 text-emerald-400" />
-                  Always-On Cloud Runner (Turbo / Review)
-                </h2>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <input
-                    value={repoUrl}
-                    onChange={(e) => setRepoUrl(e.target.value)}
-                    className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-xs sm:col-span-2"
-                  />
-                  <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-xs">
-                    {(["review", "turbo"] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setJobMode(m)}
-                        className={`flex-1 rounded-md py-1 capitalize ${
-                          jobMode === m ? "bg-emerald-500/20 text-emerald-300" : "text-zinc-400"
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <textarea
-                  rows={2}
-                  value={jobPrompt}
-                  onChange={(e) => setJobPrompt(e.target.value)}
-                  placeholder="Describe task for isolated cloud sandbox..."
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => void enqueueJob()}
-                  className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
-                >
-                  Queue Cloud Job
-                </button>
-              </div>
-
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                  Recent Cloud Jobs ({jobs.length})
-                </h3>
-                {jobs.map((job) => (
-                  <div
-                    key={job.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 p-3 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{job.prompt}</div>
-                      <div className="font-mono text-[11px] text-zinc-400">
-                        {job.mode} · {job.status}
-                      </div>
-                    </div>
-                    {job.status === "awaiting_review" && (
-                      <button
-                        type="button"
-                        onClick={() => void approveJob(job.id)}
-                        className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
-                      >
-                        <CheckCircle2 className="h-3 w-3" /> Approve &amp; Push
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
-
-        {isAdmin && (
-          <section className="space-y-4">
-            {!adminOverview ? (
-              <div className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 p-6 text-xs text-zinc-300">
-                <ShieldAlert className="h-5 w-5 text-amber-400" />
-                <span>
-                  Admin role required. Provide an <code className="font-mono">admin</code> JWT
-                  Bearer token to inspect global demo pool spend, IP quotas, and tenant jobs.
-                </span>
-              </div>
-            ) : (
-              <>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                    <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-400">
-                      <Shield className="h-3.5 w-3.5 text-emerald-400" /> Demo Pool Spend
-                    </div>
-                    <div className="mt-1 font-mono text-xl font-bold">
-                      ${adminOverview.demo_daily_spend_usd.toFixed(4)} / $
-                      {adminOverview.demo_daily_cap_usd.toFixed(2)}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                    <div className="text-[11px] uppercase tracking-wider text-zinc-400">
-                      Tracked Demo IPs
-                    </div>
-                    <div className="mt-1 font-mono text-xl font-bold">
-                      {adminOverview.demo_quotas.length}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-                    <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-zinc-400">
-                      <UserCheck className="h-3.5 w-3.5 text-emerald-400" /> Registered Users
-                    </div>
-                    <div className="mt-1 font-mono text-xl font-bold">
-                      {adminOverview.users.length}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                    Demo IP Quotas
-                  </h3>
-                  {adminOverview.demo_quotas.map((q) => (
-                    <div
-                      key={q.ip_hash}
-                      className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs"
-                    >
-                      <span className="truncate">{q.ip_hash.slice(0, 18)}...</span>
-                      <span>
-                        chats {q.chat_count} · queries {q.query_count}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void resetDemoIp(q.ip_hash)}
-                        className="rounded border border-zinc-700 px-2 py-0.5 text-[11px] hover:bg-zinc-800"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      Users &amp; Monthly Caps
-                    </h3>
-                    {adminOverview.users.map((u) => (
-                      <div
-                        key={u.id}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">{u.email}</div>
-                          <div className="font-mono text-[11px] text-zinc-400">
-                            {u.role} · ${u.monthly_cap_usd.toFixed(2)}/mo
-                          </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void patchAdminUser(u.id, {
-                                monthly_cap_usd: u.monthly_cap_usd + 10,
-                              })
-                            }
-                            className="rounded border border-zinc-700 px-2 py-0.5 font-mono text-[11px] hover:bg-zinc-800"
-                          >
-                            +$10 Cap
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void patchAdminUser(u.id, {
-                                role: u.role === "admin" ? "member" : "admin",
-                              })
-                            }
-                            className="rounded border border-zinc-700 px-2 py-0.5 font-mono text-[11px] hover:bg-zinc-800"
-                          >
-                            {u.role === "admin" ? "Demote" : "Promote"}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                      System-Wide Cloud Jobs ({adminOverview.jobs.length})
-                    </h3>
-                    {adminOverview.jobs.length === 0 ? (
-                      <p className="text-xs text-zinc-500">No cloud jobs queued yet.</p>
-                    ) : (
-                      adminOverview.jobs.map((job) => (
-                        <div
-                          key={job.id}
-                          className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs"
-                        >
-                          <div className="truncate font-medium">{job.prompt}</div>
-                          <div className="font-mono text-[11px] text-zinc-400">
-                            {job.mode} · {job.status} · {job.repo_url}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-          </section>
-        )}
+          {isAdmin && (
+            <AdminPanel
+              adminOverview={adminOverview}
+              resetDemoIp={resetDemoIp}
+              patchAdminUser={patchAdminUser}
+            />
+          )}
+        </Suspense>
       </main>
 
       {!authMe?.authenticated && <LandingShowcase />}
