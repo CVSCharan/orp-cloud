@@ -537,4 +537,35 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(q2.status).toBe(429);
   });
+
+  it("serves branded API landing at /, OpenAPI 3.1 at /openapi.json, and Scalar UI at /docs", async () => {
+    const repo = new InMemoryRepository();
+    const app = createApp({ repo, config: makeConfig() });
+
+    const htmlRoot = await app.request("/", { headers: { Accept: "text/html" } });
+    expect(htmlRoot.status).toBe(200);
+    const htmlBody = await htmlRoot.text();
+    expect(htmlBody).toContain("ORP Cloud API");
+    expect(htmlBody).toContain("/docs");
+
+    const jsonRoot = await app.request("/", { headers: { Accept: "application/json" } });
+    expect(jsonRoot.status).toBe(200);
+    expect(await jsonRoot.json()).toMatchObject({
+      name: "orp-cloud",
+      status: "ok",
+      docs_url: "/docs",
+      openapi_url: "/openapi.json",
+    });
+
+    const specRes = await app.request("/openapi.json");
+    expect(specRes.status).toBe(200);
+    const spec = (await specRes.json()) as { openapi: string; paths: Record<string, unknown> };
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.paths["/v1/chat/completions"]).toBeDefined();
+    expect(spec.paths["/api/auth/demo-login"]).toBeDefined();
+
+    const docsRes = await app.request("/docs");
+    expect(docsRes.status).toBe(200);
+    expect(await docsRes.text()).toContain("@scalar/api-reference");
+  });
 });

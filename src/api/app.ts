@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
+import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
 import type { AppConfig } from "../config";
 import type { CloudJobRecord, CloudRepository } from "../db/repository";
 import {
@@ -137,6 +138,31 @@ export function createApp(deps: {
   function isDemoRole(actor: AuthenticatedActor): boolean {
     return actor.role === "demo";
   }
+
+  app.get("/", async (c) => {
+    const dbOk = await repo.ping().catch(() => false);
+    const accept = c.req.header("accept") ?? "";
+    if (accept.includes("application/json") && !accept.includes("text/html")) {
+      return c.json({
+        name: "orp-cloud",
+        version: "0.1.0",
+        status: dbOk ? "ok" : "degraded",
+        docs_url: "/docs",
+        openapi_url: "/openapi.json",
+        console_url: config.frontendUrl,
+      });
+    }
+    return c.html(renderApiLandingHtml({ dbOk, consoleUrl: config.frontendUrl }));
+  });
+
+  app.get("/openapi.json", (c) => {
+    const origin = new URL(c.req.url).origin;
+    return c.json(buildOpenApiSpec(origin));
+  });
+
+  app.get("/docs", (c) => {
+    return c.html(renderScalarDocsHtml());
+  });
 
   app.get("/health", async (c) => {
     const dbOk = await repo.ping();
