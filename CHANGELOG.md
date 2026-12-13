@@ -1,20 +1,53 @@
 # Changelog
 
-All notable changes to **ORP Cloud** will be documented in this file.
+All notable changes to **ORP Cloud** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
 
 ## [Unreleased]
 
+### Security
+- **Gated Demo User Flow (`POST /api/auth/demo-login`):**
+  - Issues short-lived (`1h`) `role: "demo"` JWTs via `src/security/auth.ts` and `src/api/app.ts`.
+  - Enforces strict `403` view-only guards on `PUT/DELETE /api/keys` and `POST /api/jobs*` for `demo` sessions.
+  - Enforces dual **IP + Device (`X-Device-Id`) `1/1`** free query limits in `POST /v1/chat/completions` and `GET /api/demo/quota`.
+- **Durable Postgres JWT Revocation (`drizzle/0001_revoked_tokens.sql`):**
+  - `POST /api/auth/logout` persists revoked `jti`s in `revoked_tokens`.
+  - Admin accounts retain access to their own Member Workspace.
+
 ### Added
-- **Gated Demo User Flow (`POST /api/auth/demo-login`, `src/security/auth.ts`, `src/api/app.ts`, `web/src/App.tsx`):** Added `Login as Demo User` issuing short-lived (`1h`) `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
-- **3D Hero Routing Lattice & Antigravity-Style Footer (`HeroRoutingCanvas.tsx`, `PlatformFooter.tsx`):** Added a lightweight `~2KB` 3D-projected Hero routing lattice with mouse-parallax + `IntersectionObserver` pause, and an editorial footer with a cursor-spotlight `ORP PLATFORM` display wordmark.
-- **UI/UX, Light/Dark Theme & Code Card Polish (`LandingSections.tsx`, `ArchitectureCanvas.tsx`, `TerminalCodeBlock.tsx`, `DottedMeter.tsx`):** Replaced CSS theme hacks with proper Light/Dark Tailwind `dark:` tokens, widened layout to `max-w-7xl`, replaced the edition `<table>` with 2-card side-by-side comparison, added `TerminalCodeBlock` with syntax tinting + line numbers, upgraded `DottedMeter` to precision progress bars, aligned split architecture flow connectors in dedicated tracks, and added a scroll-spy pill navbar + mobile menu.
-- **Archify-Style Architecture Canvas & Layered Tech Stack (`web/src/components/ArchitectureCanvas.tsx`, `LandingSections.tsx`):** Interactive `Local (orp-gateway)` | `Cloud (orp-cloud)` topology with Live Node Inspector and `Local | Cloud` Quickstart.
-- **CLI v2 (`src/cli/main.ts`, `src/api/app.ts`):** Added `--version`, `--json` output (`whoami`, `spend`, `run`, `jobs`, `approve`), and browser OAuth loopback callback (`127.0.0.1:<port>`) in `orp-cloud login`.
-- **Durable Postgres JWT Revocation (`drizzle/0001_revoked_tokens.sql`, `src/db/repository.ts`):** `POST /api/auth/logout` persists revoked `jti`s in `revoked_tokens` and admins retain access to their own Member Workspace.
+- **3D Hero Routing Lattice (`web/src/components/HeroRoutingCanvas.tsx`):**
+  - Lightweight `~2KB` 3D-projected HTML5 `<canvas>` network with live packet pulses, mouse-parallax tilt, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
+- **Antigravity-Style Editorial Footer (`web/src/components/PlatformFooter.tsx`):**
+  - Structured 3-column link grid paired with a full-width `ORP PLATFORM` display wordmark and cursor-tracking emerald spotlight.
+- **Syntax-Tinted Terminal Cards (`web/src/components/TerminalCodeBlock.tsx`):**
+  - Line numbers, emerald `$ ` prompts, muted `#` comments, and flag/URL highlighting across Quickstart (`#docs`) and `ArchitectureCanvas`.
+- **CLI v2 (`src/cli/main.ts`):**
+  - Added `--version`, `--json` output (`whoami`, `spend`, `run`, `jobs`, `approve`), and browser OAuth loopback callback (`127.0.0.1:<port>`) in `orp-cloud login`.
+
+### Changed
+- **Light & Dark Theme System (`web/src/`):**
+  - Replaced CSS override hacks with semantic Tailwind v4 `dark:` tokens across all landing sections, Demo Sandbox, Member Workspace, and Admin Panel.
+  - Locked `html, body` canvas colors with `overscroll-behavior: none` and `overflow-x: clip`.
+- **Homepage Layout & Visual Components:**
+  - Widened containers to `max-w-7xl` with responsive mobile navigation and scroll-spy pill navbar.
+  - Replaced the `#compare-editions` `<table>` with side-by-side **`orp-gateway`** vs. **`orp-cloud`** edition cards.
+  - Upgraded `DottedMeter` from dot pills to smooth `h-2` precision progress bars.
+
+### Fixed
+- **Architecture Flow Connectors (`web/src/components/ArchitectureCanvas.tsx`):**
+  - Moved split desktop arrows into dedicated stretching grid tracks (`vectorEffect="non-scaling-stroke"`) so connectors never overlap card content, and added mobile `ArrowDown` indicators.
+
+---
 
 ## [0.1.0] - 2026-12-13
 
 ### Added
-- **Control Plane & Worker (`src/`):** Hono API + Drizzle/Neon Postgres (`RLS` + `FOR UPDATE SKIP LOCKED`), AES-256-GCM BYOK Vault, Outbound Secret Firewall, `GitSandboxExecutor`, `POST /api/auth/logout` JWT revocation, OWASP response headers, and `gh`-style `orp-cloud` CLI.
-- **Web Marketing & Console (`web/`):** Open-source landing page with interactive 4-node routing pipeline, Read-Only Demo Account (`1/1` live sandbox), automatic role-based Member & Admin workspaces, and official ORP routing-prism branding (`OrpLogo` + `favicon.svg`).
-- **Deployment Kits:** Vercel SPA (`web/vercel.json`), Render Free Blueprint (`render.yaml`), Fly.io (`fly.toml`, `fly.worker.toml`), and Hostinger KVM 2 multi-project kit (`deploy/vps/`).
+- **Control Plane & Worker (`src/`):**
+  - Hono API + Drizzle/Neon Postgres (`RLS` + `FOR UPDATE SKIP LOCKED`), AES-256-GCM BYOK Vault, Outbound Secret Firewall, `GitSandboxExecutor`, OWASP response headers, and `gh`-style `orp-cloud` CLI.
+- **Web Marketing & Console (`web/`):**
+  - Open-source landing page, interactive routing pipeline, Read-Only Demo Account, role-based Member & Admin workspaces, and official ORP routing-prism branding (`OrpLogo` + `favicon.svg`).
+- **Deployment Kits:**
+  - Vercel SPA (`web/vercel.json`), Render Free Blueprint (`render.yaml`), Fly.io (`fly.toml`, `fly.worker.toml`), and Hostinger KVM 2 multi-project kit (`deploy/vps/`).
