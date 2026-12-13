@@ -17,13 +17,13 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "PORT=18085 /Users/cvs/.bun/bin/bun ../src/e2eServer.ts",
+      command: "PORT=18085 bun ../src/e2eServer.ts",
       url: "http://127.0.0.1:18085/health",
       reuseExistingServer: false,
     },
     {
       command:
-        "VITE_API_PROXY_TARGET=http://127.0.0.1:18085 /Users/cvs/.bun/bin/bun run dev -- --host 127.0.0.1 --port 5175",
+        "VITE_API_PROXY_TARGET=http://127.0.0.1:18085 bun run dev -- --host 127.0.0.1 --port 5175",
       url: "http://127.0.0.1:5175",
       reuseExistingServer: false,
     },
