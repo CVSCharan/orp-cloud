@@ -29,7 +29,7 @@ export type AppConfig = z.infer<typeof ConfigSchema> & {
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = ConfigSchema.parse({
     databaseUrl: env.DATABASE_URL,
-    directDatabaseUrl: env.DIRECT_DATABASE_URL,
+    directDatabaseUrl: env.DATABASE_URL_UNPOOLED || env.DIRECT_DATABASE_URL,
     jwtSecret: env.JWT_SECRET,
     orpMasterKey: env.ORP_MASTER_KEY,
     ipHashSalt: env.IP_HASH_SALT,

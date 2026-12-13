@@ -13,13 +13,16 @@
     "worker": "bun src/worker/cli.ts",
     "cli": "bun src/cli/main.ts",
     "build:cli": "bun build --compile src/cli/main.ts --outfile dist/orp-cloud",
+    "build": "tsc --noEmit",
     "test": "bun test ./tests",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit push"
+    "db:generate": "bun --bun drizzle-kit generate",
+    "db:migrate": "bun --bun drizzle-kit push"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.4.3",
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "drizzle-orm": "^0.40.0",
     "hono": "^4.7.0",
     "jose": "^6.0.8",
