@@ -38,3 +38,10 @@
 - **`orp-cloud login` / `logout` / `whoami`:** Stores credentials (`0600`) in `~/.config/orp-cloud/auth.json` (`ORP_CLOUD_CONFIG_DIR` override for tests).
 - **`orp-cloud key set` / `delete` & `spend`:** Manage AES-256-GCM BYOK keys and check monthly spend from any directory.
 - **`orp-cloud run "<prompt>" [--mode review|turbo] [--watch]` / `jobs` / `approve <id>`:** Auto-detects `git remote get-url origin`, dispatches Cloud Runner jobs, and streams live SSE progress (`--watch`).
+
+## 6. Hosting Options & Multi-Project Hostinger VPS (`KVM 2`)
+- **Option A — Serverless Web + Managed PaaS:** `web/` on **Vercel (`$0`)** + **Neon Postgres (`$0`)** + API/Worker on **Fly.io** (`fly.toml` + `fly.worker.toml` in `sin` next to Neon `aws-ap-southeast-1`) or **Render / Railway**.
+- **Option B — Multi-Project Hostinger VPS (`KVM 2`, 2 vCPU / 8 GB RAM, ~$6–$7/mo):**
+  - Run **both Docker containers** (like `orp-cloud` API + Worker) and **normal `systemd` processes** (Node/Bun/FastAPI) side-by-side on one VPS.
+  - Put **Caddy** (automatic HTTPS) on ports `80`/`443` and bind every backend strictly to its own `127.0.0.1:<port>` (`8080`, `3001`, `8000`, etc.) behind `ufw` (`22`, `80`, `443` only).
+  - Keep **Neon Postgres (`$0`)** external or use **Dokploy / Coolify** on KVM 2 for git-push auto-deploys across all projects.
