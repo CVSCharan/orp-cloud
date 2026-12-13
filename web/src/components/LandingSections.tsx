@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  ArrowRight,
   Bot,
   Check,
   Coins,
@@ -10,11 +9,12 @@ import {
   KeyRound,
   Layers,
   Lock,
-  Server,
+  Play,
   ShieldCheck,
   Sparkles,
   Terminal,
   Zap,
+  Server,
 } from "lucide-react";
 import { ArchitectureCanvas, TechStackSection } from "./ArchitectureCanvas";
 
@@ -117,14 +117,15 @@ export function LandingHero() {
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <a
               href="#live-demo"
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white transition hover:bg-emerald-500"
             >
-              Try Free Live Demo <ArrowRight className="h-3.5 w-3.5" />
+              <Play className="h-3.5 w-3.5" />
+              Try Free Live Demo
             </a>
             <button
               type="button"
               onClick={copyInstall}
-              className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900/80 px-3.5 py-2.5 font-mono text-[11px] text-zinc-200 transition hover:border-emerald-500/50"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3.5 font-mono text-[11px] text-zinc-200 transition hover:border-emerald-500/50"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -387,7 +388,7 @@ export function LandingShowcase() {
               rel="noreferrer"
               className="hover:text-zinc-200"
             >
-              orp-gateway ↗
+              orp-gateway
             </a>
             <a
               href="https://github.com/CVSCharan/orp-cloud"
@@ -395,7 +396,7 @@ export function LandingShowcase() {
               rel="noreferrer"
               className="hover:text-zinc-200"
             >
-              orp-cloud ↗
+              orp-cloud
             </a>
             <a
               href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"

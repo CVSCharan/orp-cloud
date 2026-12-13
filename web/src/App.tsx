@@ -385,7 +385,7 @@ export function App() {
             {!authMe?.authenticated && (
               <a
                 href="#live-demo"
-                className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
+                className="inline-flex h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800"
               >
                 Try Demo
               </a>
@@ -393,7 +393,7 @@ export function App() {
             {providers.github_enabled && !authMe?.authenticated && (
               <a
                 href={`${API_BASE}/api/auth/github`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-emerald-400"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-medium text-white transition hover:bg-emerald-500"
               >
                 Sign in with GitHub
               </a>
@@ -402,7 +402,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void devLogin("member")}
-                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+                className="inline-flex h-8 items-center rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
               >
                 Demo Sign In
               </button>
@@ -411,7 +411,7 @@ export function App() {
               <button
                 type="button"
                 onClick={signOut}
-                className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                className="inline-flex h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
               >
                 Sign Out
               </button>
