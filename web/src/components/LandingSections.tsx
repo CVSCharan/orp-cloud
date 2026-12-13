@@ -73,14 +73,22 @@ const EDITION_MATRIX = [
   { feature: "Infrastructure Cost", local: "$0 Forever", cloud: "$0 Render/Vercel or KVM 2" },
 ] as const;
 
-const ECOSYSTEM = [
-  "VS Code · Roo Code",
-  "VS Code · Continue",
+const CLIENT_HARNESSES = [
   "Claude Code",
-  "OpenCode · Codex",
-  "Cursor · Antigravity",
+  "Cursor",
+  "Antigravity",
+  "OpenCode",
+  "Codex CLI",
+  "Roo Code",
+  "Continue",
   "Hermes Agent",
-  "OpenAI & Anthropic SDKs",
+];
+
+const SUPPORTED_PROTOCOLS = [
+  "OpenAI /v1/chat/completions",
+  "OpenAI /v1/responses",
+  "Anthropic /v1/messages",
+  "MCP (stdio)",
 ];
 
 export function LandingHero() {
@@ -159,18 +167,28 @@ export function LandingShowcase() {
   return (
     <section id="features" className="border-t border-zinc-800/80 bg-zinc-950/60">
       <div className="mx-auto max-w-6xl space-y-12 px-4 py-12">
-        {/* Ecosystem strip */}
-        <div className="text-center">
+        {/* Supported Clients & Protocols */}
+        <div className="space-y-4 text-center">
           <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
-            Works seamlessly with your existing AI coding stack
+            Supported Clients &amp; Protocols (Drop-In Compatible)
           </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            {ECOSYSTEM.map((item) => (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {CLIENT_HARNESSES.map((item) => (
               <span
                 key={item}
-                className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-300"
+                className="rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-1.5 text-xs font-medium text-zinc-200"
               >
                 {item}
+              </span>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {SUPPORTED_PROTOCOLS.map((proto) => (
+              <span
+                key={proto}
+                className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300"
+              >
+                {proto}
               </span>
             ))}
           </div>

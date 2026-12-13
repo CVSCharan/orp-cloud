@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { Coins, GitBranch, KeyRound, RefreshCw, Send } from "lucide-react";
+import { Coins, GitBranch, KeyRound, Moon, RefreshCw, Send, Sun } from "lucide-react";
 import { LandingHero, LandingShowcase } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
 import type { AdminOverview, AuthMeState, CloudJob, DemoQuotaState, RoleView } from "./types";
@@ -27,6 +27,16 @@ async function readJson<T>(res: Response): Promise<T | null> {
 }
 
 export function App() {
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    if (typeof window === "undefined") return "dark";
+    return localStorage.getItem("orp_cloud_theme") === "light" ? "light" : "dark";
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    localStorage.setItem("orp_cloud_theme", theme);
+  }, [theme]);
+
   const [token, setToken] = useState<string>(() => {
     if (typeof window !== "undefined" && window.location.hash.startsWith("#token=")) {
       const fromHash = decodeURIComponent(window.location.hash.slice(7));
@@ -297,8 +307,8 @@ export function App() {
   const isAdmin = Boolean(authMe?.authenticated && authMe.role === "admin");
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/85">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
           <a href="#top" className="flex items-center gap-2.5">
             <OrpLogo className="h-8 w-8" />
@@ -328,6 +338,15 @@ export function App() {
           )}
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+              aria-label="Toggle theme"
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
             {!authMe?.authenticated && (
               <a
                 href="#live-demo"

@@ -270,7 +270,7 @@ export function ArchitectureCanvas() {
       </div>
 
       {/* Archify-style layered topology with SVG Bezier flow connectors */}
-      <div className="relative overflow-hidden rounded-xl border border-zinc-800/80 bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:16px_16px] p-4">
+      <div className="relative overflow-hidden rounded-xl border border-zinc-800/80 bg-[radial-gradient(#d4d4d8_1px,transparent_1px)] dark:bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:16px_16px] p-4">
         <svg
           className="pointer-events-none absolute inset-0 hidden h-full w-full lg:block"
           viewBox="0 0 1000 240"
