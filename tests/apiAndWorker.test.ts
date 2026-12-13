@@ -383,4 +383,60 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(okRes.status).toBe(200);
   });
+
+  it("gates dev-login behind ENABLE_DEV_LOGIN and handles GitHub OAuth callback", async () => {
+    const repo = new InMemoryRepository();
+    const disabledCfg = makeConfig();
+    const disabledApp = createApp({ repo, config: disabledCfg });
+    expect(
+      (
+        await disabledApp.request("/api/auth/dev-login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: "dev@orp.cloud", role: "member" }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const oauthCfg = loadConfig({
+      JWT_SECRET: "test-jwt-secret-with-at-least-32-bytes",
+      ORP_MASTER_KEY: randomBytes(32).toString("base64url"),
+      GITHUB_CLIENT_ID: "gh-client-123",
+      GITHUB_CLIENT_SECRET: "gh-secret-456",
+      FRONTEND_URL: "https://orp-cloud.vercel.app",
+      ADMIN_EMAILS: "owner@orp.cloud",
+      ENABLE_DEV_LOGIN: "true",
+    });
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("github.com/login/oauth/access_token")) {
+        return new Response(JSON.stringify({ access_token: "gho_testtoken" }), { status: 200 });
+      }
+      if (url.includes("api.github.com/user")) {
+        return new Response(JSON.stringify({ id: 42, login: "owner", email: "owner@orp.cloud" }), {
+          status: 200,
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const oauthApp = createApp({ repo, config: oauthCfg, fetchImpl: mockFetch });
+    const prov = await (await oauthApp.request("/api/auth/providers")).json();
+    expect(prov).toEqual({ github_enabled: true, dev_login_enabled: true });
+
+    const cbRes = await oauthApp.request("/api/auth/github/callback?code=abc123");
+    expect(cbRes.status).toBe(302);
+    const location = cbRes.headers.get("location") ?? "";
+    expect(location.startsWith("https://orp-cloud.vercel.app/#token=")).toBe(true);
+    const jwt = decodeURIComponent(location.split("#token=")[1] ?? "");
+
+    const meRes = await oauthApp.request("/api/auth/me", {
+      headers: { Authorization: `Bearer ${jwt}` },
+    });
+    expect(await meRes.json()).toMatchObject({
+      authenticated: true,
+      email: "owner@orp.cloud",
+      role: "admin",
+    });
+  });
 });

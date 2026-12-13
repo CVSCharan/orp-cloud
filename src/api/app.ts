@@ -1,10 +1,16 @@
+import { createHash } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import type { AppConfig } from "../config";
 import type { CloudJobRecord, CloudRepository } from "../db/repository";
-import { type AuthenticatedActor, AuthError, resolveActor } from "../security/auth";
+import {
+  type AuthenticatedActor,
+  AuthError,
+  createAccessToken,
+  resolveActor,
+} from "../security/auth";
 import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../security/crypto";
 import { redactMessages } from "../security/secretGuard";
 import { verifyTurnstileToken } from "../security/turnstile";
@@ -38,6 +44,16 @@ const AdminUserPatchSchema = z
   .refine((v) => v.role !== undefined || v.monthly_cap_usd !== undefined, {
     message: "Provide at least one field to update.",
   });
+
+const DevLoginSchema = z.object({
+  email: z.string().email().default("dev@orp.cloud"),
+  role: z.enum(["member", "admin"]).default("member"),
+});
+
+function githubIdToUuid(ghId: string | number): string {
+  const hex = createHash("sha256").update(`github:${ghId}`).digest("hex").slice(0, 32);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 
 function serializeJob(job: CloudJobRecord) {
   return {
@@ -116,6 +132,92 @@ export function createApp(deps: {
       has_byok_key: keyRec !== null,
       key_prefix: keyRec?.keyPrefix ?? null,
     });
+  });
+
+  app.get("/api/auth/providers", (c) => {
+    return c.json({
+      github_enabled: Boolean(config.githubClientId && config.githubClientSecret),
+      dev_login_enabled: config.enableDevLogin,
+    });
+  });
+
+  app.get("/api/auth/github", (c) => {
+    if (!config.githubClientId) {
+      return c.json({ detail: "GitHub OAuth is not configured on this server." }, 501);
+    }
+    const params = new URLSearchParams({
+      client_id: config.githubClientId,
+      scope: "read:user user:email",
+    });
+    return c.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
+  });
+
+  app.get("/api/auth/github/callback", async (c) => {
+    const code = c.req.query("code");
+    if (!code || !config.githubClientId || !config.githubClientSecret) {
+      return c.json({ detail: "Missing OAuth code or GitHub configuration." }, 400);
+    }
+
+    const tokenRes = await fetchFn("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        client_id: config.githubClientId,
+        client_secret: config.githubClientSecret,
+        code,
+      }),
+    });
+    if (!tokenRes.ok) {
+      return c.json({ detail: "GitHub OAuth token exchange failed." }, 502);
+    }
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      return c.json({ detail: "GitHub OAuth did not return an access_token." }, 401);
+    }
+
+    const userRes = await fetchFn("https://api.github.com/user", {
+      headers: {
+        Authorization: `Bearer ${tokenJson.access_token}`,
+        Accept: "application/vnd.github+json",
+      },
+    });
+    if (!userRes.ok) {
+      return c.json({ detail: "Failed to fetch GitHub user profile." }, 502);
+    }
+    const ghUser = (await userRes.json()) as { id: number; login?: string; email?: string | null };
+    const email = (ghUser.email || `${ghUser.login || ghUser.id}@users.noreply.github.com`).toLowerCase();
+    const role = config.adminEmailList.includes(email) ? "admin" : "member";
+    const userId = githubIdToUuid(ghUser.id);
+    await repo.upsertUser(userId, email, role);
+
+    const jwt = await createAccessToken({
+      userId,
+      email,
+      role,
+      jwtSecret: config.jwtSecret,
+    });
+    const target = `${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`;
+    return c.redirect(target);
+  });
+
+  app.post("/api/auth/dev-login", zValidator("json", DevLoginSchema), async (c) => {
+    if (!config.enableDevLogin) {
+      return c.json({ detail: "Dev login is disabled in this environment." }, 403);
+    }
+    const body = c.req.valid("json");
+    const email = body.email.toLowerCase();
+    const userId = githubIdToUuid(`dev:${email}:${body.role}`);
+    await repo.upsertUser(userId, email, body.role);
+    const jwt = await createAccessToken({
+      userId,
+      email,
+      role: body.role,
+      jwtSecret: config.jwtSecret,
+    });
+    return c.json({ token: jwt, user_id: userId, email, role: body.role });
   });
 
   app.put("/api/keys", zValidator("json", ByokKeySchema), async (c) => {

@@ -65,7 +65,19 @@ interface AdminOverview {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
 
 export function App() {
-  const [token, setToken] = useState<string>(() => localStorage.getItem("orp_cloud_jwt") || "");
+  const [token, setToken] = useState<string>(() => {
+    if (typeof window !== "undefined" && window.location.hash.startsWith("#token=")) {
+      const fromHash = decodeURIComponent(window.location.hash.slice(7));
+      localStorage.setItem("orp_cloud_jwt", fromHash);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      return fromHash;
+    }
+    return localStorage.getItem("orp_cloud_jwt") || "";
+  });
+  const [providers, setProviders] = useState<{ github_enabled: boolean; dev_login_enabled: boolean }>({
+    github_enabled: false,
+    dev_login_enabled: false,
+  });
   const [activeTab, setActiveTab] = useState<RoleView>("demo");
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
@@ -90,10 +102,16 @@ export function App() {
 
   const refreshState = useCallback(async () => {
     try {
-      const [meRes, quotaRes] = await Promise.all([
+      const [meRes, quotaRes, provRes] = await Promise.all([
         fetch(`${API_BASE}/api/auth/me`, { headers: apiHeaders() }),
         fetch(`${API_BASE}/api/demo/quota`, { headers: apiHeaders() }),
+        fetch(`${API_BASE}/api/auth/providers`),
       ]);
+      if (provRes.ok) {
+        setProviders(
+          (await provRes.json()) as { github_enabled: boolean; dev_login_enabled: boolean },
+        );
+      }
       if (meRes.ok) {
         const me = (await meRes.json()) as AuthMeState;
         setAuthMe(me);
@@ -264,6 +282,28 @@ export function App() {
     await refreshState();
   }
 
+  async function devLogin(role: "member" | "admin") {
+    const res = await fetch(`${API_BASE}/api/auth/dev-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: `${role}@orp.cloud`, role }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { token: string };
+      setToken(data.token);
+      localStorage.setItem("orp_cloud_jwt", data.token);
+      setActiveTab(role);
+    }
+  }
+
+  function signOut() {
+    setToken("");
+    localStorage.removeItem("orp_cloud_jwt");
+    setAdminOverview(null);
+    setJobs([]);
+    setActiveTab("demo");
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <header className="border-b border-zinc-800 bg-zinc-900/70 backdrop-blur-md">
@@ -298,6 +338,32 @@ export function App() {
               ))}
             </div>
 
+            {providers.github_enabled && !authMe?.authenticated && (
+              <a
+                href={`${API_BASE}/api/auth/github`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-white"
+              >
+                Sign in with GitHub
+              </a>
+            )}
+            {providers.dev_login_enabled && !authMe?.authenticated && (
+              <button
+                type="button"
+                onClick={() => void devLogin("member")}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+              >
+                Dev Sign In
+              </button>
+            )}
+            {authMe?.authenticated && (
+              <button
+                type="button"
+                onClick={signOut}
+                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                Sign Out
+              </button>
+            )}
             <input
               type="password"
               value={token}
@@ -306,7 +372,7 @@ export function App() {
                 localStorage.setItem("orp_cloud_jwt", e.target.value);
               }}
               placeholder="Paste JWT Bearer token..."
-              className="w-48 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-500"
+              className="w-44 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-500"
             />
             <button
               type="button"

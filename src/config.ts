@@ -12,12 +12,18 @@ const ConfigSchema = z.object({
   demoMaxChatsPerIp: z.coerce.number().int().min(1).default(1),
   demoMaxQueriesPerIp: z.coerce.number().int().min(1).default(1),
   turnstileSecretKey: z.string().default(""),
+  githubClientId: z.string().default(""),
+  githubClientSecret: z.string().default(""),
+  frontendUrl: z.string().default("http://localhost:5173"),
+  adminEmails: z.string().default(""),
+  enableDevLogin: z.coerce.boolean().default(false),
   corsOrigins: z.string().default("http://localhost:5173,https://orp-cloud.vercel.app"),
   port: z.coerce.number().int().min(1).max(65535).default(8080),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema> & {
   corsOriginList: string[];
+  adminEmailList: string[];
 };
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
@@ -33,6 +39,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     demoMaxChatsPerIp: env.DEMO_MAX_CHATS_PER_IP,
     demoMaxQueriesPerIp: env.DEMO_MAX_QUERIES_PER_IP,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY,
+    githubClientId: env.GITHUB_CLIENT_ID,
+    githubClientSecret: env.GITHUB_CLIENT_SECRET,
+    frontendUrl: env.FRONTEND_URL,
+    adminEmails: env.ADMIN_EMAILS,
+    enableDevLogin: env.ENABLE_DEV_LOGIN,
     corsOrigins: env.CORS_ORIGINS,
     port: env.PORT,
   });
@@ -42,6 +53,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     corsOriginList: parsed.corsOrigins
       .split(",")
       .map((s) => s.trim())
+      .filter(Boolean),
+    adminEmailList: parsed.adminEmails
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
   };
 }
