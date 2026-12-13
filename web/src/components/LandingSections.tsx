@@ -7,7 +7,6 @@ import {
   Play,
   Server,
   ShieldCheck,
-  Sparkles,
   Terminal,
 } from "lucide-react";
 import { ArchitectureCanvas } from "./ArchitectureCanvas";
@@ -99,30 +98,26 @@ export function LandingHero() {
   return (
     <section className="relative overflow-hidden border-b border-zinc-200/80 dark:border-zinc-800/80">
       <HeroRoutingCanvas />
-      <div className="relative z-10 mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pb-24 sm:pt-24 lg:px-8 lg:pt-28">
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-600/20 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-500/25 dark:text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            MIT Open Source · Local-First &amp; Self-Hostable
+      <div className="relative z-10 mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-12 lg:px-8">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl space-y-2">
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl lg:text-4xl">
+              Zero-markup AI routing &amp;{" "}
+              <span className="bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
+                isolated agent sandboxes.
+              </span>
+            </h1>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400 sm:text-base">
+              Hard spend caps, outbound secret redaction, and smart OpenRouter routing—local on{" "}
+              <code className="font-mono text-xs text-zinc-900 dark:text-zinc-200 sm:text-sm">127.0.0.1:4000</code> or
+              in your own cloud.
+            </p>
           </div>
 
-          <h1 className="text-4xl font-bold tracking-[-0.03em] text-zinc-900 dark:text-zinc-50 sm:text-6xl lg:text-[4rem] lg:leading-[1.06]">
-            Route every AI agent{" "}
-            <span className="bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
-              without burning your budget.
-            </span>
-          </h1>
-
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-lg">
-            Hard spend caps, outbound secret redaction, and smart OpenRouter routing—running
-            silently on <code className="font-mono text-sm text-zinc-900 dark:text-zinc-200">127.0.0.1:4000</code> or
-            in your own cloud.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <a
               href="#live-demo"
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-500"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-500 sm:text-sm"
             >
               <Play className="h-3.5 w-3.5" />
               Try Free Live Demo
@@ -130,7 +125,7 @@ export function LandingHero() {
             <button
               type="button"
               onClick={copyInstall}
-              className="inline-flex h-10 max-w-full min-w-0 items-center gap-2 rounded-lg border border-zinc-200 bg-white/90 px-4 font-mono text-xs text-zinc-800 shadow-xs backdrop-blur-xs transition hover:border-emerald-500/50 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-200 dark:shadow-none"
+              className="inline-flex h-9 max-w-full min-w-0 items-center gap-2 rounded-lg border border-zinc-200 bg-white/90 px-3 font-mono text-[11px] text-zinc-800 shadow-xs backdrop-blur-xs transition hover:border-emerald-500/50 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-200 dark:shadow-none sm:text-xs"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -140,30 +135,13 @@ export function LandingHero() {
               <span className="truncate">{copied ? "Copied CLI install!" : installCmd}</span>
             </button>
           </div>
-
-          <div className="mx-auto mt-10 grid max-w-2xl grid-cols-3 divide-x divide-zinc-200 border-y border-zinc-200/80 py-4 dark:divide-zinc-800 dark:border-zinc-800/80">
-            <div>
-              <div className="font-mono text-lg font-semibold text-zinc-900 dark:text-zinc-100 sm:text-xl">
-                0%
-              </div>
-              <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Token Markup</div>
-            </div>
-            <div>
-              <div className="font-mono text-lg font-semibold text-emerald-600 dark:text-emerald-400 sm:text-xl">
-                600+
-              </div>
-              <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">OpenRouter Models</div>
-            </div>
-            <div>
-              <div className="font-mono text-lg font-semibold text-zinc-900 dark:text-zinc-100 sm:text-xl">
-                $0
-              </div>
-              <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">Local Daemon Infra</div>
-            </div>
-          </div>
         </div>
 
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+        <div className="mt-6 sm:mt-8">
+          <ArchitectureCanvas />
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
           <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
             Drop-in for
           </span>
@@ -172,10 +150,6 @@ export function LandingHero() {
               {item}
             </span>
           ))}
-        </div>
-
-        <div className="mt-12">
-          <ArchitectureCanvas />
         </div>
       </div>
     </section>
