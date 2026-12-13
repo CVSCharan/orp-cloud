@@ -99,7 +99,10 @@ export function createApp(deps: {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Frame-Options", "DENY");
     c.header("Referrer-Policy", "no-referrer");
-    if (c.req.path.startsWith("/api/auth") || c.req.path.startsWith("/api/keys")) {
+    if (
+      (c.req.path.startsWith("/api/auth") && c.req.path !== "/api/auth/providers") ||
+      c.req.path.startsWith("/api/keys")
+    ) {
       c.header("Cache-Control", "no-store");
     }
   });
@@ -183,10 +186,14 @@ export function createApp(deps: {
   });
 
   app.get("/api/auth/providers", (c) => {
-    return c.json({
-      github_enabled: Boolean(config.githubClientId && config.githubClientSecret),
-      dev_login_enabled: config.enableDevLogin,
-    });
+    return c.json(
+      {
+        github_enabled: Boolean(config.githubClientId && config.githubClientSecret),
+        dev_login_enabled: config.enableDevLogin,
+      },
+      200,
+      { "Cache-Control": "public, max-age=300" },
+    );
   });
 
   app.post("/api/auth/logout", async (c) => {

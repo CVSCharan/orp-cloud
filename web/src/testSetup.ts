@@ -12,3 +12,10 @@ if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localSto
     configurable: true,
   });
 }
+
+if (typeof HTMLCanvasElement !== "undefined") {
+  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+    value: () => null,
+    configurable: true,
+  });
+}
