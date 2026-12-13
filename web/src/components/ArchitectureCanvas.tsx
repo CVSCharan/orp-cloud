@@ -38,7 +38,7 @@ const ARCH_DATA: Record<ArchMode, Record<NodeId, ArchNodeSpec>> = {
       subtitle: "Secret Redaction · Hard Cap · Cooldowns",
       modulePath: "src/secret_guard.py + src/loop_guard.py",
       inputLabel: "Raw Prompt",
-      inputSnippet: 'const key = "sk-or-v1-98a7bc...";\n// repeated identical diff x3',
+      inputSnippet: 'const key = "sk-or-v1-example...";\n// repeated identical diff x3',
       outputLabel: "Sanitized & Guarded",
       outputSnippet: 'const key = "[REDACTED:openrouter_key]";\nLoop Guard: tripped after 3x repeat',
       guarantee: "Blocks leaked credentials outbound and halts runaway token loops.",
