@@ -311,7 +311,7 @@ export function App() {
   return (
     <div className="min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-zinc-950/85">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <a href="#top" className="flex items-center gap-2.5">
             <OrpLogo className="h-8 w-8" />
             <div className="flex items-center gap-2">
@@ -434,7 +434,7 @@ export function App() {
 
       {!authMe?.authenticated && <LandingTopSections />}
 
-      <main id="live-demo" className="mx-auto max-w-6xl space-y-6 px-4 py-12 sm:py-16 md:py-20">
+      <main id="live-demo" className="mx-auto max-w-7xl space-y-6 px-4 py-14 sm:px-6 sm:py-20 lg:px-8">
         {/* Console window toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
           <div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Cpu, Database, GitBranch, Globe, KeyRound, ShieldCheck, Terminal } from "lucide-react";
+import { TerminalCodeBlock } from "./TerminalCodeBlock";
 
 type ArchMode = "local" | "cloud";
 type NodeId = "clients" | "guard" | "router" | "runner" | "storage" | "upstream";
@@ -375,22 +376,19 @@ export function ArchitectureCanvas() {
         </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <div className="min-w-0 rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-              {selected.inputLabel}
-            </div>
-            <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-800 dark:text-zinc-300">
-              {selected.inputSnippet}
-            </pre>
-          </div>
-          <div className="min-w-0 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 dark:border-emerald-500/30 dark:bg-emerald-500/5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              {selected.outputLabel}
-            </div>
-            <pre className="mt-1.5 overflow-x-auto font-mono text-[11px] leading-relaxed text-emerald-900 dark:text-emerald-200">
-              {selected.outputSnippet}
-            </pre>
-          </div>
+          <TerminalCodeBlock
+            title={selected.inputLabel}
+            badge="input"
+            code={selected.inputSnippet}
+            showPrompts={false}
+          />
+          <TerminalCodeBlock
+            title={selected.outputLabel}
+            badge="output"
+            code={selected.outputSnippet}
+            accent="emerald"
+            showPrompts={false}
+          />
         </div>
       </div>
     </div>
