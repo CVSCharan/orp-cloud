@@ -4,7 +4,7 @@ Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox run
 
 ## Architecture (Split Hosting)
 - **Web SPA:** Static Vite/React build hosted on **Vercel** (CDN).
-- **Control Plane + SSE + Job Worker:** **TypeScript (`Bun` / `Node 22` + `Hono` + `Drizzle ORM`)** hosted on **Fly.io / Render / Railway** (supports long-lived SSE streams and background job execution).
+- **Control Plane + SSE + Job Worker:** **TypeScript (`Bun` / `Node 22` + `Hono` + `Drizzle ORM`)** hosted on **Hostinger KVM 2 VPS** ([`deploy/vps/`](./deploy/vps/README.md), Docker + `systemd` + Caddy) or **Fly.io / Render / Railway** (supports long-lived SSE streams and background job execution).
 - **Database:** **Neon / Supabase Postgres** with pooled runtime connections (`DATABASE_URL`), direct migration connections (`DIRECT_DATABASE_URL`), Row-Level Security (`RLS`), and `FOR UPDATE SKIP LOCKED` job queues.
 
 ## Quick Start
@@ -33,4 +33,5 @@ cd web && bun install && bun run build && bun run test:e2e
 
 ## Documentation
 - [Cloud Architecture & Security Standards](./docs/architecture.md)
+- [Hostinger KVM 2 Multi-Project VPS Guide](./deploy/vps/README.md)
 - [Workspace Cloud Roadmap](../docs/future-cloud-and-roadmap.md)

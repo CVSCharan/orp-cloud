@@ -45,3 +45,4 @@
   - Run **both Docker containers** (like `orp-cloud` API + Worker) and **normal `systemd` processes** (Node/Bun/FastAPI) side-by-side on one VPS.
   - Put **Caddy** (automatic HTTPS) on ports `80`/`443` and bind every backend strictly to its own `127.0.0.1:<port>` (`8080`, `3001`, `8000`, etc.) behind `ufw` (`22`, `80`, `443` only).
   - Keep **Neon Postgres (`$0`)** external or use **Dokploy / Coolify** on KVM 2 for git-push auto-deploys across all projects.
+  - Starter kit in [`deploy/vps/`](../deploy/vps/README.md) (`compose.vps.yaml`, `Caddyfile`, `bootstrap-vps.sh`, `systemd/other-app.service.example`) + optional auto-deploy in [`.github/workflows/deploy-vps.yml`](../.github/workflows/deploy-vps.yml).

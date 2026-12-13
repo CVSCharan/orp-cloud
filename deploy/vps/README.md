@@ -56,3 +56,10 @@ sudo bash deploy/vps/bootstrap-vps.sh
 ## 5. Adding Other Backends on the Same VPS
 - **Normal (non-Docker) app:** Use `deploy/vps/systemd/other-app.service.example` bound to `127.0.0.1:3001` and add its domain block to `/etc/caddy/Caddyfile`.
 - **Another Docker app:** Bind its port to `127.0.0.1:8081` in its own `compose.yaml` and add its domain block to `/etc/caddy/Caddyfile`.
+
+---
+
+## 6. Optional GitHub Actions Auto-Deploy
+`.github/workflows/deploy-vps.yml` automatically rebuilds and restarts `compose.vps.yaml` on push to `main` once you configure:
+- **Repository Variable:** `VPS_DEPLOY_ENABLED = true`
+- **Repository Secrets:** `VPS_HOST` (VPS IP), `VPS_USER` (e.g. `root` or `deploy`), `VPS_SSH_KEY` (private SSH key)
