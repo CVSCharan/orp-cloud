@@ -18,48 +18,72 @@ import {
 } from "lucide-react";
 import { ArchitectureCanvas, TechStackSection } from "./ArchitectureCanvas";
 
-const BENTO_FEATURES = [
+const GATEWAY_CAPABILITIES = [
   {
-    icon: Coins,
-    title: "Configurable Hard Spend Caps",
-    desc: "Real-time token accounting in SQLite (local) or Neon Postgres (cloud) with soft-buffer freeze and $ USD / ₹ INR toggle.",
-    tag: "FinOps",
-    edition: "Local & Cloud",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Outbound Secret Firewall",
-    desc: "Automatically scrubs API keys, GitHub tokens, AWS credentials, and private PEM blocks before any prompt leaves your boundary.",
-    tag: "Security",
-    edition: "Local & Cloud",
+    icon: Terminal,
+    title: "1-Command Daemon & IDE Auto-Wire",
+    desc: "Run orp-gateway setup once as an OS service (launchd / systemd / Task Scheduler) and auto-configure Claude Code, OpenCode, Cursor, or Continue via orp-gateway connect.",
+    tag: "Daemon",
   },
   {
     icon: Cpu,
-    title: "Master Brain & Trading Chart",
-    desc: "Compare Top-5 models per category with an interactive trading-style comparison chart, Dotted-Matrix scores, and :nitro / :floor pills.",
+    title: "Master Brain & 5-Model Trading Chart",
+    desc: "Compare Top-5 models across 6 categories using weighted scoring, live 30m endpoint latency/uptime, and :free / :nitro / :floor routing.",
     tag: "Intelligence",
-    edition: "Local Cockpit",
+  },
+  {
+    icon: Coins,
+    title: "Local SQLite FinOps & Prompt Optimizer",
+    desc: "Track penny-accurate $ USD / ₹ INR spend, enforce configurable hard caps with soft-buffer freeze, and compress prompts locally at $0.",
+    tag: "FinOps",
   },
   {
     icon: GitBranch,
-    title: "Cloud Runner (Review & Turbo)",
-    desc: "Queue repository tasks into isolated shallow-clone sandboxes, stream live SSE progress, and approve diffs before PR creation.",
-    tag: "Automation",
-    edition: "Cloud",
+    title: "Isolated Worktrees, Hermes & MCP",
+    desc: "Isolate agent edits inside .worktrees/ task branches, stream Hermes Runner tasks, and expose budget/model tools via stdio MCP.",
+    tag: "Local Cockpit",
   },
-  {
-    icon: Terminal,
-    title: "Daemon & Cloud CLIs",
-    desc: "Auto-wire IDEs via orp-gateway connect or dispatch remote jobs anywhere via orp-cloud run --watch.",
-    tag: "Developer UX",
-    edition: "Local & Cloud",
-  },
+] as const;
+
+const CLOUD_CAPABILITIES = [
   {
     icon: KeyRound,
-    title: "AES-256-GCM BYOK Vault & RLS",
-    desc: "Bring your own OpenRouter key encrypted with tenant AAD binding and Postgres Row-Level Security—zero token markup.",
+    title: "AES-256-GCM BYOK Vault & Postgres RLS",
+    desc: "Store user OpenRouter keys encrypted with tenant AAD binding and Postgres Row-Level Security—zero token markup.",
     tag: "Multi-Tenant",
-    edition: "Cloud",
+  },
+  {
+    icon: Server,
+    title: "Always-On Cloud Runner (Review & Turbo)",
+    desc: "Dispatch tasks from mobile or orp-cloud run --watch even when your laptop is off; stream SSE progress and approve diffs before PRs.",
+    tag: "Cloud Sandbox",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Public Demo Sandbox & Admin Controls",
+    desc: "IP-hashed 1/1 demo quotas, Cloudflare Turnstile support, durable revoked_tokens logout, and global cap/quota management.",
+    tag: "Governance",
+  },
+  {
+    icon: Zap,
+    title: "Deploy Anywhere ($0 Free Tier or KVM 2)",
+    desc: "Host web/ on Vercel ($0) + API on Render ($0) + Neon Postgres ($0), or run 10–15 backend APIs together on Hostinger KVM 2 + Coolify.",
+    tag: "Self-Host",
+  },
+] as const;
+
+const ROADMAP_ITEMS = [
+  {
+    title: "GitHub Repo Picker & Auto-PRs",
+    desc: "Select linked public/private workspace repos from mobile and open real GitHub Pull Requests on approval.",
+  },
+  {
+    title: "Isolated Test Sandboxes (Docker / E2B)",
+    desc: "Run pytest and vitest inside ephemeral Docker containers or Firecracker microVMs before diff review.",
+  },
+  {
+    title: "Remote MCP (POST /mcp) & Mobile Diffs",
+    desc: "Inspect full git diffs on mobile and dispatch/approve cloud jobs directly from Cursor, Claude Code, or Antigravity.",
   },
 ] as const;
 
@@ -115,11 +139,8 @@ export function LandingHero() {
             <span className="text-emerald-400">with hard caps &amp; zero leaked secrets</span>
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-zinc-400 sm:text-base">
-            One open-source platform, two editions: run{" "}
-            <code className="text-zinc-200">orp-gateway</code> locally on{" "}
-            <code className="text-zinc-200">127.0.0.1:4000</code> at $0 infra cost, or self-host{" "}
-            <code className="text-zinc-200">orp-cloud</code> for encrypted BYOK vaults and
-            isolated Cloud Runner sandboxes.
+            Protect every AI coding agent with hard spend caps, outbound secret redaction, and
+            smart OpenRouter routing—on your laptop or in your own cloud.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -194,20 +215,23 @@ export function LandingShowcase() {
           </div>
         </div>
 
-        {/* 6-card Bento Feature Grid */}
-        <div>
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
+        {/* Section 1: Independent Local Edition (orp-gateway) */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h3 className="text-xl font-semibold tracking-tight text-zinc-100">
-                Everything built into ORP Platform
+              <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
+                01 · Local IDE &amp; Desktop Cockpit
+              </span>
+              <h3 className="mt-1 text-xl font-semibold tracking-tight text-zinc-100">
+                <code>orp-gateway</code> — Private Loopback Proxy
               </h3>
-              <p className="mt-1 text-xs text-zinc-400">
-                FinOps guardrails, model intelligence, and isolated agent execution in one stack.
-              </p>
             </div>
+            <span className="rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 font-mono text-[11px] text-zinc-300">
+              127.0.0.1:4000 · SQLite · $0 Infra
+            </span>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {BENTO_FEATURES.map((feat) => {
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {GATEWAY_CAPABILITIES.map((feat) => {
               const Icon = feat.icon;
               return (
                 <div
@@ -215,17 +239,51 @@ export function LandingShowcase() {
                   className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 transition hover:border-emerald-500/40"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
                       <Icon className="h-4 w-4" />
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                        {feat.edition}
-                      </span>
-                      <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
-                        {feat.tag}
-                      </span>
+                    <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                      {feat.tag}
+                    </span>
+                  </div>
+                  <h4 className="mt-3 text-sm font-semibold text-zinc-100">{feat.title}</h4>
+                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{feat.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Section 2: Independent Cloud Edition (orp-cloud) */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-400">
+                02 · Self-Hostable Control Plane &amp; Mobile Runner
+              </span>
+              <h3 className="mt-1 text-xl font-semibold tracking-tight text-zinc-100">
+                <code>orp-cloud</code> — Multi-Tenant BYOK &amp; Cloud Runner
+              </h3>
+            </div>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
+              Neon Postgres RLS · Vercel · Render / Coolify
+            </span>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {CLOUD_CAPABILITIES.map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div
+                  key={feat.title}
+                  className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5 transition hover:border-emerald-500/40"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
+                      <Icon className="h-4 w-4" />
                     </div>
+                    <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
+                      {feat.tag}
+                    </span>
                   </div>
                   <h4 className="mt-3 text-sm font-semibold text-zinc-100">{feat.title}</h4>
                   <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{feat.desc}</p>
@@ -390,6 +448,32 @@ export function LandingShowcase() {
             <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
               {quickstartMode === "local" ? localSnippet : cloudSnippet}
             </pre>
+          </div>
+        </div>
+
+        {/* Compact Roadmap Strip */}
+        <div id="roadmap" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-semibold text-zinc-100">Upcoming Roadmap</h3>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Next milestones for mobile prompting, linked repos, and isolated cloud sandboxes.
+              </p>
+            </div>
+            <span className="rounded-full border border-zinc-700 bg-zinc-900 px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
+              Planned
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {ROADMAP_ITEMS.map((item) => (
+              <div
+                key={item.title}
+                className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4"
+              >
+                <div className="text-xs font-semibold text-zinc-100">{item.title}</div>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">{item.desc}</p>
+              </div>
+            ))}
           </div>
         </div>
 
