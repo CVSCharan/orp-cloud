@@ -14,22 +14,26 @@ function signJwt(payload: { sub: string; email: string; role: "member" | "admin"
 }
 
 test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
-  test("Public Demo Account enforces 1 free chat + shows view-only preview", async ({ page }) => {
+  test("Public Demo Account enforces 1 free query after Demo User login + shows view-only preview", async ({
+    page,
+  }) => {
     await page.goto("/");
     await expect(page.getByText("Live Demo Account")).toBeVisible();
     await expect(page.getByText("FinOps Spend Gauge")).toBeVisible();
+
+    await page.getByRole("button", { name: /Login as Demo User/i }).click();
     await expect(page.getByText("0 / 1").first()).toBeVisible();
 
     const textarea = page.getByPlaceholder(/Ask a question or test prompt redaction/i);
     await textarea.fill("Hello demo");
-    await page.getByRole("button", { name: /Send Demo Chat/i }).click();
+    await page.getByRole("button", { name: /Run Demo Query/i }).click();
 
     await expect(page.getByText("E2E mock reply OK")).toBeVisible();
     await expect(page.getByText("1 / 1").first()).toBeVisible();
 
-    // 2nd demo chat triggers HTTP 429 upgrade banner
+    // 2nd demo query triggers HTTP 429 upgrade banner
     await textarea.fill("Second demo");
-    await page.getByRole("button", { name: /Send Demo Chat/i }).click();
+    await page.getByRole("button", { name: /Run Demo Query/i }).click();
     await expect(page.getByText(/Free demo limit reached/i)).toBeVisible();
   });
 

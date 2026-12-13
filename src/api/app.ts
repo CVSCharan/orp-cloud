@@ -9,12 +9,18 @@ import {
   type AuthenticatedActor,
   AuthError,
   createAccessToken,
+  hashDeviceId,
   resolveActor,
   revokeAccessToken,
 } from "../security/auth";
 import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../security/crypto";
 import { redactMessages } from "../security/secretGuard";
 import { verifyTurnstileToken } from "../security/turnstile";
+
+const DemoLoginSchema = z.object({
+  device_id: z.string().min(8).max(128).optional(),
+  cf_turnstile_token: z.string().optional(),
+});
 
 const ByokKeySchema = z.object({
   api_key: z.string().min(12).max(256),
@@ -102,7 +108,7 @@ export function createApp(deps: {
     cors({
       origin: config.corsOriginList,
       allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-      allowHeaders: ["Authorization", "Content-Type", "X-Orp-Mode", "X-Turnstile-Token"],
+      allowHeaders: ["Authorization", "Content-Type", "X-Orp-Mode", "X-Turnstile-Token", "X-Device-Id"],
       credentials: true,
     }),
   );
@@ -126,6 +132,10 @@ export function createApp(deps: {
 
   function requireAuth(actor: AuthenticatedActor): actor is AuthenticatedActor & { userId: string } {
     return actor.isAuthenticated && actor.userId !== null;
+  }
+
+  function isDemoRole(actor: AuthenticatedActor): boolean {
+    return actor.role === "demo";
   }
 
   app.get("/health", async (c) => {
@@ -238,6 +248,33 @@ export function createApp(deps: {
     return c.redirect(target);
   });
 
+  app.post("/api/auth/demo-login", zValidator("json", DemoLoginSchema), async (c) => {
+    const actor = c.get("actor");
+    const body = c.req.valid("json");
+    const turnstileOk = await verifyTurnstileToken({
+      secretKey: config.turnstileSecretKey,
+      token: body.cf_turnstile_token ?? c.req.header("x-turnstile-token"),
+      fetchImpl: fetchFn,
+    });
+    if (!turnstileOk) {
+      return c.json({ detail: "Turnstile verification failed for demo login." }, 403);
+    }
+    const deviceHash =
+      hashDeviceId(c.req.raw.headers, config.ipHashSalt, body.device_id) ?? actor.deviceHash;
+    const identityKey = deviceHash ?? actor.ipHash;
+    const userId = githubIdToUuid(`demo:${identityKey}`);
+    const email = "demo@orp.cloud";
+    await repo.upsertUser(userId, email, "demo");
+    const jwt = await createAccessToken({
+      userId,
+      email,
+      role: "demo",
+      jwtSecret: config.jwtSecret,
+      expiresIn: "1h",
+    });
+    return c.json({ token: jwt, user_id: userId, email, role: "demo" });
+  });
+
   app.post("/api/auth/dev-login", zValidator("json", DevLoginSchema), async (c) => {
     if (!config.enableDevLogin) {
       return c.json({ detail: "Dev login is disabled in this environment." }, 403);
@@ -260,6 +297,9 @@ export function createApp(deps: {
     if (!requireAuth(actor)) {
       return c.json({ detail: "Authentication required." }, 401);
     }
+    if (isDemoRole(actor)) {
+      return c.json({ detail: "Demo account is view-only. Sign in with GitHub (BYOK) to save keys." }, 403);
+    }
     const { api_key } = c.req.valid("json");
     const trimmed = api_key.trim();
     await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
@@ -274,6 +314,9 @@ export function createApp(deps: {
     if (!requireAuth(actor)) {
       return c.json({ detail: "Authentication required." }, 401);
     }
+    if (isDemoRole(actor)) {
+      return c.json({ detail: "Demo account is view-only." }, 403);
+    }
     const deleted = await repo.deleteUserKey(actor.userId);
     return c.json({ deleted });
   });
@@ -282,6 +325,9 @@ export function createApp(deps: {
     const actor = c.get("actor");
     if (!requireAuth(actor)) {
       return c.json({ detail: "Authentication required." }, 401);
+    }
+    if (isDemoRole(actor)) {
+      return c.json({ monthly_spend_usd: 0, monthly_cap_usd: 0, recent_requests: [] });
     }
     const user = await repo.getUser(actor.userId);
     const monthlySpend = await repo.getUserMonthlySpendUsd(actor.userId);
@@ -308,7 +354,7 @@ export function createApp(deps: {
     const payload = c.req.valid("json");
     let upstreamKey: string;
 
-    if (requireAuth(actor)) {
+    if (requireAuth(actor) && !isDemoRole(actor)) {
       const keyRec = await repo.getUserKey(actor.userId);
       if (!keyRec) {
         return c.json(
@@ -335,6 +381,25 @@ export function createApp(deps: {
       if (!turnstileOk) {
         return c.json({ detail: "Turnstile verification failed for demo request." }, 403);
       }
+      if (actor.deviceHash) {
+        const devQuota = await repo.getDemoQuota(actor.deviceHash);
+        const devCount = payload.kind === "chat" ? (devQuota?.chatCount ?? 0) : (devQuota?.queryCount ?? 0);
+        const devMax = payload.kind === "chat" ? config.demoMaxChatsPerIp : config.demoMaxQueriesPerIp;
+        if (devCount >= devMax) {
+          return c.json(
+            {
+              detail: {
+                error: "demo_quota_exceeded",
+                message:
+                  "Free demo limit reached for this device (1 query). Sign in with GitHub (BYOK) to continue.",
+                chat_count: devQuota?.chatCount ?? 0,
+                query_count: devQuota?.queryCount ?? 0,
+              },
+            },
+            429,
+          );
+        }
+      }
       const { allowed, quota } = await repo.consumeDemoQuota(actor.ipHash, {
         isChat: payload.kind === "chat",
         maxChats: config.demoMaxChatsPerIp,
@@ -353,6 +418,13 @@ export function createApp(deps: {
           },
           429,
         );
+      }
+      if (actor.deviceHash) {
+        await repo.consumeDemoQuota(actor.deviceHash, {
+          isChat: payload.kind === "chat",
+          maxChats: config.demoMaxChatsPerIp,
+          maxQueries: config.demoMaxQueriesPerIp,
+        });
       }
       if ((await repo.getDemoDailySpendUsd()) >= config.demoDailyCapUsd) {
         return c.json(
@@ -452,6 +524,9 @@ export function createApp(deps: {
     if (!requireAuth(actor)) {
       return c.json({ detail: "Authentication required." }, 401);
     }
+    if (isDemoRole(actor)) {
+      return c.json({ detail: "Demo account is view-only. Sign in with GitHub (BYOK) to queue cloud jobs." }, 403);
+    }
     const payload = c.req.valid("json");
     await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
     const job = await repo.createJob(
@@ -468,6 +543,9 @@ export function createApp(deps: {
     const actor = c.get("actor");
     if (!requireAuth(actor)) {
       return c.json({ detail: "Authentication required." }, 401);
+    }
+    if (isDemoRole(actor)) {
+      return c.json({ jobs: [] });
     }
     const jobs = await repo.listJobs(actor.userId);
     return c.json({ jobs: jobs.map(serializeJob) });
@@ -489,6 +567,9 @@ export function createApp(deps: {
     const actor = c.get("actor");
     if (!requireAuth(actor)) {
       return c.json({ detail: "Authentication required." }, 401);
+    }
+    if (isDemoRole(actor)) {
+      return c.json({ detail: "Demo account is view-only." }, 403);
     }
     const job = await repo.getJob(actor.userId, c.req.param("id"));
     if (!job) {
@@ -552,12 +633,15 @@ export function createApp(deps: {
 
   app.get("/api/demo/quota", async (c) => {
     const actor = c.get("actor");
-    const quota = await repo.getDemoQuota(actor.ipHash);
-    const dailySpend = await repo.getDemoDailySpendUsd();
+    const [ipQuota, devQuota, dailySpend] = await Promise.all([
+      repo.getDemoQuota(actor.ipHash),
+      actor.deviceHash ? repo.getDemoQuota(actor.deviceHash) : Promise.resolve(null),
+      repo.getDemoDailySpendUsd(),
+    ]);
     return c.json({
-      chats_used: quota?.chatCount ?? 0,
+      chats_used: Math.max(ipQuota?.chatCount ?? 0, devQuota?.chatCount ?? 0),
       chats_max: config.demoMaxChatsPerIp,
-      queries_used: quota?.queryCount ?? 0,
+      queries_used: Math.max(ipQuota?.queryCount ?? 0, devQuota?.queryCount ?? 0),
       queries_max: config.demoMaxQueriesPerIp,
       daily_demo_spend_usd: Number(dailySpend.toFixed(6)),
       daily_demo_cap_usd: config.demoDailyCapUsd,

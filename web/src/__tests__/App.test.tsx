@@ -52,12 +52,11 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     expect(screen.queryByRole("button", { name: "admin View" })).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getAllByText("0 / 1").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByRole("button", { name: /Login as Demo User/i })).toBeInTheDocument();
     });
     expect(screen.getByText("FinOps Spend Gauge")).toBeInTheDocument();
     expect(screen.getByText("BYOK Key Vault")).toBeInTheDocument();
     expect(screen.getByText("Cloud Runner Queue")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Send Demo Chat/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "CLI Token" }));
     expect(screen.getByPlaceholderText(/Paste JWT Bearer token/i)).toBeInTheDocument();

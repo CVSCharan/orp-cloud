@@ -90,11 +90,26 @@ export function App() {
   const [jobPrompt, setJobPrompt] = useState("");
   const [jobMode, setJobMode] = useState<"review" | "turbo">("review");
 
+  const [deviceId] = useState<string>(() => {
+    if (typeof window === "undefined") return "demo-device-ssr";
+    const existing = localStorage.getItem("orp_cloud_device_id");
+    if (existing && existing.length >= 8) return existing;
+    const created =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `dev-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+    localStorage.setItem("orp_cloud_device_id", created);
+    return created;
+  });
+
   const apiHeaders = useCallback((): HeadersInit => {
-    const h: Record<string, string> = { "Content-Type": "application/json" };
+    const h: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Device-Id": deviceId,
+    };
     if (token.trim()) h.Authorization = `Bearer ${token.trim()}`;
     return h;
-  }, [token]);
+  }, [deviceId, token]);
 
   const refreshState = useCallback(async () => {
     try {
@@ -114,6 +129,30 @@ export function App() {
         if (me) {
           setApiConnected(true);
           setAuthMe(me);
+          if (token.trim() && me.authenticated && me.role !== "demo") {
+            const [spendRes, jobsRes] = await Promise.all([
+              fetch(`${API_BASE}/api/spend`, { headers: apiHeaders() }),
+              fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders() }),
+            ]);
+            if (spendRes.ok) {
+              const sp = (await spendRes.json()) as {
+                monthly_spend_usd: number;
+                monthly_cap_usd: number;
+              };
+              setSpendUsd(sp.monthly_spend_usd);
+              setCapUsd(sp.monthly_cap_usd);
+            }
+            if (jobsRes.ok) {
+              const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
+              setJobs(jb.jobs);
+            }
+            const adminRes = await fetch(`${API_BASE}/api/admin/overview`, { headers: apiHeaders() });
+            if (adminRes.ok) {
+              setAdminOverview((await adminRes.json()) as AdminOverview);
+            } else {
+              setAdminOverview(null);
+            }
+          }
         } else {
           setApiConnected(false);
         }
@@ -123,30 +162,6 @@ export function App() {
       if (quotaRes.ok) {
         const q = await readJson<DemoQuotaState>(quotaRes);
         if (q) setDemoQuota(q);
-      }
-      if (token.trim()) {
-        const [spendRes, jobsRes] = await Promise.all([
-          fetch(`${API_BASE}/api/spend`, { headers: apiHeaders() }),
-          fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders() }),
-        ]);
-        if (spendRes.ok) {
-          const sp = (await spendRes.json()) as {
-            monthly_spend_usd: number;
-            monthly_cap_usd: number;
-          };
-          setSpendUsd(sp.monthly_spend_usd);
-          setCapUsd(sp.monthly_cap_usd);
-        }
-        if (jobsRes.ok) {
-          const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
-          setJobs(jb.jobs);
-        }
-        const adminRes = await fetch(`${API_BASE}/api/admin/overview`, { headers: apiHeaders() });
-        if (adminRes.ok) {
-          setAdminOverview((await adminRes.json()) as AdminOverview);
-        } else {
-          setAdminOverview(null);
-        }
       }
     } catch (err) {
       setStatusBanner((err as Error).message);
@@ -299,6 +314,23 @@ export function App() {
     await refreshState();
   }
 
+  async function demoLogin() {
+    setStatusBanner(null);
+    const res = await fetch(`${API_BASE}/api/auth/demo-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
+      body: JSON.stringify({ device_id: deviceId }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { token: string };
+      setToken(data.token);
+      localStorage.setItem("orp_cloud_jwt", data.token);
+    } else {
+      const err = await readJson<{ detail?: string }>(res);
+      setStatusBanner(err?.detail || "Unable to connect Demo User right now.");
+    }
+  }
+
   async function devLogin(role: "member" | "admin") {
     const res = await fetch(`${API_BASE}/api/auth/dev-login`, {
       method: "POST",
@@ -327,6 +359,8 @@ export function App() {
   }
 
   const isAuthed = Boolean(authMe?.authenticated);
+  const isDemoSession = Boolean(authMe?.authenticated && authMe.role === "demo");
+  const isMemberOrAdmin = Boolean(authMe?.authenticated && authMe.role !== "demo");
   const isAdmin = Boolean(authMe?.authenticated && authMe.role === "admin");
 
   return (
@@ -556,67 +590,104 @@ export function App() {
           </div>
         )}
 
-        {!isAuthed && (
+        {(!isAuthed || isDemoSession) && (
           <section className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Free Demo Chats (Per IP)
+            {!isAuthed ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50/80 via-white to-white p-5 shadow-sm dark:border-emerald-500/25 dark:from-emerald-500/10 dark:via-zinc-900/70 dark:to-zinc-900/70 dark:shadow-none">
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                    Connect with Demo User (View-Only + 1 Free Query)
+                  </div>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                    Sign in as a read-only demo user to inspect the platform console and run 1 live query (enforced per IP &amp; device).
+                  </p>
                 </div>
-                <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-                  {demoQuota ? `${demoQuota.chats_used} / ${demoQuota.chats_max}` : "0 / 1"}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void demoLogin()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-500"
+                  >
+                    Login as Demo User
+                  </button>
+                  {providers.github_enabled && (
+                    <a
+                      href={`${API_BASE}/api/auth/github`}
+                      className="inline-flex h-9 items-center rounded-lg border border-zinc-200 bg-white px-3.5 text-xs font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                    >
+                      Sign in with GitHub
+                    </a>
+                  )}
                 </div>
               </div>
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Free Demo Queries (Per IP)
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+                    <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Demo Permission
+                    </div>
+                    <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+                      View-Only
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+                    <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Free Demo Queries (IP + Device)
+                    </div>
+                    <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+                      {demoQuota ? `${demoQuota.queries_used} / ${demoQuota.queries_max}` : "0 / 1"}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+                    <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      Global Demo Pool Today
+                    </div>
+                    <div className="mt-1 font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400">
+                      ${demoQuota?.daily_demo_spend_usd.toFixed(4) ?? "0.0000"} / $
+                      {demoQuota?.daily_demo_cap_usd.toFixed(2) ?? "1.00"}
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-                  {demoQuota ? `${demoQuota.queries_used} / ${demoQuota.queries_max}` : "0 / 1"}
-                </div>
-              </div>
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
-                <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Global Demo Pool Today
-                </div>
-                <div className="mt-1 font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400">
-                  ${demoQuota?.daily_demo_spend_usd.toFixed(4) ?? "0.0000"} / $
-                  {demoQuota?.daily_demo_cap_usd.toFixed(2) ?? "1.00"}
-                </div>
-              </div>
-            </div>
 
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60 dark:shadow-none">
-              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Demo Sandbox (1 Chat + 1 Query Free)</h2>
-              <textarea
-                rows={3}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Ask a question or test prompt redaction..."
-                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
-              />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void sendDemoOrMemberChat("chat")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-500"
-                >
-                  <Send className="h-3.5 w-3.5" /> Send Demo Chat
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void sendDemoOrMemberChat("query")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                >
-                  Run Demo Query
-                </button>
-              </div>
-              {chatOutput && (
-                <pre className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-800 whitespace-pre-wrap dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
-                  {chatOutput}
-                </pre>
-              )}
-            </div>
+                <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60 dark:shadow-none">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                      Demo Sandbox (1 Free Query per IP / Device)
+                    </h2>
+                    <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                      role: demo · read-only
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="Ask a question or test prompt redaction..."
+                    className="w-full rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void sendDemoOrMemberChat("query")}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-500"
+                    >
+                      <Send className="h-3.5 w-3.5" /> Run Demo Query
+                    </button>
+                    {demoQuota && demoQuota.queries_used >= demoQuota.queries_max && (
+                      <span className="font-mono text-[11px] text-amber-700 dark:text-amber-300">
+                        1 / 1 free query used — sign in with GitHub (BYOK) for unlimited runs.
+                      </span>
+                    )}
+                  </div>
+                  {chatOutput && (
+                    <pre className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-800 whitespace-pre-wrap dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+                      {chatOutput}
+                    </pre>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* Read-Only Platform Preview (all features visible, view-only permissions) */}
             <div className="grid gap-4 lg:grid-cols-3">
@@ -676,7 +747,7 @@ export function App() {
         )}
 
         <Suspense fallback={null}>
-          {isAuthed && (
+          {isMemberOrAdmin && (
             <MemberWorkspace
               authMe={authMe}
               byokInput={byokInput}

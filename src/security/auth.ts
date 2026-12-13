@@ -40,6 +40,7 @@ export interface AuthenticatedActor {
   email: string | null;
   role: RoleType;
   ipHash: string;
+  deviceHash: string | null;
   isAuthenticated: boolean;
 }
 
@@ -47,6 +48,12 @@ export function hashClientIp(headers: Headers, salt: string, fallbackIp = "unkno
   const forwarded = headers.get("x-forwarded-for") ?? "";
   const clientIp = forwarded.split(",")[0]?.trim() || fallbackIp;
   return createHash("sha256").update(`${salt}:${clientIp}`, "utf8").digest("hex");
+}
+
+export function hashDeviceId(headers: Headers, salt: string, explicitId?: string): string | null {
+  const raw = (explicitId ?? headers.get("x-device-id") ?? "").trim();
+  if (raw.length < 8) return null;
+  return createHash("sha256").update(`device:${salt}:${raw}`, "utf8").digest("hex");
 }
 
 export async function createAccessToken(opts: {
@@ -75,9 +82,10 @@ export async function resolveActor(
   },
 ): Promise<AuthenticatedActor> {
   const ipHash = hashClientIp(headers, opts.ipHashSalt);
+  const deviceHash = hashDeviceId(headers, opts.ipHashSalt);
   const authHeader = headers.get("authorization") ?? "";
   if (!authHeader) {
-    return { userId: null, email: null, role: "demo", ipHash, isAuthenticated: false };
+    return { userId: null, email: null, role: "demo", ipHash, deviceHash, isAuthenticated: false };
   }
 
   const [scheme, token] = authHeader.split(" ", 2);
@@ -112,7 +120,8 @@ export async function resolveActor(
       email,
       role,
       ipHash,
-      isAuthenticated: role !== "demo",
+      deviceHash,
+      isAuthenticated: true,
     };
   } catch (err) {
     if (err instanceof AuthError) throw err;
