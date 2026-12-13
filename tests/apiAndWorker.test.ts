@@ -451,4 +451,90 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(afterLogout.status).toBe(401);
   });
+
+  it("issues role=demo JWT via /api/auth/demo-login, enforces view-only 403s, and blocks device+IP bypass", async () => {
+    const repo = new InMemoryRepository();
+    const cfg = makeConfig();
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          id: "gen-demo-1",
+          model: "openrouter/auto",
+          usage: { prompt_tokens: 10, completion_tokens: 8, cost: 0.0001 },
+          choices: [{ message: { role: "assistant", content: "Demo OK" } }],
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+
+    const app = createApp({ repo, config: cfg, fetchImpl: mockFetch });
+    const deviceId = "device-fingerprint-12345";
+
+    const loginRes = await app.request("/api/auth/demo-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
+      body: JSON.stringify({ device_id: deviceId }),
+    });
+    expect(loginRes.status).toBe(200);
+    const loginBody = (await loginRes.json()) as { token: string; role: string };
+    expect(loginBody.role).toBe("demo");
+
+    // View-only 403 guards for demo role
+    const keyRes = await app.request("/api/keys", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${loginBody.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ api_key: "sk-or-v1-should-be-blocked-123456" }),
+    });
+    expect(keyRes.status).toBe(403);
+
+    const jobRes = await app.request("/api/jobs", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${loginBody.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        repo_url: "https://github.com/org/repo",
+        mode: "review",
+        prompt: "Blocked",
+      }),
+    });
+    expect(jobRes.status).toBe(403);
+
+    // 1st query succeeds on IP-1 + deviceId
+    const q1 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${loginBody.token}`,
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "203.0.113.10",
+        "X-Device-Id": deviceId,
+      },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+    expect(q1.status).toBe(200);
+
+    // 2nd query from a DIFFERENT IP but SAME deviceId is still blocked (429)
+    const q2 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${loginBody.token}`,
+        "Content-Type": "application/json",
+        "X-Forwarded-For": "203.0.113.99",
+        "X-Device-Id": deviceId,
+      },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "Bypass attempt" }],
+      }),
+    });
+    expect(q2.status).toBe(429);
+  });
 });
