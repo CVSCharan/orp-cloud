@@ -166,10 +166,15 @@ export function createApp(deps: {
     if (!config.githubClientId) {
       return c.json({ detail: "GitHub OAuth is not configured on this server." }, 501);
     }
+    const cliPortRaw = c.req.query("cli_port");
+    const cliPort = cliPortRaw ? Number.parseInt(cliPortRaw, 10) : NaN;
     const params = new URLSearchParams({
       client_id: config.githubClientId,
       scope: "read:user user:email",
     });
+    if (Number.isInteger(cliPort) && cliPort >= 1024 && cliPort <= 65535) {
+      params.set("state", `cli:${cliPort}`);
+    }
     return c.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
   });
 
@@ -220,6 +225,12 @@ export function createApp(deps: {
       role,
       jwtSecret: config.jwtSecret,
     });
+    const state = c.req.query("state") ?? "";
+    const cliMatch = /^cli:(\d{4,5})$/.exec(state);
+    const cliPort = cliMatch ? Number.parseInt(cliMatch[1], 10) : NaN;
+    if (Number.isInteger(cliPort) && cliPort >= 1024 && cliPort <= 65535) {
+      return c.redirect(`http://127.0.0.1:${cliPort}/callback?token=${encodeURIComponent(jwt)}`);
+    }
     const target = `${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`;
     return c.redirect(target);
   });

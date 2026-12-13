@@ -82,6 +82,8 @@ function parseFlags(args: string[]): { positionals: string[]; flags: Record<stri
   return { positionals, flags };
 }
 
+export const CLI_VERSION = "0.1.0";
+
 export async function runCli(
   argv: string[],
   deps: {
@@ -89,6 +91,7 @@ export async function runCli(
     fetchImpl?: typeof fetch;
     stdout?: (msg: string) => void;
     detectGitOrigin?: () => string | null;
+    openBrowser?: (url: string) => void;
   } = {},
 ): Promise<number> {
   const env = deps.env ?? process.env;
@@ -96,21 +99,27 @@ export async function runCli(
   const out = deps.stdout ?? ((msg: string) => console.log(msg));
   const [cmd, sub, ...rest] = argv;
 
+  if (cmd === "--version" || cmd === "-V" || cmd === "version") {
+    out(`orp-cloud ${CLI_VERSION}`);
+    return 0;
+  }
+
   if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") {
     out(
       [
-        "orp-cloud CLI (use anywhere without cloning)",
+        `orp-cloud CLI v${CLI_VERSION} (use anywhere without cloning)`,
         "",
         "Commands:",
-        "  login [--api-url <url>] --token <jwt>   Save API URL & JWT credentials",
+        "  login [--api-url <url>] [--token <jwt>] Browser OAuth or token login",
         "  logout                                  Remove saved credentials",
-        "  whoami                                  Show signed-in user & BYOK status",
+        "  whoami [--json]                         Show signed-in user & BYOK status",
         "  key set <sk-or-v1-...>                  Encrypt & store BYOK OpenRouter key",
         "  key delete                              Remove stored BYOK key",
-        "  spend                                   Show monthly BYOK spend vs cap",
-        '  run "<prompt>" [--repo <url>] [--mode review|turbo] [--watch]',
-        "  jobs                                    List Cloud Runner jobs",
-        "  approve <job-id>                        Approve awaiting_review job",
+        "  spend [--json]                          Show monthly BYOK spend vs cap",
+        '  run "<prompt>" [--repo <url>] [--mode review|turbo] [--watch] [--json]',
+        "  jobs [--json]                           List Cloud Runner jobs",
+        "  approve <job-id> [--json]               Approve awaiting_review job",
+        "  --version                               Print CLI version",
       ].join("\n"),
     );
     return 0;
@@ -123,11 +132,62 @@ export async function runCli(
       "",
     );
     const token = typeof flags.token === "string" ? flags.token.trim() : "";
-    if (!token) {
-      out(`Open ${apiUrl}/api/auth/github in your browser, then run:\n  orp-cloud login --api-url ${apiUrl} --token <YOUR_JWT>`);
+    if (token) {
+      const path = saveCredentials({ apiUrl, token }, env);
+      out(`Saved credentials to ${path} (${apiUrl})`);
+      return 0;
+    }
+
+    if (flags["no-browser"]) {
+      out(
+        `Open ${apiUrl}/api/auth/github in your browser, then run:\n  orp-cloud login --api-url ${apiUrl} --token <YOUR_JWT>`,
+      );
       return 1;
     }
-    const path = saveCredentials({ apiUrl, token }, env);
+
+    let resolveToken!: (tok: string | null) => void;
+    const tokenPromise = new Promise<string | null>((resolve) => {
+      resolveToken = resolve;
+    });
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(req) {
+        const u = new URL(req.url);
+        if (u.pathname === "/callback") {
+          const cbToken = u.searchParams.get("token")?.trim() || null;
+          resolveToken(cbToken);
+          return new Response(
+            "<html><body style='font-family:sans-serif;padding:2rem;background:#09090b;color:#f4f4f5'><h2>ORP Cloud CLI Signed In</h2><p>You can close this browser tab and return to your terminal.</p></body></html>",
+            { headers: { "Content-Type": "text/html; charset=utf-8" } },
+          );
+        }
+        return new Response("Not found", { status: 404 });
+      },
+    });
+    const authUrl = `${apiUrl}/api/auth/github?cli_port=${server.port}`;
+    out(`Opening browser for GitHub login: ${authUrl}`);
+    if (deps.openBrowser) {
+      deps.openBrowser(authUrl);
+    } else {
+      const opener =
+        process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+      const openArgs = process.platform === "win32" ? ["/c", "start", "", authUrl] : [authUrl];
+      try {
+        Bun.spawn([opener, ...openArgs], { stdout: "ignore", stderr: "ignore" });
+      } catch {
+        // user can open printed URL manually
+      }
+    }
+    const timer = setTimeout(() => resolveToken(null), 120_000);
+    const received = await tokenPromise;
+    clearTimeout(timer);
+    server.stop(true);
+    if (!received) {
+      out("Login timed out or failed. You can also run: orp-cloud login --token <YOUR_JWT>");
+      return 1;
+    }
+    const path = saveCredentials({ apiUrl, token: received }, env);
     out(`Saved credentials to ${path} (${apiUrl})`);
     return 0;
   }
@@ -161,11 +221,16 @@ export async function runCli(
   };
 
   if (cmd === "whoami") {
+    const { flags } = parseFlags([sub, ...rest].filter(Boolean));
     const res = await fetchFn(`${creds.apiUrl}/api/auth/me`, { headers: authHeaders });
     const data = (await res.json()) as Record<string, unknown>;
     if (!res.ok) {
       out(`Error (${res.status}): ${JSON.stringify(data)}`);
       return 1;
+    }
+    if (flags.json) {
+      out(JSON.stringify(data));
+      return 0;
     }
     out(
       `User: ${data.email ?? "unknown"} | Role: ${data.role} | BYOK: ${data.has_byok_key ? data.key_prefix : "none"}`,
@@ -206,11 +271,16 @@ export async function runCli(
   }
 
   if (cmd === "spend") {
+    const { flags } = parseFlags([sub, ...rest].filter(Boolean));
     const res = await fetchFn(`${creds.apiUrl}/api/spend`, { headers: authHeaders });
     const data = (await res.json()) as { monthly_spend_usd?: number; monthly_cap_usd?: number };
     if (!res.ok) {
       out(`Error (${res.status}): ${JSON.stringify(data)}`);
       return 1;
+    }
+    if (flags.json) {
+      out(JSON.stringify(data));
+      return 0;
     }
     out(
       `Monthly Spend: $${Number(data.monthly_spend_usd ?? 0).toFixed(4)} / $${Number(data.monthly_cap_usd ?? 15).toFixed(2)}`,
@@ -257,7 +327,11 @@ export async function runCli(
       out(`Error (${res.status}): ${job.detail ?? JSON.stringify(job)}`);
       return 1;
     }
-    out(`Queued job ${job.id} (${mode}) on ${repoUrl}@${branch} [status=${job.status}]`);
+    if (flags.json) {
+      out(JSON.stringify(job));
+    } else {
+      out(`Queued job ${job.id} (${mode}) on ${repoUrl}@${branch} [status=${job.status}]`);
+    }
 
     if (flags.watch && job.id) {
       const streamRes = await fetchFn(`${creds.apiUrl}/api/jobs/${job.id}/stream`, {
@@ -282,6 +356,7 @@ export async function runCli(
   }
 
   if (cmd === "jobs") {
+    const { flags } = parseFlags([sub, ...rest].filter(Boolean));
     const res = await fetchFn(`${creds.apiUrl}/api/jobs`, { headers: authHeaders });
     const data = (await res.json()) as {
       jobs?: Array<{ id: string; mode: string; status: string; prompt: string }>;
@@ -290,6 +365,10 @@ export async function runCli(
       out(`Error (${res.status})`);
       return 1;
     }
+    if (flags.json) {
+      out(JSON.stringify(data));
+      return 0;
+    }
     for (const j of data.jobs ?? []) {
       out(`${j.id.slice(0, 8)}  ${j.mode.padEnd(6)}  ${j.status.padEnd(15)}  ${j.prompt.slice(0, 60)}`);
     }
@@ -297,9 +376,10 @@ export async function runCli(
   }
 
   if (cmd === "approve") {
-    const jobId = sub?.trim();
+    const { positionals, flags } = parseFlags([sub, ...rest].filter(Boolean));
+    const jobId = positionals[0]?.trim();
     if (!jobId) {
-      out("Usage: orp-cloud approve <job-id>");
+      out("Usage: orp-cloud approve <job-id> [--json]");
       return 1;
     }
     const res = await fetchFn(`${creds.apiUrl}/api/jobs/${jobId}/approve`, {
@@ -311,7 +391,7 @@ export async function runCli(
       out(`Error (${res.status}): ${JSON.stringify(data)}`);
       return 1;
     }
-    out(`Approved job ${data.id} -> status=${data.status}`);
+    out(flags.json ? JSON.stringify(data) : `Approved job ${data.id} -> status=${data.status}`);
     return 0;
   }
 

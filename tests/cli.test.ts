@@ -76,6 +76,12 @@ describe("orp-cloud gh-style CLI", () => {
 
       await processNextJob(repo);
 
+      expect(await runCli(["--version"], { env, stdout })).toBe(0);
+      expect(lines.at(-1)).toMatch(/^orp-cloud \d+\.\d+\.\d+$/);
+
+      expect(await runCli(["whoami", "--json"], { env, fetchImpl: fetchAdapter, stdout })).toBe(0);
+      expect(JSON.parse(lines.at(-1)!).email).toBe("cli@orp.cloud");
+
       expect(await runCli(["jobs"], { env, fetchImpl: fetchAdapter, stdout })).toBe(0);
       expect(lines.at(-1)).toContain("awaiting_review");
 
@@ -85,6 +91,21 @@ describe("orp-cloud gh-style CLI", () => {
 
       expect(await runCli(["logout"], { env, stdout })).toBe(0);
       expect(lines.at(-1)).toBe("Signed out.");
+
+      // Test browser OAuth loopback callback login
+      const { get: httpGet } = await import("node:http");
+      const cbCode = await runCli(["login", "--api-url", "https://api.orp.test"], {
+        env,
+        stdout,
+        openBrowser(url) {
+          const parsed = new URL(url);
+          const port = parsed.searchParams.get("cli_port");
+          expect(port).toBeTruthy();
+          httpGet(`http://127.0.0.1:${port}/callback?token=cli-oauth-jwt`);
+        },
+      });
+      expect(cbCode).toBe(0);
+      expect(lines.at(-1)).toContain("Saved credentials to");
     } finally {
       rmSync(tmpCfg, { recursive: true, force: true });
     }
