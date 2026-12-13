@@ -24,15 +24,15 @@ const PIPELINE_NODES = [
     subtitle: "VS Code · Claude Code · OpenCode · CLI",
     detail:
       "Drop-in OpenAI (/v1/chat/completions, /v1/responses) and Anthropic (/v1/messages) endpoints with zero code changes.",
-    badge: "localhost:4000 / Cloud",
+    badge: "127.0.0.1:4000 / Cloud",
   },
   {
     id: "guard",
     title: "ORP Guard",
-    subtitle: "Secret Firewall · $15 Cap · Loop Guard",
+    subtitle: "Secret Firewall · Spend Cap · Loop Guard",
     detail:
       "Redacts sk-or-v1-, sk-ant-, ghp_, AKIA, and PEM keys outbound, enforces hard monthly caps, and stops infinite agent loops.",
-    badge: "Zero Leaks",
+    badge: "Outbound Redaction",
   },
   {
     id: "brain",
@@ -55,7 +55,7 @@ const PIPELINE_NODES = [
 const BENTO_FEATURES = [
   {
     icon: Coins,
-    title: "Hard $15 Cap & Penny Ledger",
+    title: "Configurable Hard Spend Caps",
     desc: "Real-time token accounting in SQLite (local) or Neon Postgres (cloud) with soft-buffer freeze and $ USD / ₹ INR toggle.",
     tag: "FinOps",
   },
@@ -79,8 +79,8 @@ const BENTO_FEATURES = [
   },
   {
     icon: Terminal,
-    title: "gh-Style Zero-Clone CLIs",
-    desc: "Install orp-gateway once as a background OS daemon or dispatch remote jobs anywhere via orp-cloud run --watch.",
+    title: "Daemon & Cloud CLIs",
+    desc: "Install orp-gateway setup once as an OS background daemon or dispatch remote jobs anywhere via orp-cloud run --watch.",
     tag: "Developer UX",
   },
   {
@@ -98,7 +98,7 @@ const ECOSYSTEM = [
   "OpenCode · Codex",
   "Cursor · Antigravity",
   "Hermes Agent",
-  "OpenAI Python / JS SDK",
+  "OpenAI & Anthropic SDKs",
 ];
 
 export function LandingHero() {
@@ -120,16 +120,18 @@ export function LandingHero() {
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" />
-            Open-Source FinOps Gateway &amp; Sandbox Platform
+            MIT Open Source · Local-First &amp; Self-Hostable
           </div>
           <h2 className="text-3xl font-bold tracking-tight text-zinc-50 sm:text-5xl">
             Route every IDE &amp; AI agent{" "}
-            <span className="text-emerald-400">without burning your budget</span>
+            <span className="text-emerald-400">with hard caps &amp; zero leaked secrets</span>
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-zinc-400 sm:text-base">
-            Run <code className="text-zinc-200">orp-gateway</code> locally as a zero-clone daemon
-            or deploy <code className="text-zinc-200">orp-cloud</code> for team BYOK vaults,
-            secret redaction, and sandboxed git automation across 600+ OpenRouter models.
+            One open-source platform, two editions: run{" "}
+            <code className="text-zinc-200">orp-gateway</code> locally on{" "}
+            <code className="text-zinc-200">127.0.0.1:4000</code> at $0 infra cost, or self-host{" "}
+            <code className="text-zinc-200">orp-cloud</code> for encrypted BYOK vaults and
+            isolated Cloud Runner sandboxes.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -293,6 +295,84 @@ export function LandingShowcase() {
               <span className="rounded bg-zinc-950 px-2 py-1">AES-256-GCM BYOK</span>
               <span className="rounded bg-zinc-950 px-2 py-1">Postgres RLS</span>
               <span className="rounded bg-zinc-950 px-2 py-1">SSE Cloud Runner</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Security & Trust Architecture */}
+        <div id="security" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-lg font-semibold text-zinc-100">
+                Security &amp; Trust Architecture
+              </h3>
+              <p className="mt-1 text-xs text-zinc-400">
+                Defense-in-depth built for API keys, private repositories, and multi-tenant teams.
+              </p>
+            </div>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+              AES-256-GCM · RLS · SSRF Guard
+            </span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <div className="text-xs font-semibold text-zinc-100">Loopback &amp; Firewall</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                Local gateway binds strictly to 127.0.0.1; outbound firewall redacts API keys and
+                PEM blocks before leaving your boundary.
+              </p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <div className="text-xs font-semibold text-zinc-100">AAD-Bound BYOK Vault</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                OpenRouter keys are encrypted with AES-256-GCM bound to each tenant ID—never
+                returned by GET APIs or logged.
+              </p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <div className="text-xs font-semibold text-zinc-100">Postgres RLS</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                Row-Level Security isolates keys, spend ledgers, and Cloud Runner jobs per
+                authenticated user inside transactions.
+              </p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3.5">
+              <div className="text-xs font-semibold text-zinc-100">Ephemeral Git Sandbox</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                Allows only https://github.com repositories, strips server secrets from subprocess
+                env, and cleans temp directories on exit.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Quickstart & Self-Hosting Docs */}
+        <div id="docs" className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
+          <h3 className="text-lg font-semibold text-zinc-100">Quickstart &amp; Self-Hosting</h3>
+          <p className="mt-1 text-xs text-zinc-400">
+            Start locally in 30 seconds or self-host the cloud edition on Render ($0) or Hostinger
+            KVM 2 + Coolify.
+          </p>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
+              <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                1. Local Edition (orp-gateway)
+              </div>
+              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+{`uv tool install git+https://github.com/CVSCharan/orp-gateway.git
+orp-gateway setup
+orp-gateway spend`}
+              </pre>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-4">
+              <div className="font-mono text-[11px] font-semibold text-emerald-300">
+                2. Cloud Edition (orp-cloud)
+              </div>
+              <pre className="mt-2 overflow-x-auto font-mono text-[11px] leading-relaxed text-zinc-300">
+{`git clone https://github.com/CVSCharan/orp-cloud.git
+# Deploy web/ on Vercel ($0) + API on Render ($0) or Coolify
+docker compose -f deploy/vps/compose.vps.yaml up -d --build`}
+              </pre>
             </div>
           </div>
         </div>

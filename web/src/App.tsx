@@ -372,8 +372,11 @@ export function App() {
               <a href="#features" className="transition hover:text-zinc-100">
                 Features
               </a>
-              <a href="#compare-editions" className="transition hover:text-zinc-100">
-                Local vs Cloud
+              <a href="#security" className="transition hover:text-zinc-100">
+                Security
+              </a>
+              <a href="#docs" className="transition hover:text-zinc-100">
+                Docs
               </a>
             </nav>
           )}
@@ -565,7 +568,7 @@ export function App() {
                     <Coins className="h-3.5 w-3.5 text-emerald-400" /> FinOps Spend Gauge
                   </span>
                   <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                    View-Only
+                    Sample Telemetry · View-Only
                   </span>
                 </div>
                 <div className="font-mono text-lg font-semibold text-zinc-100">
@@ -585,7 +588,7 @@ export function App() {
                     <KeyRound className="h-3.5 w-3.5 text-emerald-400" /> BYOK Key Vault
                   </span>
                   <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                    View-Only
+                    Sample Telemetry · View-Only
                   </span>
                 </div>
                 <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-400">
@@ -602,7 +605,7 @@ export function App() {
                     <GitBranch className="h-3.5 w-3.5 text-emerald-400" /> Cloud Runner Queue
                   </span>
                   <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
-                    View-Only
+                    Sample Telemetry · View-Only
                   </span>
                 </div>
                 <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 px-3 py-1.5 font-mono text-[11px] text-zinc-300">

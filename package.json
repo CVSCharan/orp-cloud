@@ -1,6 +1,7 @@
 {
   "name": "orp-cloud",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox runner for ORP.",
   "type": "module",
   "bin": {
