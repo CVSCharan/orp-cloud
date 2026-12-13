@@ -33,5 +33,6 @@ cd web && bun install && bun run build && bun run test:e2e
 
 ## Documentation
 - [Cloud Architecture & Security Standards](./docs/architecture.md)
+- [Render Blueprint (`$0` Free Tier)](./render.yaml)
 - [Hostinger KVM 2 Multi-Project VPS Guide](./deploy/vps/README.md)
 - [Workspace Cloud Roadmap](../docs/future-cloud-and-roadmap.md)

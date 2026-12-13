@@ -1,0 +1,56 @@
+# Render Blueprint ($0 Free Web Service for ORP Cloud API)
+# Deploy via: Render Dashboard -> New -> Blueprint -> select CVSCharan/orp-cloud
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: orp-cloud-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ORP_MASTER_KEY
+        sync: false
+      - key: IP_HASH_SALT
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: DEMO_OPENROUTER_API_KEY
+        sync: false
+      - key: DEMO_DAILY_CAP_USD
+        value: "1.00"
+      - key: ORP_SANDBOX_MODE
+        value: dry-run
+      - key: ENABLE_DEV_LOGIN
+        value: "false"
+
+# Optional Paid Background Worker ($7/mo Starter) — uncomment when you want always-on remote git jobs:
+#  - type: worker
+#    name: orp-cloud-worker
+#    runtime: docker
+#    dockerfilePath: ./Dockerfile
+#    dockerCommand: bun src/worker/cli.ts
+#    plan: starter
+#    region: singapore
+#    envVars:
+#      - key: DATABASE_URL
+#        sync: false
+#      - key: ORP_MASTER_KEY
+#        sync: false
+#      - key: ORP_SANDBOX_MODE
+#        value: git
