@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orp
+      POSTGRES_PASSWORD: orp_dev_password
+      POSTGRES_DB: orp_cloud
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - orp_cloud_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orp -d orp_cloud"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  orp_cloud_pg:

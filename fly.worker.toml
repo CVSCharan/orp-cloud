@@ -1,0 +1,11 @@
+app = "orp-cloud-worker"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ORP_SANDBOX_MODE = "git"
+
+[processes]
+  worker = "bun src/worker/cli.ts"
