@@ -94,6 +94,7 @@ export function App() {
   });
   const [activeTab, setActiveTab] = useState<RoleView>("demo");
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
+  const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [jobs, setJobs] = useState<CloudJob[]>([]);
@@ -130,11 +131,16 @@ export function App() {
       if (meRes.ok) {
         const me = await readJson<AuthMeState>(meRes);
         if (me) {
+          setApiConnected(true);
           setAuthMe(me);
           if (me.authenticated && activeTab === "demo") {
             setActiveTab(me.role === "admin" ? "admin" : "member");
           }
+        } else {
+          setApiConnected(false);
         }
+      } else {
+        setApiConnected(false);
       }
       if (quotaRes.ok) {
         const q = await readJson<DemoQuotaState>(quotaRes);
@@ -185,7 +191,16 @@ export function App() {
         messages: [{ role: "user", content: prompt }],
       }),
     });
-    const data = await res.json();
+    const data = await readJson<{
+      detail?: string | { message?: string };
+      choices?: Array<{ message?: { content?: string } }>;
+    }>(res);
+    if (!data) {
+      setStatusBanner(
+        "Backend API is not connected yet — deploy orp-cloud-api and set VITE_API_BASE_URL.",
+      );
+      return;
+    }
     if (!res.ok) {
       setStatusBanner(
         typeof data?.detail === "string"
@@ -206,7 +221,13 @@ export function App() {
       headers: apiHeaders(),
       body: JSON.stringify({ api_key: byokInput.trim() }),
     });
-    const data = await res.json();
+    const data = await readJson<{ key_prefix?: string; detail?: string }>(res);
+    if (!data) {
+      setStatusBanner(
+        "Backend API is not connected yet — deploy orp-cloud-api and set VITE_API_BASE_URL.",
+      );
+      return;
+    }
     if (res.ok) {
       setByokInput("");
       setStatusBanner(`Encrypted BYOK key saved (${data.key_prefix})`);
@@ -403,7 +424,21 @@ export function App() {
         {/* Console window toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900/70 px-4 py-3">
           <div>
-            <h1 className="text-sm font-semibold tracking-tight text-zinc-100">ORP Cloud Console</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-semibold tracking-tight text-zinc-100">
+                ORP Cloud Console
+              </h1>
+              {apiConnected === true && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> API Live
+                </span>
+              )}
+              {apiConnected === false && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> UI Preview
+                </span>
+              )}
+            </div>
             <p className="font-mono text-[11px] text-zinc-400">
               Multi-Tenant BYOK Gateway &amp; Always-On Sandbox Runner
             </p>
