@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Coins, GitBranch, KeyRound, Moon, RefreshCw, Send, Sun } from "lucide-react";
+import { DottedMeter } from "./components/DottedMeter";
 import { LandingHero, LandingShowcase } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
 import type { AdminOverview, AuthMeState, CloudJob, DemoQuotaState, RoleView } from "./types";
@@ -539,9 +540,7 @@ export function App() {
                 <div className="font-mono text-lg font-semibold text-zinc-100">
                   $4.12 <span className="text-xs font-normal text-zinc-400">/ $15.00 cap</span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-                  <div className="h-full w-[27%] rounded-full bg-emerald-500" />
-                </div>
+                <DottedMeter percent={27} dots={20} title="Sample $4.12 / $15.00 cap" />
                 <p className="text-[11px] text-zinc-400">
                   Hard monthly cap + soft-buffer freeze + secret redaction logs.
                 </p>

@@ -17,6 +17,7 @@ import {
   Server,
 } from "lucide-react";
 import { ArchitectureCanvas, TechStackSection } from "./ArchitectureCanvas";
+import { DottedMeter } from "./DottedMeter";
 
 const GATEWAY_CAPABILITIES = [
   {
@@ -261,9 +262,9 @@ export function LandingShowcase() {
 
             <div className="mt-4 space-y-2.5">
               {[
-                { name: "#1 Qwen3.7 Flash", score: "81.36", bar: "w-[88%]", tag: "Code · ₹2.53/1M" },
-                { name: "#2 GPT-5.6 Luna Pro", score: "81.31", bar: "w-[85%]", tag: "Reasoning" },
-                { name: "#3 Gemma 4 26B :free", score: "77.60", bar: "w-[78%]", tag: "$0 Free Tier" },
+                { name: "#1 Qwen3.7 Flash", score: "81.36", pct: 88, tag: "Code · ₹2.53/1M" },
+                { name: "#2 GPT-5.6 Luna Pro", score: "81.31", pct: 85, tag: "Reasoning" },
+                { name: "#3 Gemma 4 26B :free", score: "77.60", pct: 78, tag: "$0 Free Tier" },
               ].map((m) => (
                 <div
                   key={m.name}
@@ -273,11 +274,11 @@ export function LandingShowcase() {
                     <span className="font-medium text-zinc-100">{m.name}</span>
                     <span className="font-mono text-[11px] text-emerald-400">{m.score} pts</span>
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
-                      <div className={`h-full rounded-full bg-emerald-500 ${m.bar}`} />
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <div className="flex-1">
+                      <DottedMeter percent={m.pct} dots={20} />
                     </div>
-                    <span className="font-mono text-[10px] text-zinc-400">{m.tag}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-zinc-400">{m.tag}</span>
                   </div>
                 </div>
               ))}
