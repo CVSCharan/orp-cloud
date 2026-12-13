@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { ArchitectureCanvas, TechStackSection } from "./ArchitectureCanvas";
 import { DottedMeter } from "./DottedMeter";
+import { HeroRoutingCanvas } from "./HeroRoutingCanvas";
 import { TerminalCodeBlock } from "./TerminalCodeBlock";
 
 const GATEWAY_CAPABILITIES = [
@@ -137,7 +138,8 @@ export function LandingHero() {
 
   return (
     <section className="relative overflow-hidden border-b border-zinc-200 bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.10),transparent_60%)] dark:border-zinc-800/80 dark:bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.12),transparent_60%)]">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 lg:py-28">
+      <HeroRoutingCanvas />
+      <div className="relative z-10 mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:px-8 lg:py-28">
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-600/25 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" />
