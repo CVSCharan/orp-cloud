@@ -6,11 +6,12 @@ Deployable as a static SPA on **Vercel (`$0`)** via [`vercel.json`](./vercel.jso
 
 ## Views & Architecture (`src/`)
 
-- `components/LandingSections.tsx` — **n8n-Style Marketing Homepage** (`LandingHero` interactive 4-node routing pipeline + CLI install copy, and `LandingShowcase` 6-card Bento Feature Grid, IDE/CLI ecosystem strip, and Local vs. Cloud comparison). Shown automatically when unauthenticated.
-- `App.tsx` — **Role-Aware ORP Cloud Console** (`#live-demo`):
-  - **Demo View:** IP-capped `1` free Chat + `1` free Query (`SELECT ... FOR UPDATE`), Cloudflare Turnstile support, and `HTTP 429` BYOK upgrade flow.
-  - **Member View:** AES-256-GCM BYOK Key Vault, monthly spend gauge, and Always-On Cloud Runner (`review` / `turbo` modes) with live SSE job streaming (`/api/jobs/:id/stream`).
-  - **Admin View:** Global demo pool spend, tracked demo IP quota reset, Users & Monthly Caps editor, and system-wide job monitor.
+- `components/ArchitectureCanvas.tsx` — **Archify-Style System Architecture & Tech Stack** (`Local (orp-gateway)` | `Cloud (orp-cloud)` mode toggle, SVG Bezier flow paths, Live Node Inspector with input/output transforms, and layered `TechStackSection`).
+- `components/LandingSections.tsx` — **Open-Source Product Landing** (`LandingHero`, 6-card Bento Feature Grid with edition pills, `One Platform, Two Ways to Run` comparison matrix, Security & Trust section, and interactive `Local | Cloud` Quickstart switcher).
+- `components/OrpLogo.tsx` & `public/favicon.svg` — Official **ORP routing-prism** SVG brand mark and favicon synced with `orp-gateway`.
+- `App.tsx` — **Live Demo Account & Authenticated Workspaces** (`#live-demo`):
+  - **Public Demo Account (`!authenticated`):** View-only platform preview (FinOps Spend Gauge, BYOK Vault, Cloud Runner Queue) + IP-capped `1` free Chat + `1` free Query (`SELECT ... FOR UPDATE`), `API Live` / `UI Preview` status pill, and `HTTP 429` BYOK upgrade flow.
+  - **Authenticated Member & Admin:** Automatic role-based routing—members get their AES-256-GCM BYOK Vault, monthly spend gauge, and SSE Cloud Runner; admins get **both** Admin controls (demo pool, IP reset, user caps) **and** their own workspace.
 
 ## Design & UX Conventions
 - Dark-first Tailwind v4 palette (`bg-zinc-950`, `emerald-500` primary accents) matching `orp-gateway`.

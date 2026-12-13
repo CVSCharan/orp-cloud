@@ -9,9 +9,11 @@
   - **Row-Level Security (`RLS`)** enabled on `user_keys`, `requests`, and `cloud_jobs` (`SET LOCAL app.current_user_id = ...` inside transactions).
 
 ## 2. Security, Auth & Multi-Tenancy Standards
-1. **GitHub OAuth & RBAC (`src/api/app.ts`, `src/security/auth.ts`):**
-   - `GET /api/auth/github` + `/api/auth/github/callback` mint HS256 JWTs and promote emails in `ADMIN_EMAILS` to `admin` (otherwise `member`).
+1. **GitHub OAuth, Revocation & RBAC (`src/api/app.ts`, `src/security/auth.ts`):**
+   - `GET /api/auth/github` + `/api/auth/github/callback` mint HS256 JWTs (`jti`) and promote emails in `ADMIN_EMAILS` to `admin` (otherwise `member`). Supports `cli_port` loopback redirect (`127.0.0.1:<port>/callback`) for CLI login.
+   - `POST /api/auth/logout` revokes tokens durably in Postgres (`revoked_tokens`, `drizzle/0001_revoked_tokens.sql`) + in-memory cache.
    - `POST /api/auth/dev-login` is disabled by default (`HTTP 403`) unless `ENABLE_DEV_LOGIN=true`.
+   - OWASP response headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/api/auth/*` and `/api/keys`).
    - Admin routes (`/api/admin/overview`, `/api/admin/quotas/:ipHash/reset`, `/api/admin/users/:userId`) strictly enforce `role === "admin"`.
 2. **BYOK Envelope Encryption (AES-256-GCM):**
    - Keys are encrypted with `ORP_MASTER_KEY` and bound to `user_id` via Additional Authenticated Data (`AAD`), preventing cross-tenant ciphertext swapping.
@@ -28,16 +30,16 @@
 - **`GitSandboxExecutor` (`src/worker/gitSandbox.ts`):** Validates `https://github.com/<owner>/<repo>` URLs (SSRF guard), strips control-plane secrets from child process `env`, clones shallowly into an ephemeral `mkdtemp` directory, creates `orp-cloud/<job-id>`, and cleans up in `finally`.
 - **Modes:** `turbo` auto-completes with PR compare URL; `review` pauses at `awaiting_review` until approved via `POST /api/jobs/:id/approve`.
 
-## 4. Role-Aware Web Console & Verification (`web/`)
-- **Demo View:** Live `1/1` Chat & Query quota cards + `HTTP 429` BYOK upgrade prompt.
-- **Member View:** Encrypted BYOK Key Vault, monthly spend gauge, and Cloud Runner queue with live SSE updates.
-- **Admin View:** Global demo pool spend, IP quota reset, Users & Monthly Caps editor, and system-wide jobs monitor.
-- **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`14` tests), `oxlint`, `vitest run`, `vite build`, and Playwright E2E (`3` tests) enforced in `.github/workflows/ci.yml`.
+## 4. Web Landing, Demo Account & Console (`web/`)
+- **Open-Source Product Landing (`LandingSections.tsx`, `ArchitectureCanvas.tsx`):** Single-row sticky navbar, Archify-style interactive System Architecture Canvas (`Local (orp-gateway)` | `Cloud (orp-cloud)` with live payload inspector), 6-card Bento grid, `One Platform, Two Ways to Run` comparison matrix, Security & Trust section, Layered Tech Stack, and interactive Quickstart switcher.
+- **Live Demo Account (`!authenticated`):** View-only platform preview (FinOps Spend Gauge, BYOK Key Vault, Cloud Runner Queue) + `1/1` live Chat & Query sandbox (`HTTP 429` upgrade prompt) and `API Live` / `UI Preview` status pill.
+- **Authenticated Workspaces (`authenticated`):** `member` users see their encrypted BYOK Key Vault, spend gauge, and SSE Cloud Runner; `admin` users see **both** the Admin controls (demo pool spend, IP quota reset, user caps) **and** their own workspace.
+- **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`14` tests), `oxlint`, `vitest run`, `vite build`, Playwright E2E (`3` tests), and `gitleaks` `secret-scan` enforced in `.github/workflows/ci.yml`.
 
 ## 5. `gh`-Style CLI (`src/cli/main.ts`)
-- **`orp-cloud login` / `logout` / `whoami`:** Stores credentials (`0600`) in `~/.config/orp-cloud/auth.json` (`ORP_CLOUD_CONFIG_DIR` override for tests).
-- **`orp-cloud key set` / `delete` & `spend`:** Manage AES-256-GCM BYOK keys and check monthly spend from any directory.
-- **`orp-cloud run "<prompt>" [--mode review|turbo] [--watch]` / `jobs` / `approve <id>`:** Auto-detects `git remote get-url origin`, dispatches Cloud Runner jobs, and streams live SSE progress (`--watch`).
+- **`orp-cloud login` / `logout` / `whoami` / `--version`:** Browser OAuth loopback callback (`127.0.0.1:<port>`) or `--token`, durable `POST /api/auth/logout` revocation, and `0600` credentials in `~/.config/orp-cloud/auth.json` (`ORP_CLOUD_CONFIG_DIR` override for tests).
+- **`orp-cloud key set` / `delete` & `spend [--json]`:** Manage AES-256-GCM BYOK keys and check monthly spend from any directory.
+- **`orp-cloud run "<prompt>" [--mode review|turbo] [--watch] [--json]` / `jobs [--json]` / `approve <id> [--json]`:** Auto-detects `git remote get-url origin`, dispatches Cloud Runner jobs, and streams live SSE progress (`--watch`).
 
 ## 6. Hosting Options & Multi-Project Hostinger VPS (`KVM 2`)
 - **Option A — Serverless Web + Managed PaaS:** `web/` on **Vercel (`$0`)** + **Neon Postgres (`$0`)** + API on **Render (`$0` Free Web Service via [`render.yaml`](../render.yaml))** or **Fly.io** (`fly.toml` + `fly.worker.toml` in `sin` next to Neon `aws-ap-southeast-1`).
