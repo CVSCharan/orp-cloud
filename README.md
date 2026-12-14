@@ -1,18 +1,52 @@
 # ORP Cloud (`orp-cloud`)
 
-Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox runner for **Open Router Platform** (sibling to the local-first [`orp-gateway`](../orp-gateway)).
+**Centralized control for your AI model usage and developer workflows.**
 
-## Architecture (Split Hosting)
-- **Web SPA (`web/`):** Static Vite/React build hosted on **Vercel** (CDN, `VITE_API_BASE_URL` pointing to the API origin).
-- **Control Plane + SSE + Job Worker (`src/`):** **TypeScript (`Bun` / `Node 22` + `Hono` + `Drizzle ORM`)** hosted on **Render (`$0` Free Tier Docker)**, **Hostinger KVM 2 VPS** ([`deploy/vps/`](./deploy/vps/README.md), Docker + `systemd` + Caddy), or **Fly.io / Railway** (supports long-lived SSE streams and background job execution).
-- **Database:** **Neon / Supabase Postgres** configured via [`neon.ts`](./neon.ts) (`neon deploy`) with pooled runtime connections (`DATABASE_URL`), direct migration connections (`DATABASE_URL_UNPOOLED` / `DIRECT_DATABASE_URL`), Row-Level Security (`RLS`), and `FOR UPDATE SKIP LOCKED` job queues.
-- **API Landing & Interactive Docs:** `GET /` (content-negotiated branded status page or JSON), `GET /openapi.json` (OpenAPI 3.1), and `GET /docs` (open-source **Scalar** API Reference).
-- **Demo Sandbox (`POST /api/auth/demo-login`):** Issues `1h` stateless `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
-- **Primary / Secondary / Fallback Routing (`POST /v1/chat/completions`):** Authenticated members can configure up to 3 models (`models` + `route: "fallback"`) in **Member Workspace** for automatic upstream failover.
-- **Remote MCP Server (`POST /mcp`):** Bearer-authenticated JSON-RPC 2.0 endpoint exposing `get_spend`, `queue_cloud_job`, `get_job_status`, and `approve_job` for Cursor, Claude Code, and Antigravity.
-- **Git-Based Remote Job Queue & Sandboxes (`src/worker/`):** Queues repo tasks in Postgres (`FOR UPDATE SKIP LOCKED`), streams status via SSE, and runs isolated `GitSandboxExecutor` or `--network=none` `DockerSandboxExecutor` (`ORP_SANDBOX_MODE=docker`) preparation with optional `ORP_ALERT_WEBHOOK_URL` alerts.
+**ORP Cloud** provides a multi-tenant control plane for managing AI provider credentials (BYOK), model routing, usage governance, remote MCP, and repository-based job workflows.
+
+> **Part of Open Router Platform (ORP):**
+> - **[`orp-gateway`](https://github.com/CVSCharan/orp-gateway) (Local Edition):** Local model routing, model intelligence, developer integrations, and SQLite FinOps.
+> - **`orp-cloud` (Cloud Edition · this repo):** Multi-tenant BYOK control plane, centralized usage governance, remote MCP, and sandbox-based job orchestration.
+>
+> *Independent open-source notice: ORP is an independent MIT-licensed project. It integrates with OpenRouter as an upstream model provider and is not affiliated with or endorsed by OpenRouter.*
+
+---
+
+## Core Capabilities
+
+1. **Multi-Tenant BYOK Vault:** Encrypts member OpenRouter keys at rest with **AES-256-GCM** bound to `user_id` via Additional Authenticated Data (`AAD`), backed by Neon Postgres with `ENABLE` + `FORCE ROW LEVEL SECURITY`.
+2. **Usage Governance & SSE Metering:** OpenAI-compatible `/v1/chat/completions` proxy with known-pattern outbound secret redaction, configurable per-user monthly caps, and real-time SSE `usage` metering (including aborted/interrupted streams).
+3. **Primary → Secondary → Fallback Routing:** Members can configure up to 3 fallback models (`models` + `route: "fallback"`) for automatic upstream failover.
+4. **Remote MCP & Demo Sandbox:** Bearer-authenticated JSON-RPC 2.0 `POST /mcp` (`get_spend`, `queue_cloud_job`, `get_job_status`, `approve_job`), plus a gated `role: "demo"` login with `1/1` IP + Device limits and optional Cloudflare Turnstile.
+5. **Git-Based Remote Job Queue & Sandbox Preparation:** Queues repository tasks in Postgres (`FOR UPDATE SKIP LOCKED`), streams live status over SSE, runs isolated `GitSandboxExecutor` or `--network=none` `DockerSandboxExecutor` inspection, and dispatches optional `ORP_ALERT_WEBHOOK_URL` notifications.
+
+---
+
+## Current Capabilities & Limitations
+
+| Area | Current Implementation | Status / Limitation |
+| :--- | :--- | :--- |
+| **Control Plane & Auth** | GitHub OAuth, HS256 JWTs, durable `revoked_tokens` logout, Admin RBAC, `role: "demo"` view-only mode | **Implemented** |
+| **BYOK & FinOps** | AES-256-GCM (`AAD`) key vault, forced Postgres RLS, non-streaming & SSE `usage` metering | **Implemented** (Member route order UI currently persists in browser `localStorage`) |
+| **Remote Job Queue & Sandboxes** | Postgres queue, SSE status stream, `GitSandboxExecutor`, `--network=none` `DockerSandboxExecutor`, webhook alerts | **Implemented** (`DryRunSandboxExecutor` is default unless `ORP_SANDBOX_MODE=git\|docker` is set) |
+| **Autonomous AI Coding & GitHub PRs** | `review` / `turbo` state machine, compare URLs, `Approve Review` completion | **Not yet implemented** — does not run an autonomous coding agent to edit files, push branches, or open live GitHub PRs |
+
+---
+
+## Architecture & Deployment Matrix
+
+| Target | Components | Support Status |
+| :--- | :--- | :--- |
+| **Split PaaS (`$0` Tier)** | **Vercel** (`web/` SPA) + **Render** (`src/` Docker API) + **Neon Postgres** (`neon.ts`) | **Tested & Live** (`render.yaml`, `web/vercel.json`) |
+| **Multi-Project VPS** | **Hostinger KVM 2** (Docker Compose + Caddy + `systemd`) + **Neon Postgres** | **Starter Kit** ([`deploy/vps/README.md`](./deploy/vps/README.md)) |
+| **Fly.io** | Separate API (`fly.toml`) & Worker (`fly.worker.toml`) machines | **Starter Config** (requires Fly secrets & worker deploy) |
+
+- **API Documentation:** `GET /` (status & route directory), `GET /openapi.json` (OpenAPI 3.1), and `GET /docs` (**Scalar** API Reference).
+
+---
 
 ## Quick Start
+
 ```bash
 bun install
 cp .env.example .env
@@ -20,24 +54,24 @@ bun run db:migrate
 bun run dev
 ```
 
-## CLI Usage (Like `gh`, From Any Folder)
+## CLI Usage (`orp-cloud`)
 ```bash
 bun run build:cli   # builds standalone ./dist/orp-cloud binary
-orp-cloud login --api-url https://your-orp-cloud.fly.dev --token <YOUR_JWT>
+orp-cloud login --api-url https://your-orp-cloud-api.example.com
 orp-cloud key set sk-or-v1-...
-orp-cloud run "Fix failing tests" --mode review --watch
+orp-cloud run "Inspect repository and run sandbox checks" --mode review --watch
 orp-cloud approve <job-id>
 ```
 
 ## Testing & Verification
 ```bash
-bun run typecheck
-bun run test
-cd web && bun install && bun run build && bun run test:e2e
+npm run build        # tsc --noEmit
+bun test tests/      # 22 backend, security, sandbox & CLI tests
+cd web && bun install && bun run lint && bun run test && bun run build && bun run test:e2e
 ```
 
-## Documentation
+## Documentation & Governance
 - [Cloud Architecture & Security Standards](./docs/architecture.md)
 - [Render Blueprint (`$0` Free Tier)](./render.yaml)
 - [Hostinger KVM 2 Multi-Project VPS Guide](./deploy/vps/README.md)
-- [Workspace Cloud Roadmap](../docs/future-cloud-and-roadmap.md)
+- [CHANGELOG.md](./CHANGELOG.md) · [CONTRIBUTING.md](./CONTRIBUTING.md) · [SECURITY.md](./SECURITY.md) · [LICENSE](./LICENSE)
