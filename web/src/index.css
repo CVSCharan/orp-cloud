@@ -1,10 +1,11 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 html,
 body {
-  background-color: #09090b;
-  color: #f4f4f5;
+  background-color: var(--orp-bg);
+  color: var(--orp-text);
   overscroll-behavior: none;
   overflow-x: clip;
 }
@@ -13,10 +14,4 @@ body {
   html {
     scroll-behavior: smooth;
   }
-}
-
-html:not(.dark),
-html:not(.dark) body {
-  background-color: #fafafa;
-  color: #18181b;
 }

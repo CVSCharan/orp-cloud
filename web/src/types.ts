@@ -1,5 +1,16 @@
 export type RoleView = "demo" | "member" | "admin";
 
+export type AuthStatus = "initializing" | "authenticated" | "unauthenticated" | "offline";
+
+export type ConsoleRoute =
+  | "dashboard"
+  | "playground"
+  | "usage"
+  | "byok"
+  | "connections"
+  | "runner"
+  | "admin";
+
 export interface DemoQuotaState {
   chats_used: number;
   chats_max: number;

@@ -1,12 +1,20 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Coins, GitBranch, KeyRound, Menu, Moon, RefreshCw, Send, Sun, X } from "lucide-react";
+import { parseConsoleHash } from "./app/router";
+import { ErrorState } from "./components/feedback/ErrorState";
+import { SessionRestoreScreen, WorkspacePageSkeleton } from "./components/feedback/Skeleton";
+import type { ToastMessage } from "./components/feedback/Toast";
+import { AppShell } from "./components/layout/AppShell";
 import { DottedMeter } from "./components/DottedMeter";
 import { LandingBottomSections, LandingTopSections } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
+import { StatusIndicator } from "./components/ui/StatusIndicator";
 import type {
   AdminOverview,
   AuthMeState,
+  AuthStatus,
   CloudJob,
+  ConsoleRoute,
   DemoQuotaState,
   MemberPlaygroundResult,
   MemberRequestItem,
@@ -83,7 +91,14 @@ export function App() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    token.trim() ? "initializing" : "unauthenticated",
+  );
+  const [activeRoute, setActiveRoute] = useState<ConsoleRoute>(() =>
+    typeof window !== "undefined" ? parseConsoleHash(window.location.hash) : "dashboard",
+  );
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [jobs, setJobs] = useState<CloudJob[]>([]);
@@ -94,6 +109,10 @@ export function App() {
   const [prompt, setPrompt] = useState("");
   const [chatOutput, setChatOutput] = useState<string>("");
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const refreshSeqRef = useRef(0);
+  const refreshAbortRef = useRef<AbortController | null>(null);
   const [byokInput, setByokInput] = useState("");
   const [repoUrl, setRepoUrl] = useState("https://github.com/CVSCharan/orp-gateway");
   const [jobPrompt, setJobPrompt] = useState("");
@@ -120,67 +139,151 @@ export function App() {
     return h;
   }, [deviceId, token]);
 
+  const navigateConsole = useCallback(
+    (route: ConsoleRoute) => {
+      const safeRoute = route === "admin" && authMe?.role !== "admin" ? "dashboard" : route;
+      setActiveRoute(safeRoute);
+      if (typeof window !== "undefined") {
+        const targetHash = `#/${safeRoute}`;
+        if (window.location.hash !== targetHash) {
+          window.location.hash = targetHash;
+        }
+      }
+    },
+    [authMe?.role],
+  );
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveRoute(parseConsoleHash(window.location.hash, authMe?.role));
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [authMe?.role]);
+
   const refreshState = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
+    refreshAbortRef.current?.abort();
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
+    const { signal } = controller;
+
+    setIsRefreshing(true);
     try {
       const [meRes, quotaRes, provRes] = await Promise.all([
-        fetch(`${API_BASE}/api/auth/me`, { headers: apiHeaders() }),
-        fetch(`${API_BASE}/api/demo/quota`, { headers: apiHeaders() }),
-        fetch(`${API_BASE}/api/auth/providers`),
+        fetch(`${API_BASE}/api/auth/me`, { headers: apiHeaders(), signal }),
+        fetch(`${API_BASE}/api/demo/quota`, { headers: apiHeaders(), signal }),
+        fetch(`${API_BASE}/api/auth/providers`, { signal }),
       ]);
+      if (seq !== refreshSeqRef.current) return;
+
       if (provRes.ok) {
         const prov = await readJson<{ github_enabled: boolean; dev_login_enabled: boolean }>(
           provRes,
         );
+        if (seq !== refreshSeqRef.current) return;
         if (prov) setProviders(prov);
       }
+
+      if (meRes.status === 401 && token.trim()) {
+        setToken("");
+        localStorage.removeItem("orp_cloud_jwt");
+        setAuthMe(null);
+        setAdminOverview(null);
+        setAuthStatus("unauthenticated");
+        setApiConnected(true);
+        setStatusBanner("Session expired — please sign in again.");
+        setToast({ text: "Session expired — please sign in again.", variant: "warning" });
+        return;
+      }
+
       if (meRes.ok) {
         const me = await readJson<AuthMeState>(meRes);
+        if (seq !== refreshSeqRef.current) return;
         if (me) {
           setApiConnected(true);
           setAuthMe(me);
+          setAuthStatus(me.authenticated ? "authenticated" : "unauthenticated");
+
           if (token.trim() && me.authenticated && me.role !== "demo") {
             const [spendRes, jobsRes] = await Promise.all([
-              fetch(`${API_BASE}/api/spend`, { headers: apiHeaders() }),
-              fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders() }),
+              fetch(`${API_BASE}/api/spend`, { headers: apiHeaders(), signal }),
+              fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders(), signal }),
             ]);
+            if (seq !== refreshSeqRef.current) return;
+
             if (spendRes.ok) {
               const sp = (await spendRes.json()) as {
                 monthly_spend_usd: number;
                 monthly_cap_usd: number;
                 recent_requests?: MemberRequestItem[];
               };
-              setSpendUsd(sp.monthly_spend_usd);
-              setCapUsd(sp.monthly_cap_usd);
-              setRecentRequests(sp.recent_requests ?? []);
+              if (seq !== refreshSeqRef.current) return;
+              setSpendUsd(typeof sp.monthly_spend_usd === "number" ? sp.monthly_spend_usd : 0);
+              setCapUsd(typeof sp.monthly_cap_usd === "number" ? sp.monthly_cap_usd : 15);
+              setRecentRequests(Array.isArray(sp.recent_requests) ? sp.recent_requests : []);
             }
             if (jobsRes.ok) {
               const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
+              if (seq !== refreshSeqRef.current) return;
               setJobs(jb.jobs);
             }
-            const adminRes = await fetch(`${API_BASE}/api/admin/overview`, { headers: apiHeaders() });
-            if (adminRes.ok) {
-              setAdminOverview((await adminRes.json()) as AdminOverview);
+
+            if (me.role === "admin") {
+              const adminRes = await fetch(`${API_BASE}/api/admin/overview`, {
+                headers: apiHeaders(),
+                signal,
+              });
+              if (seq !== refreshSeqRef.current) return;
+              if (adminRes.ok) {
+                setAdminOverview((await adminRes.json()) as AdminOverview);
+              }
             } else {
               setAdminOverview(null);
             }
+
+            setActiveRoute((prev) =>
+              prev === "admin" && me.role !== "admin" ? "dashboard" : prev,
+            );
+          } else {
+            setAdminOverview(null);
           }
         } else {
           setApiConnected(false);
+          if (token.trim() && !authMe) setAuthStatus("offline");
         }
       } else {
         setApiConnected(false);
+        if (token.trim() && !authMe) setAuthStatus("offline");
       }
+
       if (quotaRes.ok) {
         const q = await readJson<DemoQuotaState>(quotaRes);
+        if (seq !== refreshSeqRef.current) return;
         if (q) setDemoQuota(q);
       }
     } catch (err) {
-      setStatusBanner((err as Error).message);
+      if ((err as Error).name === "AbortError") return;
+      if (seq !== refreshSeqRef.current) return;
+      setApiConnected(false);
+      if (token.trim() && !authMe) {
+        setAuthStatus("offline");
+      }
+      const msg = (err as Error).message || "Network error while refreshing workspace.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      if (seq === refreshSeqRef.current) {
+        setIsRefreshing(false);
+      }
     }
-  }, [apiHeaders, token]);
+  }, [apiHeaders, authMe, token]);
 
   useEffect(() => {
     void refreshState();
+    return () => {
+      refreshAbortRef.current?.abort();
+    };
   }, [refreshState]);
 
   async function sendDemoOrMemberChat(kind: "chat" | "query") {
@@ -286,32 +389,69 @@ export function App() {
   }
 
   async function saveByokKey() {
-    if (!byokInput.trim()) return;
-    const res = await fetch(`${API_BASE}/api/keys`, {
-      method: "PUT",
-      headers: apiHeaders(),
-      body: JSON.stringify({ api_key: byokInput.trim() }),
-    });
-    const data = await readJson<{ key_prefix?: string; detail?: string }>(res);
-    if (!data) {
-      setStatusBanner(
-        "Backend API is not connected yet — deploy orp-cloud-api and set VITE_API_BASE_URL.",
-      );
-      return;
+    if (!byokInput.trim() || pendingAction === "save-byok") return;
+    setPendingAction("save-byok");
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/keys`, {
+        method: "PUT",
+        headers: apiHeaders(),
+        body: JSON.stringify({ api_key: byokInput.trim() }),
+      });
+      const data = await readJson<{ key_prefix?: string; detail?: string }>(res);
+      if (!data) {
+        const msg =
+          "Backend API is not connected yet — deploy orp-cloud-api and set VITE_API_BASE_URL.";
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      if (res.ok) {
+        setByokInput("");
+        const msg = `Encrypted BYOK key saved (${data.key_prefix})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "success" });
+        await refreshState();
+      } else {
+        const msg = data.detail || "Failed to save key";
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+      }
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while saving key.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
-    if (res.ok) {
-      setByokInput("");
-      setStatusBanner(`Encrypted BYOK key saved (${data.key_prefix})`);
-    } else {
-      setStatusBanner(data.detail || "Failed to save key");
-    }
-    await refreshState();
   }
 
   async function deleteByokKey() {
-    await fetch(`${API_BASE}/api/keys`, { method: "DELETE", headers: apiHeaders() });
-    setStatusBanner("BYOK key removed");
-    await refreshState();
+    if (pendingAction === "delete-byok") return;
+    setPendingAction("delete-byok");
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/keys`, { method: "DELETE", headers: apiHeaders() });
+      if (!res.ok) {
+        const data = await readJson<{ detail?: string }>(res);
+        const msg =
+          res.status === 401
+            ? "Session expired — please sign in again."
+            : data?.detail || `Failed to remove BYOK key (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      setStatusBanner("BYOK key removed");
+      setToast({ text: "BYOK key removed", variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while removing BYOK key.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function subscribeJobStream(jobId: string) {
@@ -340,56 +480,129 @@ export function App() {
   }
 
   async function enqueueJob() {
-    if (!jobPrompt.trim()) return;
-    const res = await fetch(`${API_BASE}/api/jobs`, {
-      method: "POST",
-      headers: apiHeaders(),
-      body: JSON.stringify({
-        repo_url: repoUrl,
-        branch: "main",
-        mode: jobMode,
-        prompt: jobPrompt,
-      }),
-    });
-    if (res.ok) {
-      const created = (await res.json()) as CloudJob;
-      setJobPrompt("");
-      setStatusBanner(`Queued ${jobMode} sandbox job`);
-      await refreshState();
-      void subscribeJobStream(created.id);
-      return;
+    if (!jobPrompt.trim() || pendingAction === "enqueue-job") return;
+    setPendingAction("enqueue-job");
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs`, {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          repo_url: repoUrl,
+          branch: "main",
+          mode: jobMode,
+          prompt: jobPrompt,
+        }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as CloudJob;
+        setJobPrompt("");
+        const msg = `Queued ${jobMode} sandbox job`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "success" });
+        await refreshState();
+        void subscribeJobStream(created.id);
+        return;
+      }
+      const err = await readJson<{ detail?: string }>(res);
+      const msg = err?.detail || `Failed to enqueue job (HTTP ${res.status})`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while queuing job.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
-    const err = await res.json();
-    setStatusBanner(err.detail || "Failed to enqueue job");
-    await refreshState();
   }
 
   async function approveJob(jobId: string) {
-    const res = await fetch(`${API_BASE}/api/jobs/${jobId}/approve`, {
-      method: "POST",
-      headers: apiHeaders(),
-    });
-    if (res.ok) setStatusBanner(`Approved & completed job ${jobId.slice(0, 8)}`);
-    await refreshState();
+    if (pendingAction === `approve-${jobId}`) return;
+    setPendingAction(`approve-${jobId}`);
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs/${jobId}/approve`, {
+        method: "POST",
+        headers: apiHeaders(),
+      });
+      if (!res.ok) {
+        const err = await readJson<{ detail?: string }>(res);
+        const msg = err?.detail || `Failed to mark job reviewed (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      const msg = `Marked job ${jobId.slice(0, 8)} reviewed`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while updating job.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function resetDemoIp(ipHash: string) {
-    const res = await fetch(`${API_BASE}/api/admin/quotas/${ipHash}/reset`, {
-      method: "POST",
-      headers: apiHeaders(),
-    });
-    if (res.ok) setStatusBanner(`Reset demo IP quota ${ipHash.slice(0, 10)}...`);
-    await refreshState();
+    if (pendingAction === `reset-${ipHash}`) return;
+    setPendingAction(`reset-${ipHash}`);
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/quotas/${ipHash}/reset`, {
+        method: "POST",
+        headers: apiHeaders(),
+      });
+      if (!res.ok) {
+        const err = await readJson<{ detail?: string }>(res);
+        const msg = err?.detail || `Failed to reset demo quota (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      const msg = `Reset demo IP quota ${ipHash.slice(0, 10)}...`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while resetting quota.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function patchAdminUser(userId: string, patch: { role?: RoleView; monthly_cap_usd?: number }) {
-    const res = await fetch(`${API_BASE}/api/admin/users/${userId}`, {
-      method: "PATCH",
-      headers: apiHeaders(),
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) setStatusBanner(`Updated user ${userId.slice(0, 8)}...`);
-    await refreshState();
+    if (pendingAction === `patch-${userId}`) return;
+    setPendingAction(`patch-${userId}`);
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: apiHeaders(),
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const err = await readJson<{ detail?: string }>(res);
+        const msg = err?.detail || `Failed to update user (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      const msg = `Updated user ${userId.slice(0, 8)}...`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while updating user.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function demoLogin() {
@@ -432,14 +645,104 @@ export function App() {
     setToken("");
     localStorage.removeItem("orp_cloud_jwt");
     setAuthMe(null);
+    setAuthStatus("unauthenticated");
     setAdminOverview(null);
     setJobs([]);
+    setToast(null);
   }
 
   const isAuthed = Boolean(authMe?.authenticated);
   const isDemoSession = Boolean(authMe?.authenticated && authMe.role === "demo");
   const isMemberOrAdmin = Boolean(authMe?.authenticated && authMe.role !== "demo");
   const isAdmin = Boolean(authMe?.authenticated && authMe.role === "admin");
+
+  if (authStatus === "initializing") {
+    return <SessionRestoreScreen />;
+  }
+
+  if (authStatus === "offline" && token.trim() && !authMe) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">
+        <div className="w-full max-w-md space-y-4">
+          <ErrorState
+            title="Unable to reach ORP Cloud API"
+            message={statusBanner || "Check your connection and retry restoring your session."}
+            onRetry={() => {
+              setAuthStatus("initializing");
+              void refreshState();
+            }}
+          />
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={signOut}
+              className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === "authenticated" && isMemberOrAdmin && authMe) {
+    return (
+      <AppShell
+        activeRoute={activeRoute}
+        onNavigate={navigateConsole}
+        authMe={authMe}
+        spendUsd={spendUsd}
+        capUsd={capUsd}
+        apiConnected={apiConnected}
+        isRefreshing={isRefreshing}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onRefresh={() => void refreshState()}
+        onSignOut={signOut}
+        toast={toast}
+        onDismissToast={() => setToast(null)}
+        pageBadge={
+          activeRoute === "runner" ? (
+            <StatusIndicator tone="warning" label="Experimental · Sandbox Inspection" />
+          ) : undefined
+        }
+      >
+        <Suspense fallback={<WorkspacePageSkeleton />}>
+          {activeRoute === "admin" && isAdmin ? (
+            <AdminPanel
+              adminOverview={adminOverview}
+              resetDemoIp={resetDemoIp}
+              patchAdminUser={patchAdminUser}
+            />
+          ) : (
+            <MemberWorkspace
+              authMe={authMe}
+              apiBase={API_BASE}
+              byokInput={byokInput}
+              setByokInput={setByokInput}
+              saveByokKey={saveByokKey}
+              deleteByokKey={deleteByokKey}
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              recentRequests={recentRequests}
+              onRunPlayground={runMemberPlayground}
+              repoUrl={repoUrl}
+              setRepoUrl={setRepoUrl}
+              jobMode={jobMode}
+              setJobMode={setJobMode}
+              jobPrompt={jobPrompt}
+              setJobPrompt={setJobPrompt}
+              enqueueJob={enqueueJob}
+              jobs={jobs}
+              approveJob={approveJob}
+              pendingAction={pendingAction}
+            />
+          )}
+        </Suspense>
+      </AppShell>
+    );
+  }
 
   return (
     <div className="min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
