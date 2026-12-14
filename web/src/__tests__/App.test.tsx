@@ -475,4 +475,176 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     expect(screen.queryByText("No sandbox inspection jobs queued yet.")).not.toBeInTheDocument();
     window.location.hash = "";
   });
+
+  it("handles /api/spend network rejection independently while /api/jobs succeeds", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/dashboard";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: true,
+              key_prefix: "sk-or-v1-...1234",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          throw new Error("Spend network error");
+        }
+        if (url.endsWith("/api/jobs")) {
+          return new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Unable to load monthly usage")).toBeInTheDocument();
+    });
+    expect(screen.getByText("No sandbox inspection jobs queued yet.")).toBeInTheDocument();
+    expect(within(screen.getByRole("complementary")).getByText("Usage unavailable")).toBeInTheDocument();
+    window.location.hash = "";
+  });
+
+  it("handles /api/jobs network rejection independently while /api/spend succeeds", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/dashboard";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: true,
+              key_prefix: "sk-or-v1-...1234",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          return new Response(
+            JSON.stringify({ monthly_spend_usd: 1.25, monthly_cap_usd: 15, recent_requests: [] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/jobs")) {
+          throw new Error("Jobs network error");
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Cloud Runner job status unavailable.")).toBeInTheDocument();
+    });
+    expect(within(screen.getByRole("complementary")).getByText("$1.2500")).toBeInTheDocument();
+    window.location.hash = "";
+  });
+
+  it("handles both /api/spend and /api/jobs rejecting without getting stuck in loading", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/dashboard";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: true,
+              key_prefix: "sk-or-v1-...1234",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend") || url.endsWith("/api/jobs")) {
+          throw new Error("Network offline");
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Unable to load monthly usage")).toBeInTheDocument();
+      expect(screen.getByText("Cloud Runner job status unavailable.")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Loading sandbox jobs…")).not.toBeInTheDocument();
+    window.location.hash = "";
+  });
+
+  it("hides UsagePage empty state on failure and recovers to ready on Retry", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/usage";
+    let spendCalls = 0;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: true,
+              key_prefix: "sk-or-v1-...1234",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          spendCalls += 1;
+          if (spendCalls === 1) {
+            return new Response(JSON.stringify({ detail: "DB timeout" }), { status: 500 });
+          }
+          return new Response(
+            JSON.stringify({ monthly_spend_usd: 3.0, monthly_cap_usd: 15, recent_requests: [] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/jobs")) {
+          return new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Unable to load usage ledger")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("No requests logged yet")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(screen.getByText("No requests logged yet")).toBeInTheDocument();
+    });
+    expect(within(screen.getByRole("complementary")).getByText("$3.0000")).toBeInTheDocument();
+    window.location.hash = "";
+  });
 });

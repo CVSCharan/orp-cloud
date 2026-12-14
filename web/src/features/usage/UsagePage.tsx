@@ -84,7 +84,11 @@ export function UsagePage({
           </p>
         </div>
 
-        {recentRequests.length === 0 ? (
+        {spendStatus === "error" && recentRequests.length === 0 ? (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Request history could not be loaded. Use Retry above to fetch your ledger.
+          </p>
+        ) : spendStatus === "ready" && recentRequests.length === 0 ? (
           <EmptyState
             icon={<Activity className="h-4 w-4" />}
             title="No requests logged yet"

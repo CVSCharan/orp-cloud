@@ -238,50 +238,75 @@ export function App() {
             if (typeof window !== "undefined") {
               setActiveRoute(parseConsoleHash(window.location.hash, me.role));
             }
-            const [spendRes, jobsRes] = await Promise.all([
+            const [spendResult, jobsResult] = await Promise.allSettled([
               fetch(`${API_BASE}/api/spend`, { headers: apiHeaders(), signal }),
               fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders(), signal }),
             ]);
             if (seq !== refreshSeqRef.current) return;
 
-            if (spendRes.ok) {
-              const sp = (await spendRes.json()) as {
-                monthly_spend_usd?: number;
-                monthly_cap_usd?: number;
-                recent_requests?: MemberRequestItem[];
-              };
-              if (seq !== refreshSeqRef.current) return;
-              if (
-                typeof sp.monthly_spend_usd === "number" &&
-                typeof sp.monthly_cap_usd === "number"
-              ) {
-                setSpendUsd(sp.monthly_spend_usd);
-                setCapUsd(sp.monthly_cap_usd);
-                setSpendStatus("ready");
+            if (spendResult.status === "fulfilled") {
+              if (spendResult.value.ok) {
+                try {
+                  const sp = (await spendResult.value.json()) as {
+                    monthly_spend_usd?: number;
+                    monthly_cap_usd?: number;
+                    recent_requests?: MemberRequestItem[];
+                  };
+                  if (seq !== refreshSeqRef.current) return;
+                  if (
+                    typeof sp.monthly_spend_usd === "number" &&
+                    typeof sp.monthly_cap_usd === "number"
+                  ) {
+                    setSpendUsd(sp.monthly_spend_usd);
+                    setCapUsd(sp.monthly_cap_usd);
+                    setSpendStatus("ready");
+                  } else {
+                    setSpendStatus("error");
+                  }
+                  setRecentRequests(Array.isArray(sp.recent_requests) ? sp.recent_requests : []);
+                } catch {
+                  if (seq !== refreshSeqRef.current) return;
+                  setSpendStatus("error");
+                }
               } else {
                 setSpendStatus("error");
               }
-              setRecentRequests(Array.isArray(sp.recent_requests) ? sp.recent_requests : []);
             } else {
+              if ((spendResult.reason as Error)?.name === "AbortError") return;
               setSpendStatus("error");
             }
-            if (jobsRes.ok) {
-              const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
-              if (seq !== refreshSeqRef.current) return;
-              setJobs(Array.isArray(jb.jobs) ? jb.jobs : []);
-              setJobsStatus("ready");
+
+            if (jobsResult.status === "fulfilled") {
+              if (jobsResult.value.ok) {
+                try {
+                  const jb = (await jobsResult.value.json()) as { jobs: CloudJob[] };
+                  if (seq !== refreshSeqRef.current) return;
+                  setJobs(Array.isArray(jb.jobs) ? jb.jobs : []);
+                  setJobsStatus("ready");
+                } catch {
+                  if (seq !== refreshSeqRef.current) return;
+                  setJobsStatus("error");
+                }
+              } else {
+                setJobsStatus("error");
+              }
             } else {
+              if ((jobsResult.reason as Error)?.name === "AbortError") return;
               setJobsStatus("error");
             }
 
             if (me.role === "admin") {
-              const adminRes = await fetch(`${API_BASE}/api/admin/overview`, {
-                headers: apiHeaders(),
-                signal,
-              });
-              if (seq !== refreshSeqRef.current) return;
-              if (adminRes.ok) {
-                setAdminOverview((await adminRes.json()) as AdminOverview);
+              try {
+                const adminRes = await fetch(`${API_BASE}/api/admin/overview`, {
+                  headers: apiHeaders(),
+                  signal,
+                });
+                if (seq !== refreshSeqRef.current) return;
+                if (adminRes.ok) {
+                  setAdminOverview((await adminRes.json()) as AdminOverview);
+                }
+              } catch (adminErr) {
+                if ((adminErr as Error)?.name === "AbortError") return;
               }
             } else {
               setAdminOverview(null);
