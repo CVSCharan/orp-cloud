@@ -165,7 +165,7 @@ export async function runCli(
           const cbToken = u.searchParams.get("token")?.trim() || null;
           resolveToken(cbToken);
           return new Response(
-            "<html><body style='font-family:sans-serif;padding:2rem;background:#09090b;color:#f4f4f5'><h2>ORP Cloud CLI Signed In</h2><p>You can close this browser tab and return to your terminal.</p></body></html>",
+            "<!doctype html><html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,sans-serif;background:#09090b;color:#f4f4f5'><div style='max-width:420px;padding:28px;border:1px solid #27272a;border-radius:14px;background:#18181b;text-align:center'><div style='display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.15);color:#34d399;font-size:12px;font-weight:600;margin-bottom:12px'>Authenticated</div><h2 style='margin:0 0 8px;font-size:18px'>ORP Cloud CLI Signed In</h2><p style='margin:0;color:#a1a1aa;font-size:13px;line-height:1.5'>You can close this browser tab and return to your terminal.</p></div><script>window.history.replaceState(null,'','/callback');</script></body></html>",
             { headers: { "Content-Type": "text/html; charset=utf-8" } },
           );
         }
@@ -189,7 +189,8 @@ export async function runCli(
     const timer = setTimeout(() => resolveToken(null), 120_000);
     const received = await tokenPromise;
     clearTimeout(timer);
-    server.stop(true);
+    await Bun.sleep(150);
+    server.stop(false);
     if (!received) {
       out("Login timed out or failed. You can also run: orp-cloud login --token <YOUR_JWT>");
       return 1;
