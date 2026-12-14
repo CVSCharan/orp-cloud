@@ -557,8 +557,19 @@ export function createApp(deps: {
       stream: payload.stream,
     };
     if (payload.models?.length && actor.role !== "demo") {
-      upstreamBody.models = payload.models.slice(0, 3);
-      upstreamBody.route = payload.route ?? "fallback";
+      const requested = payload.models.slice(0, 3);
+      const concrete = requested.filter((m) => !m.startsWith("openrouter/"));
+      if (requested[0]?.startsWith("openrouter/") && concrete.length === 0) {
+        upstreamBody.model = requested[0];
+      } else if (concrete.length > 1) {
+        upstreamBody.model = concrete[0];
+        upstreamBody.models = concrete;
+        upstreamBody.route = payload.route ?? "fallback";
+      } else if (concrete.length === 1) {
+        upstreamBody.model = concrete[0];
+      } else {
+        upstreamBody.model = requested[0];
+      }
     }
     if (demoQuotaReserved) {
       upstreamBody.max_tokens = Math.min(payload.max_tokens ?? 512, 512);

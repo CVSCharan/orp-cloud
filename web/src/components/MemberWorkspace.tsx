@@ -66,13 +66,13 @@ export function MemberWorkspace({
   approveJob,
 }: MemberWorkspaceProps) {
   const [primaryModel, setPrimaryModel] = useState(
-    () => localStorage.getItem("orp_cloud_primary_model") || "openrouter/auto",
+    () => localStorage.getItem("orp_cloud_primary_model") || "openai/gpt-4o-mini",
   );
   const [secondaryModel, setSecondaryModel] = useState(
-    () => localStorage.getItem("orp_cloud_secondary_model") || "openai/gpt-4o-mini",
+    () => localStorage.getItem("orp_cloud_secondary_model") || "google/gemini-2.5-flash",
   );
   const [fallbackModel, setFallbackModel] = useState(
-    () => localStorage.getItem("orp_cloud_fallback_model") || "openrouter/free",
+    () => localStorage.getItem("orp_cloud_fallback_model") || "meta-llama/llama-3.3-70b-instruct:free",
   );
   const [routingSaved, setRoutingSaved] = useState(false);
 
@@ -88,9 +88,9 @@ export function MemberWorkspace({
   const activeRoute = [primaryModel, secondaryModel, fallbackModel].map((m) => m.trim()).filter(Boolean);
 
   function saveRoutingPrefs() {
-    localStorage.setItem("orp_cloud_primary_model", primaryModel.trim() || "openrouter/auto");
+    localStorage.setItem("orp_cloud_primary_model", primaryModel.trim() || "openai/gpt-4o-mini");
     localStorage.setItem("orp_cloud_secondary_model", secondaryModel.trim());
-    localStorage.setItem("orp_cloud_fallback_model", fallbackModel.trim() || "openrouter/free");
+    localStorage.setItem("orp_cloud_fallback_model", fallbackModel.trim());
     setRoutingSaved(true);
     setTimeout(() => setRoutingSaved(false), 1800);
   }

@@ -700,7 +700,11 @@ describe("ORP Cloud Control Plane & Worker", () => {
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: "anthropic/claude-sonnet-4",
-        models: ["anthropic/claude-sonnet-4", "openai/gpt-4o-mini", "openrouter/free"],
+        models: [
+          "anthropic/claude-sonnet-4",
+          "openai/gpt-4o-mini",
+          "meta-llama/llama-3.3-70b-instruct:free",
+        ],
         messages: [{ role: "user", content: "Hello" }],
       }),
     });
@@ -708,9 +712,23 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(forwarded.body?.models).toEqual([
       "anthropic/claude-sonnet-4",
       "openai/gpt-4o-mini",
-      "openrouter/free",
+      "meta-llama/llama-3.3-70b-instruct:free",
     ]);
     expect(forwarded.body?.route).toBe("fallback");
+
+    // Mixing openrouter/* meta-router with concrete models strips openrouter/* to avoid OpenRouter 400
+    const mixedRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        models: ["openrouter/auto", "openai/gpt-4o-mini", "openrouter/free"],
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+    expect(mixedRes.status).toBe(200);
+    expect(forwarded.body?.model).toBe("openai/gpt-4o-mini");
+    expect(forwarded.body?.models).toBeUndefined();
 
     // >3 models rejected by schema
     const badRes = await app.request("/v1/chat/completions", {
