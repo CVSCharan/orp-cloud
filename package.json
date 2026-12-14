@@ -2,7 +2,7 @@
   "name": "orp-cloud",
   "version": "0.2.0",
   "license": "MIT",
-  "description": "Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox runner for ORP.",
+  "description": "Multi-tenant AI control plane with BYOK, FinOps, remote MCP, and repository sandbox orchestration.",
   "type": "module",
   "bin": {
     "orp-cloud": "./src/cli/main.ts"

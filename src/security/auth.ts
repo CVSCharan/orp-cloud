@@ -5,12 +5,14 @@ import type { RoleType } from "../db/repository";
 export async function createOAuthStateToken(opts: {
   jwtSecret: string;
   cliPort?: number;
+  cliNonce?: string;
 }): Promise<{ state: string; nonce: string }> {
   const nonce = randomUUID();
   const secret = new TextEncoder().encode(opts.jwtSecret);
   const state = await new SignJWT({
     purpose: "github_oauth_state",
     ...(opts.cliPort ? { cli_port: opts.cliPort } : {}),
+    ...(opts.cliNonce ? { cli_nonce: opts.cliNonce } : {}),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setJti(nonce)
@@ -23,7 +25,7 @@ export async function createOAuthStateToken(opts: {
 export async function verifyOAuthStateToken(
   state: string,
   jwtSecret: string,
-): Promise<{ nonce: string; cliPort: number | null }> {
+): Promise<{ nonce: string; cliPort: number | null; cliNonce: string | null }> {
   const secret = new TextEncoder().encode(jwtSecret);
   const { payload } = await jwtVerify(state, secret);
   if (payload.purpose !== "github_oauth_state" || typeof payload.jti !== "string" || !payload.jti) {
@@ -31,7 +33,11 @@ export async function verifyOAuthStateToken(
   }
   const rawPort = typeof payload.cli_port === "number" ? payload.cli_port : NaN;
   const cliPort = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : null;
-  return { nonce: payload.jti, cliPort };
+  const cliNonce =
+    typeof payload.cli_nonce === "string" && payload.cli_nonce.length >= 8
+      ? payload.cli_nonce
+      : null;
+  return { nonce: payload.jti, cliPort, cliNonce };
 }
 
 const revokedTokens = new Map<string, number>();

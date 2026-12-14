@@ -44,8 +44,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Dispatches non-blocking Slack/Discord-compatible JSON webhook notifications when Cloud Runner jobs transition to `awaiting_review`, `completed`, or `failed`.
 - **Ephemeral Docker Sandbox Executor (`ORP_SANDBOX_MODE=docker`, `src/worker/dockerSandbox.ts`):**
   - Clones validated GitHub repositories into an ephemeral directory and executes inspection inside an isolated container (`--rm --network=none --cpus=1 --memory=1g --pids-limit=128 --cap-drop=ALL --security-opt=no-new-privileges`).
-- **Mobile Diff & PR Preview (`web/src/components/MemberWorkspace.tsx`):**
-  - Renders `diff_summary` and `View PR` links directly inside **Recent Cloud Jobs** cards, and aligns the review button label (`Approve Review`) with the current job-completion lifecycle.
+- **Sandbox Result & Diff Summary View (`web/src/components/MemberWorkspace.tsx`):**
+  - Renders `diff_summary` directly inside **Recent Cloud Jobs** cards with a `Mark Reviewed` action (no fake PR links).
 - **3D Hero Routing Lattice (`web/src/components/HeroRoutingCanvas.tsx`):**
   - Lightweight `~2KB` 3D-projected HTML5 `<canvas>` network with live packet pulses, mouse-parallax tilt, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
 - **Antigravity-Style Editorial Footer (`web/src/components/PlatformFooter.tsx`):**

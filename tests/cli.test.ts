@@ -100,8 +100,15 @@ describe("orp-cloud gh-style CLI", () => {
         openBrowser(url) {
           const parsed = new URL(url);
           const port = parsed.searchParams.get("cli_port");
+          const nonce = parsed.searchParams.get("cli_nonce");
           expect(port).toBeTruthy();
-          httpGet(`http://127.0.0.1:${port}/callback?token=cli-oauth-jwt`);
+          expect(nonce).toBeTruthy();
+          httpGet(`http://127.0.0.1:${port}/callback?token=bad&nonce=wrong`, (badRes) => {
+            expect(badRes.statusCode).toBe(403);
+            httpGet(
+              `http://127.0.0.1:${port}/callback?token=cli-oauth-jwt&nonce=${encodeURIComponent(nonce!)}`,
+            );
+          });
         },
       });
       expect(cbCode).toBe(0);

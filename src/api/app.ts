@@ -224,9 +224,13 @@ export function createApp(deps: {
       Number.isInteger(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535
         ? parsedPort
         : undefined;
+    const rawCliNonce = (c.req.query("cli_nonce") ?? "").trim();
+    const cliNonce =
+      cliPort && rawCliNonce.length >= 8 && rawCliNonce.length <= 128 ? rawCliNonce : undefined;
     const { state, nonce } = await createOAuthStateToken({
       jwtSecret: config.jwtSecret,
       cliPort,
+      cliNonce,
     });
     const params = new URLSearchParams({
       client_id: config.githubClientId,
@@ -250,7 +254,7 @@ export function createApp(deps: {
       return c.json({ detail: "Missing OAuth code, state, or GitHub configuration." }, 400);
     }
 
-    let oauthState: { nonce: string; cliPort: number | null };
+    let oauthState: { nonce: string; cliPort: number | null; cliNonce: string | null };
     try {
       oauthState = await verifyOAuthStateToken(state, config.jwtSecret);
     } catch {
@@ -300,7 +304,7 @@ export function createApp(deps: {
     }
     const ghUser = (await userRes.json()) as { id: number; login?: string; email?: string | null };
 
-    let resolvedEmail: string | null = null;
+    let verifiedEmail: string | null = null;
     const emailsRes = await fetchFn("https://api.github.com/user/emails", { headers: ghHeaders }).catch(
       () => null,
     );
@@ -312,14 +316,15 @@ export function createApp(deps: {
       }>;
       const primaryVerified = ghEmails.find((e) => e.primary && e.verified);
       const anyVerified = ghEmails.find((e) => e.verified);
-      resolvedEmail = (primaryVerified?.email ?? anyVerified?.email ?? null)?.toLowerCase() ?? null;
+      verifiedEmail = (primaryVerified?.email ?? anyVerified?.email ?? null)?.toLowerCase() ?? null;
     }
     const email = (
-      resolvedEmail ||
+      verifiedEmail ||
       ghUser.email ||
       `${ghUser.login || ghUser.id}@users.noreply.github.com`
     ).toLowerCase();
-    const role = config.adminEmailList.includes(email) ? "admin" : "member";
+    // Gate admin promotion strictly on positively verified email from GitHub's /user/emails endpoint
+    const role = verifiedEmail && config.adminEmailList.includes(verifiedEmail) ? "admin" : "member";
     const userId = githubIdToUuid(ghUser.id);
     await repo.upsertUser(userId, email, role);
 
@@ -330,7 +335,12 @@ export function createApp(deps: {
       jwtSecret: config.jwtSecret,
     });
     if (oauthState.cliPort) {
-      return c.redirect(`http://127.0.0.1:${oauthState.cliPort}/callback?token=${encodeURIComponent(jwt)}`);
+      const nonceParam = oauthState.cliNonce
+        ? `&nonce=${encodeURIComponent(oauthState.cliNonce)}`
+        : "";
+      return c.redirect(
+        `http://127.0.0.1:${oauthState.cliPort}/callback?token=${encodeURIComponent(jwt)}${nonceParam}`,
+      );
     }
     const target = `${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`;
     return c.redirect(target);

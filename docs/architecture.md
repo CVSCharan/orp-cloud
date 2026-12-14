@@ -29,7 +29,7 @@
 - Jobs are queued in `cloud_jobs` and claimed concurrently by workers via Postgres `FOR UPDATE SKIP LOCKED`.
 - **Live Progress (`GET /api/jobs/:id/stream`):** Streams `event: status` SSE updates until the job reaches `awaiting_review`, `completed`, or `failed`.
 - **`GitSandboxExecutor` & `DockerSandboxExecutor` (`src/worker/gitSandbox.ts`, `src/worker/dockerSandbox.ts`):** Validates `https://github.com/<owner>/<repo>` URLs (SSRF guard), strips control-plane secrets from child process `env`, clones shallowly into an ephemeral `mkdtemp` directory, creates `orp-cloud/<job-id>`, optionally runs inside an ephemeral `--network=none --cap-drop=ALL` Docker container (`ORP_SANDBOX_MODE=docker`), and cleans up in `finally`.
-- **Modes:** `turbo` marks the job `completed` after sandbox inspection; `review` pauses at `awaiting_review` until approved via `POST /api/jobs/:id/approve` (`Approve Review`). Neither mode pushes branches or opens live GitHub PRs yet.
+- **Modes:** `turbo` marks the job `completed` after sandbox inspection; `review` pauses at `awaiting_review` until marked reviewed via `POST /api/jobs/:id/approve` (`Mark Reviewed`). Neither mode pushes branches or opens live GitHub PRs yet.
 
 ## 4. API Reference, Web Landing & Console (`src/api/docs.ts`, `web/`)
 - **API Landing & OpenAPI Docs (`src/api/docs.ts`, `src/api/mcp.ts`):** `GET /` serves a branded dark status & route directory (or JSON for `Accept: application/json`), `GET /openapi.json` serves the OpenAPI `3.1.0` schema, `GET /docs` renders the interactive open-source **Scalar** API Reference, and `POST /mcp` exposes Bearer-authenticated JSON-RPC 2.0 MCP tools (`get_spend`, `queue_cloud_job`, `get_job_status`, `approve_job`).

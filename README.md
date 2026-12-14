@@ -29,7 +29,7 @@
 | **Control Plane & Auth** | GitHub OAuth, HS256 JWTs, durable `revoked_tokens` logout, Admin RBAC, `role: "demo"` view-only mode | **Implemented** |
 | **BYOK & FinOps** | AES-256-GCM (`AAD`) key vault, forced Postgres RLS, non-streaming & SSE `usage` metering | **Implemented** (Member route order UI currently persists in browser `localStorage`) |
 | **Remote Job Queue & Sandboxes** | Postgres queue, SSE status stream, `GitSandboxExecutor`, `--network=none` `DockerSandboxExecutor`, webhook alerts | **Implemented** (`DryRunSandboxExecutor` is default unless `ORP_SANDBOX_MODE=git\|docker` is set) |
-| **Autonomous AI Coding & GitHub PRs** | `review` / `turbo` state machine, compare URLs, `Approve Review` completion | **Not yet implemented** — does not run an autonomous coding agent to edit files, push branches, or open live GitHub PRs |
+| **Autonomous AI Coding & GitHub PRs** | `review` / `turbo` state machine, `Mark Reviewed` completion | **Not yet implemented** — does not run an autonomous coding agent to edit files, push branches, or open live GitHub PRs |
 
 ---
 
@@ -56,11 +56,14 @@ bun run dev
 
 ## CLI Usage (`orp-cloud`)
 ```bash
-bun run build:cli   # builds standalone ./dist/orp-cloud binary
-orp-cloud login --api-url https://your-orp-cloud-api.example.com
-orp-cloud key set sk-or-v1-...
-orp-cloud run "Inspect repository and run sandbox checks" --mode review --watch
-orp-cloud approve <job-id>
+bun run build:cli   # builds standalone ./dist/orp-cloud binary (or ./dist/orp-cloud.exe on Windows)
+./dist/orp-cloud login --api-url https://your-orp-cloud-api.example.com
+./dist/orp-cloud key set sk-or-v1-...
+./dist/orp-cloud run "Inspect repository and run sandbox checks" --mode review --watch
+./dist/orp-cloud approve <job-id>
+
+# Or run directly via Bun without compiling:
+bun run cli -- whoami
 ```
 
 ## Testing & Verification

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -150,12 +151,17 @@ export async function runCli(
     const tokenPromise = new Promise<string | null>((resolve) => {
       resolveToken = resolve;
     });
+    const cliNonce = randomUUID();
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       fetch(req) {
         const u = new URL(req.url);
         if (u.pathname === "/callback") {
+          const cbNonce = u.searchParams.get("nonce")?.trim() || "";
+          if (cbNonce !== cliNonce) {
+            return new Response("Invalid OAuth callback nonce.", { status: 403 });
+          }
           const cbToken = u.searchParams.get("token")?.trim() || null;
           resolveToken(cbToken);
           return new Response(
@@ -166,7 +172,7 @@ export async function runCli(
         return new Response("Not found", { status: 404 });
       },
     });
-    const authUrl = `${apiUrl}/api/auth/github?cli_port=${server.port}`;
+    const authUrl = `${apiUrl}/api/auth/github?cli_port=${server.port}&cli_nonce=${encodeURIComponent(cliNonce)}`;
     out(`Opening browser for GitHub login: ${authUrl}`);
     if (deps.openBrowser) {
       deps.openBrowser(authUrl);

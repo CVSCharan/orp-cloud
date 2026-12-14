@@ -496,6 +496,50 @@ describe("ORP Cloud Control Plane & Worker", () => {
       headers: { Authorization: `Bearer ${jwt}` },
     });
     expect(logoutRes.status).toBe(200);
+
+    // Unverified / failing /user/emails must NOT elevate to admin even if ghUser.email matches ADMIN_EMAILS
+    const unverifiedFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("github.com/login/oauth/access_token")) {
+        return new Response(JSON.stringify({ access_token: "gho_unverified" }), { status: 200 });
+      }
+      if (url.endsWith("/user/emails")) {
+        return new Response("emails error", { status: 500 });
+      }
+      if (url.includes("api.github.com/user")) {
+        return new Response(JSON.stringify({ id: 99, login: "spoof", email: "owner@orp.cloud" }), {
+          status: 200,
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const unverifiedApp = createApp({ repo, config: oauthCfg, fetchImpl: unverifiedFetch });
+    const startUnv = await unverifiedApp.request("/api/auth/github");
+    const unvState = new URL(startUnv.headers.get("location") ?? "").searchParams.get("state") ?? "";
+    const unvCookie = (startUnv.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const cbUnv = await unverifiedApp.request(
+      `/api/auth/github/callback?code=abc999&state=${encodeURIComponent(unvState)}`,
+      { headers: { Cookie: unvCookie } },
+    );
+    expect(cbUnv.status).toBe(302);
+    const unvJwt = decodeURIComponent((cbUnv.headers.get("location") ?? "").split("#token=")[1] ?? "");
+    const meUnv = await (
+      await unverifiedApp.request("/api/auth/me", { headers: { Authorization: `Bearer ${unvJwt}` } })
+    ).json();
+    expect(meUnv.role).toBe("member");
+
+    // CLI loopback OAuth binds cli_nonce into signed state and returns it on redirect
+    const cliStart = await oauthApp.request("/api/auth/github?cli_port=45678&cli_nonce=cli-nonce-123456");
+    expect(cliStart.status).toBe(302);
+    const cliState = new URL(cliStart.headers.get("location") ?? "").searchParams.get("state") ?? "";
+    const cliCb = await oauthApp.request(
+      `/api/auth/github/callback?code=cli123&state=${encodeURIComponent(cliState)}`,
+    );
+    expect(cliCb.status).toBe(302);
+    const cliRedirect = new URL(cliCb.headers.get("location") ?? "");
+    expect(cliRedirect.origin).toBe("http://127.0.0.1:45678");
+    expect(cliRedirect.searchParams.get("nonce")).toBe("cli-nonce-123456");
     expect(await logoutRes.json()).toEqual({ ok: true, revoked: true });
 
     const afterLogout = await oauthApp.request("/api/auth/me", {
