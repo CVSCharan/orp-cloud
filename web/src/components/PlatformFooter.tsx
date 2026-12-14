@@ -25,9 +25,8 @@ export function PlatformFooter() {
             <span>ORP Platform</span>
           </div>
           <p className="max-w-sm text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Zero-markup OpenRouter FinOps gateway, outbound secret firewall, and
-            isolated agent runner—run locally on 127.0.0.1:4000 or self-host for
-            teams.
+            Open-source AI control plane for model routing, BYOK vaults, spend governance, and
+            experimental sandbox job orchestration — run locally or self-host.
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
             <a
@@ -81,6 +80,26 @@ export function PlatformFooter() {
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
                   Quickstart &amp; Docs
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
+                  Contributing
+                </a>
+              </li>
+              <li>
+                <a
+                  href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
+                  Security Policy
                 </a>
               </li>
             </ul>

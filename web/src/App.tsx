@@ -1137,7 +1137,7 @@ export function App() {
                   review · awaiting_review · orp-cloud/job-42
                 </div>
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                  Sample sandbox run—sign in to dispatch &amp; approve live PR diffs.
+                  Sample sandbox summary — sign in to queue &amp; review sandbox inspection jobs.
                 </p>
               </div>
             </div>

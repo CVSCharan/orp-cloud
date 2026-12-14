@@ -60,6 +60,10 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "CLI Token" }));
     expect(screen.getByPlaceholderText(/Paste JWT Bearer token/i)).toBeInTheDocument();
+    expect(screen.getByText(/One control plane for your/i)).toBeInTheDocument();
+    expect(screen.getByText("Illustrative preview")).toBeInTheDocument();
+    expect(screen.queryByText(/always-on git automation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/approve live PR diffs/i)).not.toBeInTheDocument();
   });
 
   it("shows SessionRestoreScreen instead of flashing landing page while restoring token", async () => {
