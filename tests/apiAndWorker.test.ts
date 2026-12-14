@@ -852,7 +852,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
       }
       if (mode === "no-usage") {
         return new Response(
-          'data: {"id":"gen-no-usage","model":"openai/gpt-4o-mini","choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n',
+          'data: {broken-json\n\ndata: {"id":"gen-no-usage","model":"openai/gpt-4o-mini","choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n',
           { status: 200, headers: { "Content-Type": "text/event-stream" } },
         );
       }

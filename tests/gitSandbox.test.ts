@@ -64,7 +64,15 @@ describe("GitSandboxExecutor security & isolation", () => {
     };
 
     const res = await executor.run(job);
-    expect(seenCmds[0].slice(0, 5)).toEqual(["git", "clone", "--depth", "1", "--branch"]);
+    expect(seenCmds[0].slice(0, 7)).toEqual([
+      "git",
+      "clone",
+      "-c",
+      "core.hooksPath=/dev/null",
+      "--depth",
+      "1",
+      "--branch",
+    ]);
     expect(seenCmds[1]).toEqual(["git", "checkout", "-b", "orp-cloud/abcdef12"]);
     expect(res.prUrl).toBe("https://github.com/CVSCharan/orp-gateway/compare/main...orp-cloud/abcdef12");
     expect(existsSync(capturedCwd)).toBe(false);

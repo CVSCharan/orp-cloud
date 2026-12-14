@@ -35,7 +35,18 @@ export class DockerSandboxExecutor implements SandboxExecutor {
 
     try {
       const cloneRes = await this.runCmd({
-        cmd: ["git", "clone", "--depth", "1", "--branch", job.branch, safeRepo, workDir],
+        cmd: [
+          "git",
+          "clone",
+          "-c",
+          "core.hooksPath=/dev/null",
+          "--depth",
+          "1",
+          "--branch",
+          job.branch,
+          safeRepo,
+          workDir,
+        ],
         cwd: workDir,
         env: safeEnv,
         timeoutMs: this.timeoutMs,
