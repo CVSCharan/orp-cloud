@@ -141,7 +141,15 @@ export class PostgresRepository implements CloudRepository {
   private readonly db: NodePgDatabase<typeof schema>;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString: normalizePostgresSslUrl(connectionString), max: 10 });
+    this.pool = new Pool({
+      connectionString: normalizePostgresSslUrl(connectionString),
+      max: 10,
+      idleTimeoutMillis: 20_000,
+      connectionTimeoutMillis: 10_000,
+    });
+    this.pool.on("error", (err) => {
+      console.warn("[orp-cloud] pg pool idle client error:", err.message);
+    });
     this.db = drizzle(this.pool, { schema });
   }
 
