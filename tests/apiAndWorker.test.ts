@@ -751,4 +751,34 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(demoBlocked.status).toBe(403);
   });
+
+  it("dispatches non-blocking webhook alerts when processNextJob updates job status", async () => {
+    const repo = new InMemoryRepository();
+    const job = await repo.createJob(
+      "55555555-5555-5555-5555-555555555555",
+      "https://github.com/CVSCharan/orp-cloud",
+      "main",
+      "review",
+      "Run webhook test",
+    );
+
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+      });
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    const updated = await processNextJob(repo, undefined, {
+      webhookUrl: "https://hooks.example.com/orp",
+      fetchImpl: mockFetch,
+    });
+    expect(updated?.id).toBe(job.id);
+    expect(updated?.status).toBe("awaiting_review");
+    expect(calls.length).toBe(1);
+    expect(calls[0]?.url).toBe("https://hooks.example.com/orp");
+    expect(calls[0]?.body.event).toBe("cloud_job_update");
+  });
 });

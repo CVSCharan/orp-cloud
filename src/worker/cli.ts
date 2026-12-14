@@ -13,4 +13,4 @@ const executor =
 console.log(
   `[orp-cloud] Starting Cloud Runner worker (mode=${process.env.ORP_SANDBOX_MODE === "git" ? "git" : "dry-run"})...`,
 );
-await runWorkerLoop(repo, { executor });
+await runWorkerLoop(repo, { executor, webhookUrl: config.alertWebhookUrl || undefined });

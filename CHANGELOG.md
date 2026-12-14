@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Added the **Model Routing (Primary → Fallback)** card in `MemberWorkspace` and wired `sendDemoOrMemberChat` to forward the configured `[primary, secondary, fallback]` array.
 - **Remote Streamable MCP (`POST /mcp`, `src/api/mcp.ts`):**
   - Added Bearer-authenticated JSON-RPC 2.0 MCP server exposing `get_spend`, `queue_cloud_job`, `get_job_status`, and `approve_job` (with `403` demo view-only guards and OpenAPI `/openapi.json` registration).
+- **Cloud Runner Webhook Alerts (`ORP_ALERT_WEBHOOK_URL`, `src/worker/runner.ts`):**
+  - Dispatches non-blocking Slack/Discord-compatible JSON webhook notifications when Cloud Runner jobs transition to `awaiting_review`, `completed`, or `failed`.
 - **3D Hero Routing Lattice (`web/src/components/HeroRoutingCanvas.tsx`):**
   - Lightweight `~2KB` 3D-projected HTML5 `<canvas>` network with live packet pulses, mouse-parallax tilt, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
 - **Antigravity-Style Editorial Footer (`web/src/components/PlatformFooter.tsx`):**

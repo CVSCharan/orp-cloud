@@ -18,6 +18,7 @@ const ConfigSchema = z.object({
   adminEmails: z.string().default(""),
   enableDevLogin: z.coerce.boolean().default(false),
   corsOrigins: z.string().default("http://localhost:5173,https://orp-cloud.vercel.app"),
+  alertWebhookUrl: z.string().default(""),
   port: z.coerce.number().int().min(1).max(65535).default(8080),
 });
 
@@ -45,6 +46,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminEmails: env.ADMIN_EMAILS,
     enableDevLogin: env.ENABLE_DEV_LOGIN,
     corsOrigins: env.CORS_ORIGINS,
+    alertWebhookUrl: env.ORP_ALERT_WEBHOOK_URL,
     port: env.PORT,
   });
 

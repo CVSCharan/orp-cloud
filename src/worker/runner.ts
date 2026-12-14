@@ -18,9 +18,45 @@ export class DryRunSandboxExecutor implements SandboxExecutor {
   }
 }
 
+async function sendJobWebhookAlert(
+  job: CloudJobRecord | null,
+  opts: { webhookUrl?: string; fetchImpl?: typeof fetch },
+): Promise<void> {
+  if (!job || !opts.webhookUrl) return;
+  const fetchFn = opts.fetchImpl ?? fetch;
+  const summary =
+    job.status === "failed"
+      ? `ORP Cloud job ${job.id} failed on ${job.repoUrl}: ${job.errorMessage ?? "unknown error"}`
+      : `ORP Cloud job ${job.id} (${job.mode}) is ${job.status} on ${job.repoUrl}`;
+  try {
+    await fetchFn(opts.webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        text: summary,
+        content: summary,
+        event: "cloud_job_update",
+        job: {
+          id: job.id,
+          status: job.status,
+          mode: job.mode,
+          repo_url: job.repoUrl,
+          branch: job.branch,
+          diff_summary: job.diffSummary,
+          pr_url: job.prUrl,
+          error_message: job.errorMessage,
+        },
+      }),
+    });
+  } catch {
+    // Non-blocking: webhook failures must never roll back job state
+  }
+}
+
 export async function processNextJob(
   repo: CloudRepository,
   executor: SandboxExecutor = new DryRunSandboxExecutor(),
+  opts: { webhookUrl?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<CloudJobRecord | null> {
   const job = await repo.claimNextQueuedJob();
   if (!job) return null;
@@ -28,26 +64,32 @@ export async function processNextJob(
   try {
     const result = await executor.run(job);
     const nextStatus = job.mode === "turbo" ? "completed" : "awaiting_review";
-    return await repo.updateJob(job.id, {
+    const updated = await repo.updateJob(job.id, {
       status: nextStatus,
       diffSummary: result.diffSummary,
       prUrl: result.prUrl,
     });
+    await sendJobWebhookAlert(updated, opts);
+    return updated;
   } catch (err) {
-    return await repo.updateJob(job.id, {
+    const updated = await repo.updateJob(job.id, {
       status: "failed",
       errorMessage: err instanceof Error ? err.message : String(err),
     });
+    await sendJobWebhookAlert(updated, opts);
+    return updated;
   }
 }
 
 export async function runWorkerLoop(
   repo: CloudRepository,
-  opts: { pollIntervalMs?: number; executor?: SandboxExecutor } = {},
+  opts: { pollIntervalMs?: number; executor?: SandboxExecutor; webhookUrl?: string } = {},
 ): Promise<never> {
   const pollMs = opts.pollIntervalMs ?? 2000;
   for (;;) {
-    const processed = await processNextJob(repo, opts.executor);
+    const processed = await processNextJob(repo, opts.executor, {
+      webhookUrl: opts.webhookUrl,
+    });
     if (!processed) {
       await Bun.sleep(pollMs);
     }
