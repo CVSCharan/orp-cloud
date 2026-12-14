@@ -29,18 +29,23 @@ interface DashboardPageProps {
   spendStatus: SpendLoadStatus;
   recentRequests: MemberRequestItem[];
   jobs: CloudJob[];
+  jobsStatus: SpendLoadStatus;
   onNavigate: (route: ConsoleRoute) => void;
   onRefresh: () => void;
 }
 
-function readBrowserRoute(): string[] {
-  if (typeof window === "undefined") return ["openrouter/auto"];
-  const models = [
-    localStorage.getItem("orp_cloud_primary_model")?.trim() || "openrouter/auto",
-    localStorage.getItem("orp_cloud_secondary_model")?.trim() || "",
-    localStorage.getItem("orp_cloud_fallback_model")?.trim() || "",
-  ].filter(Boolean);
-  return Array.from(new Set(models));
+function readBrowserRoute(): { models: string[]; explicitlyConfigured: boolean } {
+  if (typeof window === "undefined") {
+    return { models: ["openrouter/auto"], explicitlyConfigured: false };
+  }
+  const primary = localStorage.getItem("orp_cloud_primary_model")?.trim() || "";
+  const secondary = localStorage.getItem("orp_cloud_secondary_model")?.trim() || "";
+  const fallback = localStorage.getItem("orp_cloud_fallback_model")?.trim() || "";
+  const explicitlyConfigured = Boolean(primary || secondary || fallback);
+  const models = Array.from(
+    new Set([primary || "openrouter/auto", secondary, fallback].filter(Boolean)),
+  );
+  return { models, explicitlyConfigured };
 }
 
 export function DashboardPage({
@@ -51,6 +56,7 @@ export function DashboardPage({
   spendStatus,
   recentRequests,
   jobs,
+  jobsStatus,
   onNavigate,
   onRefresh,
 }: DashboardPageProps) {
@@ -58,7 +64,7 @@ export function DashboardPage({
     return <WorkspacePageSkeleton />;
   }
 
-  const routeModels = readBrowserRoute();
+  const { models: routeModels, explicitlyConfigured: routeConfigured } = readBrowserRoute();
   const primaryModel = routeModels[0] ?? "openrouter/auto";
   const pct =
     spendStatus === "ready" && spendUsd !== null && capUsd !== null && capUsd > 0
@@ -79,10 +85,10 @@ export function DashboardPage({
       cta: authMe.has_byok_key ? "Manage key" : "Configure BYOK",
     },
     {
-      done: routeModels.length > 0,
+      done: routeConfigured,
       label: "Review browser-local Primary -> Fallback model route",
       route: "byok" as ConsoleRoute,
-      cta: "Configure routing",
+      cta: routeConfigured ? "Edit routing" : "Configure routing",
     },
     {
       done: recentRequests.length > 0,
@@ -235,8 +241,20 @@ export function DashboardPage({
               Quick Actions
             </h2>
             <StatusIndicator
-              tone={apiConnected ? "success" : "neutral"}
-              label={apiConnected ? "API Ready" : "Checking API"}
+              tone={
+                apiConnected === true
+                  ? "success"
+                  : apiConnected === false
+                    ? "error"
+                    : "neutral"
+              }
+              label={
+                apiConnected === true
+                  ? "API Ready"
+                  : apiConnected === false
+                    ? "API Unavailable"
+                    : "Checking API"
+              }
             />
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -292,11 +310,32 @@ export function DashboardPage({
             </h2>
             <StatusIndicator tone="warning" label="Experimental" />
           </div>
-          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-            {jobs.length === 0
-              ? "No sandbox inspection jobs queued yet."
-              : `${jobs.length} total job${jobs.length === 1 ? "" : "s"} (${activeJobs.length} active or awaiting review).`}
-          </p>
+          {jobsStatus === "loading" && (
+            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              Loading sandbox jobs…
+            </p>
+          )}
+          {jobsStatus === "error" && (
+            <div className="mt-2 space-y-2">
+              <p className="text-xs text-rose-600 dark:text-rose-400">
+                Cloud Runner job status unavailable.
+              </p>
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-500/10 dark:text-rose-300"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {jobsStatus === "ready" && (
+            <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
+              {jobs.length === 0
+                ? "No sandbox inspection jobs queued yet."
+                : `${jobs.length} total job${jobs.length === 1 ? "" : "s"} (${activeJobs.length} active or awaiting review).`}
+            </p>
+          )}
           <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
             Sandbox repository inspection only — autonomous code edits &amp; PR creation are not yet
             implemented.

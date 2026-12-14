@@ -115,6 +115,7 @@ export function App() {
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [jobs, setJobs] = useState<CloudJob[]>([]);
+  const [jobsStatus, setJobsStatus] = useState<SpendLoadStatus>("loading");
   const [spendUsd, setSpendUsd] = useState<number | null>(null);
   const [capUsd, setCapUsd] = useState<number | null>(null);
   const [spendStatus, setSpendStatus] = useState<SpendLoadStatus>("loading");
@@ -255,7 +256,10 @@ export function App() {
             if (jobsRes.ok) {
               const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
               if (seq !== refreshSeqRef.current) return;
-              setJobs(jb.jobs);
+              setJobs(Array.isArray(jb.jobs) ? jb.jobs : []);
+              setJobsStatus("ready");
+            } else {
+              setJobsStatus("error");
             }
 
             if (me.role === "admin") {
@@ -673,6 +677,7 @@ export function App() {
     setAuthStatus("unauthenticated");
     setAdminOverview(null);
     setJobs([]);
+    setJobsStatus("loading");
     setSpendUsd(null);
     setCapUsd(null);
     setSpendStatus("loading");
@@ -747,6 +752,7 @@ export function App() {
               spendStatus={spendStatus}
               recentRequests={recentRequests}
               jobs={jobs}
+              jobsStatus={jobsStatus}
               onNavigate={navigateConsole}
               onRefresh={() => void refreshState()}
             />

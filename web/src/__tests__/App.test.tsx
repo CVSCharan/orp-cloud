@@ -430,6 +430,49 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     expect(screen.getByText("Recent Requests (last 25)")).toBeInTheDocument();
     expect(screen.getByText("No recent requests")).toBeInTheDocument();
     expect(screen.getByText("Experimental")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Configure routing" })).toBeInTheDocument();
+    window.location.hash = "";
+  });
+
+  it("shows Cloud Runner unavailable state when /api/jobs fails on Dashboard", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/dashboard";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: true,
+              key_prefix: "sk-or-v1-...1234",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          return new Response(
+            JSON.stringify({ monthly_spend_usd: 0.5, monthly_cap_usd: 15, recent_requests: [] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/jobs")) {
+          return new Response(JSON.stringify({ detail: "Jobs unavailable" }), { status: 500 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Cloud Runner job status unavailable.")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("No sandbox inspection jobs queued yet.")).not.toBeInTheDocument();
     window.location.hash = "";
   });
 });
