@@ -120,12 +120,28 @@ export interface CloudRepository {
   ): Promise<CloudJobRecord | null>;
 }
 
+/** Normalize legacy pg sslmode aliases to verify-full to avoid pg-connection-string deprecation warnings. */
+export function normalizePostgresSslUrl(connectionString: string): string {
+  try {
+    const parsed = new URL(connectionString);
+    const sslmode = parsed.searchParams.get("sslmode");
+    const libpq = parsed.searchParams.get("uselibpqcompat");
+    if (!libpq && sslmode && ["prefer", "require", "verify-ca"].includes(sslmode.toLowerCase())) {
+      parsed.searchParams.set("sslmode", "verify-full");
+      return parsed.toString();
+    }
+    return connectionString;
+  } catch {
+    return connectionString;
+  }
+}
+
 export class PostgresRepository implements CloudRepository {
   private readonly pool: Pool;
   private readonly db: NodePgDatabase<typeof schema>;
 
   constructor(connectionString: string) {
-    this.pool = new Pool({ connectionString, max: 10 });
+    this.pool = new Pool({ connectionString: normalizePostgresSslUrl(connectionString), max: 10 });
     this.db = drizzle(this.pool, { schema });
   }
 
