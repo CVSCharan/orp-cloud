@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
+import { handleMcpRequest } from "./mcp";
 import type { AppConfig } from "../config";
 import type { CloudJobRecord, CloudRepository } from "../db/repository";
 import {
@@ -773,6 +774,17 @@ export function createApp(deps: {
       });
     },
   );
+
+  app.post("/mcp", async (c) => {
+    const actor = c.get("actor");
+    if (!requireAuth(actor)) {
+      return c.json(
+        { jsonrpc: "2.0", id: null, error: { code: -32001, message: "Authentication required." } },
+        401,
+      );
+    }
+    return handleMcpRequest(c, { repo, actor });
+  });
 
   return app;
 }

@@ -9,6 +9,7 @@ Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox run
 - **API Landing & Interactive Docs:** `GET /` (content-negotiated branded status page or JSON), `GET /openapi.json` (OpenAPI 3.1), and `GET /docs` (open-source **Scalar** API Reference).
 - **Demo Sandbox (`POST /api/auth/demo-login`):** Issues `1h` stateless `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
 - **Primary / Secondary / Fallback Routing (`POST /v1/chat/completions`):** Authenticated members can configure up to 3 models (`models` + `route: "fallback"`) in **Member Workspace** for automatic upstream failover.
+- **Remote MCP Server (`POST /mcp`):** Bearer-authenticated JSON-RPC 2.0 endpoint exposing `get_spend`, `queue_cloud_job`, `get_job_status`, and `approve_job` for Cursor, Claude Code, and Antigravity.
 
 ## Quick Start
 ```bash

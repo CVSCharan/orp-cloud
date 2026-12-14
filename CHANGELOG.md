@@ -25,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Primary / Secondary / Fallback Model Routing (`src/api/app.ts`, `web/src/components/MemberWorkspace.tsx`, `web/src/App.tsx`):**
   - `POST /v1/chat/completions` now accepts `models?: string[]` (`1–3` items) and `route: "fallback"` for authenticated non-demo users.
   - Added the **Model Routing (Primary → Fallback)** card in `MemberWorkspace` and wired `sendDemoOrMemberChat` to forward the configured `[primary, secondary, fallback]` array.
+- **Remote Streamable MCP (`POST /mcp`, `src/api/mcp.ts`):**
+  - Added Bearer-authenticated JSON-RPC 2.0 MCP server exposing `get_spend`, `queue_cloud_job`, `get_job_status`, and `approve_job` (with `403` demo view-only guards and OpenAPI `/openapi.json` registration).
 - **3D Hero Routing Lattice (`web/src/components/HeroRoutingCanvas.tsx`):**
   - Lightweight `~2KB` 3D-projected HTML5 `<canvas>` network with live packet pulses, mouse-parallax tilt, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
 - **Antigravity-Style Editorial Footer (`web/src/components/PlatformFooter.tsx`):**

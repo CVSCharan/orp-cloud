@@ -629,4 +629,126 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(badRes.status).toBe(400);
   });
+
+  it("handles remote MCP JSON-RPC initialize, tools/list, and Cloud Runner tools on POST /mcp", async () => {
+    const repo = new InMemoryRepository();
+    const cfg = makeConfig();
+    const app = createApp({ repo, config: cfg });
+
+    // Unauthenticated rejected
+    const unauth = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
+    expect(unauth.status).toBe(401);
+
+    const memberToken = await createAccessToken({
+      userId: "33333333-3333-3333-3333-333333333333",
+      email: "mcp@orp.cloud",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    const headers = {
+      Authorization: `Bearer ${memberToken}`,
+      "Content-Type": "application/json",
+    };
+
+    const initRes = await app.request("/mcp", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
+    expect(initRes.status).toBe(200);
+    expect((await initRes.json()).result.serverInfo.name).toBe("orp-cloud-mcp");
+
+    const listRes = await app.request("/mcp", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    });
+    expect(listRes.status).toBe(200);
+    const toolNames = ((await listRes.json()).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(toolNames).toEqual(["get_spend", "queue_cloud_job", "get_job_status", "approve_job"]);
+
+    const spendRes = await app.request("/mcp", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "get_spend", arguments: {} },
+      }),
+    });
+    expect(spendRes.status).toBe(200);
+
+    const queueRes = await app.request("/mcp", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "queue_cloud_job",
+          arguments: {
+            repo_url: "https://github.com/CVSCharan/orp-cloud",
+            branch: "main",
+            mode: "review",
+            prompt: "Add unit tests for MCP",
+          },
+        },
+      }),
+    });
+    expect(queueRes.status).toBe(200);
+    const queued = JSON.parse((await queueRes.json()).result.content[0].text) as { id: string; status: string };
+    expect(queued.status).toBe("queued");
+
+    // Simulate job awaiting_review then approve via MCP
+    await repo.updateJob(queued.id, {
+      status: "awaiting_review",
+      diffSummary: "1 file changed",
+      prUrl: "https://github.com/CVSCharan/orp-cloud/compare/main...orp-cloud",
+    });
+
+    const approveRes = await app.request("/mcp", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: { name: "approve_job", arguments: { job_id: queued.id } },
+      }),
+    });
+    expect(approveRes.status).toBe(200);
+    const approved = JSON.parse((await approveRes.json()).result.content[0].text) as { status: string };
+    expect(approved.status).toBe("completed");
+
+    // Demo role blocked from mutating jobs via MCP
+    const demoToken = await createAccessToken({
+      userId: "44444444-4444-4444-4444-444444444444",
+      email: "demo@orp.cloud",
+      role: "demo",
+      jwtSecret: cfg.jwtSecret,
+    });
+    const demoBlocked = await app.request("/mcp", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${demoToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 6,
+        method: "tools/call",
+        params: {
+          name: "queue_cloud_job",
+          arguments: {
+            repo_url: "https://github.com/CVSCharan/orp-cloud",
+            prompt: "Should fail for demo",
+          },
+        },
+      }),
+    });
+    expect(demoBlocked.status).toBe(403);
+  });
 });

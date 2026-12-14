@@ -166,6 +166,17 @@ export function buildOpenApiSpec(serverUrl: string) {
           responses: { "200": { description: "text/event-stream" } },
         },
       },
+      "/mcp": {
+        post: {
+          summary: "Remote Streamable MCP JSON-RPC 2.0 endpoint (get_spend, queue_cloud_job, get_job_status, approve_job)",
+          tags: ["MCP"],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            "200": { description: "JSON-RPC 2.0 MCP response" },
+            "401": { description: "Authentication required" },
+          },
+        },
+      },
     },
   };
 }
@@ -269,6 +280,7 @@ export function renderApiLandingHtml(opts: { dbOk: boolean; consoleUrl: string }
       <div class="route"><span><span class="method">POST</span>/api/auth/demo-login</span><span class="desc">View-only demo JWT (1/1 IP+Device)</span></div>
       <div class="route"><span><span class="method">POST</span>/v1/chat/completions</span><span class="desc">OpenAI-compatible OpenRouter proxy</span></div>
       <div class="route"><span><span class="method">GET</span>/api/jobs</span><span class="desc">Tenant Cloud Runner queue &amp; SSE</span></div>
+      <div class="route"><span><span class="method">POST</span>/mcp</span><span class="desc">Remote MCP JSON-RPC 2.0 server</span></div>
     </div>
   </main>
 </body>
