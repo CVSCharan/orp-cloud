@@ -8,6 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Console AppShell & Focused Routes (`v0.2.1` P0.1–P0.4):**
+  - Persistent `240px` desktop sidebar, mobile slide-over drawer (`Escape`, `Tab` focus trap, background scroll lock, focus restoration), sticky topbar (`API Connected` / `Offline` + `Refreshing…`), and `tokens.css` design tokens.
+  - Dedicated lazy-loaded route modules: `DashboardPage` (`#/dashboard`), `PlaygroundPage` (`#/playground`), `UsagePage` (`#/usage`), `ByokPage` (`#/byok`), `ConnectionsPage` (`#/connections`), `RunnerPage` (`#/runner`), and admin-only `AdminPanel` (`#/admin`).
+  - Layout-preserving `Skeleton` / `SessionRestoreScreen`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `Toast`, `MetricCard`, and `StatusIndicator` primitives.
+  - Public homepage SEO (`og:image` `1200×630`, `robots.txt`, `sitemap.xml`, canonical URL) and open-source trust section (`orp-gateway` / `orp-cloud`, `MIT`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`).
+
+### Changed & Fixed
+- **Auth State Machine & RBAC Scoping (`web/src/App.tsx`):**
+  - Explicit `initializing -> authenticated | unauthenticated | offline` state machine prevents landing-page flash on token restore and handles `401` expiry and offline recovery cleanly.
+  - Gated `GET /api/admin/overview` strictly behind `me.role === "admin"`, fixed `#/admin` deep-link restoration after auth hydration, and eliminated a `refreshState` dependency loop using `authMeRef`.
+- **Independent Resource States & Checked Mutations (`web/src/App.tsx`, `UsagePage.tsx`, `DashboardPage.tsx`):**
+  - Isolated `/api/spend` and `/api/jobs` via `Promise.allSettled` with independent `loading | ready | error` states and `Retry` recovery; guarded `UsagePage` empty state on `spendStatus === "ready"`.
+  - Checked `res.ok` + network failures before confirming mutations (fixing `deleteByokKey()` and all console actions).
+- **Homepage Accuracy (`web/src/components/LandingSections.tsx`, `PlatformFooter.tsx`):**
+  - Repositioned ORP as an open-source AI control plane (`orp-gateway` local vs. `orp-cloud` self-hosted), marked Cloud Runner `Experimental`, marked Master Brain preview `Illustrative preview`, moved shipped `Remote MCP` out of Roadmap, and removed overclaimed PR/always-on copy.
+- **Remediation Tracking:** Added [docs/remediation-audit.md](./docs/remediation-audit.md) covering P1 backend security, atomic budget reservations, SEO architecture, and CI/CD hardening.
+
 ## [0.2.0] - 2026-12-14
 
 ### Security
