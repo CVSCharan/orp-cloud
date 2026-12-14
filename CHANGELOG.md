@@ -16,8 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Durable Postgres JWT Revocation (`drizzle/0001_revoked_tokens.sql`):**
   - `POST /api/auth/logout` persists revoked `jti`s in `revoked_tokens`.
   - Admin accounts retain access to their own Member Workspace.
-- **Forced Postgres Row-Level Security (`drizzle/0002_force_rls.sql`, `src/db/repository.ts`):**
-  - Enabled `FORCE ROW LEVEL SECURITY` on `user_keys`, `requests`, and `cloud_jobs` so RLS applies even to table-owner connections, paired with transaction-scoped `withSystemBypass()` (`app.bypass_rls = 'on'`) for admin telemetry and worker job claiming.
+- **Forced Postgres Row-Level Security (`drizzle/0002_force_rls.sql`, `scripts/applyRls.ts`, `src/db/repository.ts`):**
+  - Enabled and forced RLS (`ENABLE` + `FORCE ROW LEVEL SECURITY`) on `user_keys`, `requests`, and `cloud_jobs`, paired with `withSystemBypass()` (`app.bypass_rls = 'on'`) and `db:migrate` automation (`drizzle-kit push && bun run scripts/applyRls.ts`).
+  - Verified live Neon isolation using a dedicated `NOBYPASSRLS` runtime role (`orp_app`).
+- **Demo Quota Rollback (`src/api/app.ts`, `src/db/repository.ts`):**
+  - Checks `DEMO_OPENROUTER_API_KEY` and `DEMO_DAILY_CAP_USD` before reserving demo quota, and rolls back `ipHash`/`deviceHash` counts on upstream failures.
+- **Sandbox & Serverless DB Hardening (`src/worker/`, `src/db/repository.ts`):**
+  - Disabled git hooks during sandbox clones (`-c core.hooksPath=/dev/null`) and added `pg.Pool` idle error handling for Neon serverless connections.
 
 ### Added
 - **API Landing, OpenAPI 3.1 & Scalar Docs (`src/api/docs.ts`, `src/api/app.ts`):**

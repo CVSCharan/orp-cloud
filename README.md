@@ -66,7 +66,7 @@ orp-cloud approve <job-id>
 ## Testing & Verification
 ```bash
 npm run build        # tsc --noEmit
-bun test tests/      # 22 backend, security, sandbox & CLI tests
+bun test tests/      # 23 backend, security, sandbox & CLI tests
 cd web && bun install && bun run lint && bun run test && bun run build && bun run test:e2e
 ```
 
