@@ -12,7 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Security
 - **GitHub OAuth CSRF `state`, Replay Protection & Verified Email (`src/security/auth.ts`, `src/api/app.ts`):**
-  - `GET /api/auth/github` now generates a signed, single-use 10-minute HS256 `state` token bound to an `HttpOnly` `orp_oauth_state` cookie for browser flows, and `/api/auth/github/callback` resolves the user's verified primary email via `GET /user/emails`.
+  - `GET /api/auth/github` generates a signed, single-use 10-minute HS256 `state` token bound to an `HttpOnly` `orp_oauth_state` cookie for browser flows, and `/api/auth/github/callback` gates `ADMIN_EMAILS` strictly on a positively verified email from `GET /user/emails`.
+- **CLI Loopback OAuth Hardening (`src/cli/main.ts`):**
+  - `orp-cloud login` binds a per-session `cli_nonce`, scrubs `?token=` from the URL bar, flushes a branded confirmation card, and serves `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and `X-Content-Type-Options: nosniff`.
 - **Admin `PATCH` CORS (`src/api/app.ts`):**
   - Added `PATCH` to CORS `allowMethods` so cross-origin Admin user role/cap updates work from the Vercel frontend.
 - **Gated Demo User Flow (`POST /api/auth/demo-login`):**
@@ -71,7 +73,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Live Demo Free-Tier Routing, Token Cap & Ledger FK (`src/api/app.ts`):**
   - Routed default `demo` requests (`openrouter/auto`) through `openrouter/free` with `max_tokens` capped at `512` to prevent `402` credit-window errors on capped demo keys.
   - Logged `demo` requests with `userId: null` so they satisfy the `requests.user_id` foreign key and feed `getDemoDailySpendUsd()`.
-- **SSE Streaming FinOps Metering (`src/api/app.ts`):**
+- **OpenRouter Fallback Meta-Router Guard (`src/api/app.ts`, `web/src/components/MemberWorkspace.tsx`):**
+  - Strips `openrouter/*` meta-routers when concrete models are present in `models` so OpenRouter never returns `400` on mixed fallback arrays, and updates default Member routing models to concrete models.
   - `POST /v1/chat/completions` now sets `stream_options: { include_usage: true }` and meters `promptTokens`, `completionTokens`, `cachedTokens`, `costUsd`, and `generationId` from upstream SSE `usage` chunks in real time.
 - **Postgres SSL Mode Normalization (`src/db/repository.ts`):**
   - Added `normalizePostgresSslUrl` to rewrite legacy `sslmode=prefer|require|verify-ca` aliases to `verify-full` and silence `pg-connection-string` startup warnings.
