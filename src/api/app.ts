@@ -487,7 +487,10 @@ export function createApp(deps: {
 
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
     const upstreamBody: Record<string, unknown> = {
-      model: payload.models?.[0] ?? payload.model,
+      model:
+        demoQuotaReserved && payload.model === "openrouter/auto"
+          ? "openrouter/free"
+          : (payload.models?.[0] ?? payload.model),
       messages: cleanMessages,
       stream: payload.stream,
     };
