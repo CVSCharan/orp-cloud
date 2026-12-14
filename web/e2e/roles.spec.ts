@@ -48,6 +48,10 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
 
     await page.goto(`/#token=${encodeURIComponent(memberToken)}`);
 
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.getByText("Complete workspace setup")).toBeVisible();
+    await page.getByRole("link", { name: "BYOK & Routing" }).click();
+
     await expect(page.getByText("BYOK Vault (AES-256-GCM)")).toBeVisible();
     await page.getByPlaceholder("sk-or-v1-...").fill("sk-or-v1-membersecret1234567890");
     await page.getByRole("button", { name: /Encrypt & Save Key/i }).click();
@@ -89,5 +93,40 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
     await expect(page.getByText("Users & Monthly Caps")).toBeVisible();
     await page.getByRole("button", { name: "+$10 Cap" }).first().click();
     await expect(page.getByText(/Updated user/i)).toBeVisible();
+  });
+
+  test("Admin opens #/admin directly and reaches AdminPanel after authentication", async ({
+    page,
+  }) => {
+    const adminToken = signJwt({
+      sub: "99999999-9999-9999-9999-999999999999",
+      email: "admin@orp.cloud",
+      role: "admin",
+    });
+
+    await page.addInitScript((tok) => {
+      localStorage.setItem("orp_cloud_jwt", tok);
+    }, adminToken);
+
+    await page.goto("/#/admin");
+    await expect(page).toHaveURL(/#\/admin$/);
+    await expect(page.getByRole("heading", { name: "Admin" })).toBeVisible();
+    await expect(page.getByText("Demo Pool Spend")).toBeVisible();
+  });
+
+  test("Member opens #/admin directly and is redirected to Dashboard", async ({ page }) => {
+    const memberToken = signJwt({
+      sub: "11111111-1111-1111-1111-111111111111",
+      email: "member@orp.cloud",
+      role: "member",
+    });
+
+    await page.addInitScript((tok) => {
+      localStorage.setItem("orp_cloud_jwt", tok);
+    }, memberToken);
+
+    await page.goto("/#/admin");
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
   });
 });

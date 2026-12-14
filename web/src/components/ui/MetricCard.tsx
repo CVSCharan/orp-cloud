@@ -21,8 +21,8 @@ export function MetricCard({
         <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">{label}</span>
         {badge}
       </div>
-      <div className="mt-2 flex items-baseline gap-2">
-        <span className="font-mono text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+      <div className="mt-2 flex min-w-0 flex-wrap items-baseline gap-2">
+        <span className="max-w-full truncate font-mono text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
           {value}
         </span>
         {subtitle && (

@@ -22,6 +22,9 @@ import type {
   RoleView,
 } from "./types";
 
+const DashboardPage = lazy(() =>
+  import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })),
+);
 const MemberWorkspace = lazy(() =>
   import("./components/MemberWorkspace").then((m) => ({ default: m.MemberWorkspace })),
 );
@@ -726,7 +729,19 @@ export function App() {
         }
       >
         <Suspense fallback={<WorkspacePageSkeleton />}>
-          {activeRoute === "admin" && isAdmin ? (
+          {activeRoute === "dashboard" ? (
+            <DashboardPage
+              authMe={authMe}
+              apiConnected={apiConnected}
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              spendStatus={spendStatus}
+              recentRequests={recentRequests}
+              jobs={jobs}
+              onNavigate={navigateConsole}
+              onRefresh={() => void refreshState()}
+            />
+          ) : activeRoute === "admin" && isAdmin ? (
             <AdminPanel
               adminOverview={adminOverview}
               resetDemoIp={resetDemoIp}

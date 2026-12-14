@@ -193,6 +193,7 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
 
   it("never reports BYOK removal success when DELETE /api/keys fails", async () => {
     localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/byok";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -386,5 +387,49 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
       expect(screen.queryByRole("dialog", { name: "Console navigation" })).not.toBeInTheDocument();
     });
     expect(document.body.style.overflow).toBe("");
+  });
+
+  it("renders Dashboard with onboarding, real metrics, and empty recent activity", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    window.location.hash = "#/dashboard";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: false,
+              key_prefix: null,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          return new Response(
+            JSON.stringify({ monthly_spend_usd: 1.25, monthly_cap_usd: 15, recent_requests: [] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/jobs")) {
+          return new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Complete workspace setup")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Recent Requests (last 25)")).toBeInTheDocument();
+    expect(screen.getByText("No recent requests")).toBeInTheDocument();
+    expect(screen.getByText("Experimental")).toBeInTheDocument();
+    window.location.hash = "";
   });
 });
