@@ -564,21 +564,38 @@ export function createApp(deps: {
         });
       };
 
-      const meterStream = new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          controller.enqueue(chunk);
-          sseBuffer += decoder.decode(chunk, { stream: true });
-          const lines = sseBuffer.split("\n");
-          sseBuffer = lines.pop() ?? "";
-          for (const line of lines) parseSseLine(line);
+      const reader = upstreamRes.body.getReader();
+      let cancelled = false;
+      const responseBody = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (cancelled) return;
+            if (done) {
+              if (sseBuffer) parseSseLine(sseBuffer);
+              await flushLog("ok");
+              controller.close();
+              return;
+            }
+            controller.enqueue(value);
+            sseBuffer += decoder.decode(value, { stream: true });
+            const lines = sseBuffer.split("\n");
+            sseBuffer = lines.pop() ?? "";
+            for (const line of lines) parseSseLine(line);
+          } catch (err) {
+            if (cancelled) return;
+            if (sseBuffer) parseSseLine(sseBuffer);
+            await flushLog("stream_error");
+            controller.error(err);
+          }
         },
-        async flush() {
+        async cancel() {
+          cancelled = true;
           if (sseBuffer) parseSseLine(sseBuffer);
-          await flushLog("ok");
+          await reader.cancel().catch(() => {});
+          await flushLog("aborted");
         },
       });
-
-      const responseBody = upstreamRes.body.pipeThrough(meterStream);
       return new Response(responseBody, {
         status: 200,
         headers: {

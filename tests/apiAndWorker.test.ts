@@ -840,4 +840,95 @@ describe("ORP Cloud Control Plane & Worker", () => {
       cost_usd: 0.0042,
     });
   });
+
+  it("logs interrupted/aborted and missing-usage SSE streams cleanly without losing records", async () => {
+    const repo = new InMemoryRepository();
+    const cfg = makeConfig();
+    let mode: "no-usage" | "abort" | "upstream-err" = "no-usage";
+
+    const mockFetch = (async () => {
+      if (mode === "upstream-err") {
+        return new Response("upstream bad gateway", { status: 502 });
+      }
+      if (mode === "no-usage") {
+        return new Response(
+          'data: {"id":"gen-no-usage","model":"openai/gpt-4o-mini","choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n',
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'data: {"id":"gen-abort","model":"openai/gpt-4o-mini","choices":[{"delta":{"content":"Part"}}]}\n\n',
+            ),
+          );
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+
+    const app = createApp({ repo, config: cfg, fetchImpl: mockFetch });
+    const token = await createAccessToken({
+      userId: "77777777-7777-7777-7777-777777777777",
+      email: "edge-stream@orp.cloud",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    await app.request("/api/keys", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: "sk-or-v1-edge-stream-123456" }),
+    });
+
+    // 1. Missing usage chunk
+    const noUsageRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        stream: true,
+        messages: [{ role: "user", content: "No usage" }],
+      }),
+    });
+    expect(noUsageRes.status).toBe(200);
+    await noUsageRes.text();
+
+    // 2. Client disconnect / abort mid-stream
+    mode = "abort";
+    const abortRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        stream: true,
+        messages: [{ role: "user", content: "Abort me" }],
+      }),
+    });
+    const r = abortRes.body!.getReader();
+    await r.read();
+    await r.cancel();
+
+    // 3. Upstream error propagates status cleanly
+    mode = "upstream-err";
+    const errRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        stream: true,
+        messages: [{ role: "user", content: "Fail" }],
+      }),
+    });
+    expect(errRes.status).toBe(502);
+
+    const spendRes = await app.request("/api/spend", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const spend = await spendRes.json();
+    expect(spend.recent_requests.length).toBe(2);
+    const statuses = (spend.recent_requests as Array<{ status: string }>).map((x) => x.status);
+    expect(statuses).toContain("ok");
+    expect(statuses).toContain("aborted");
+  });
 });

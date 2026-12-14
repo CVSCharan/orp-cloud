@@ -2,6 +2,10 @@
 -- while permitting explicit transaction-scoped system bypass (`app.bypass_rls = 'on'`)
 -- for admin telemetry and worker job claiming.
 
+ALTER TABLE user_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE cloud_jobs ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE user_keys FORCE ROW LEVEL SECURITY;
 ALTER TABLE requests FORCE ROW LEVEL SECURITY;
 ALTER TABLE cloud_jobs FORCE ROW LEVEL SECURITY;
