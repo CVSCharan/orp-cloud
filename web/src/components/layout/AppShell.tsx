@@ -8,6 +8,7 @@ import { MobileDrawer } from "./MobileDrawer";
 import { PageContainer } from "./PageContainer";
 import { PageHeader } from "./PageHeader";
 import { Sidebar } from "./Sidebar";
+import type { SpendLoadStatus } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
 export function AppShell({
@@ -16,6 +17,7 @@ export function AppShell({
   authMe,
   spendUsd,
   capUsd,
+  spendStatus,
   apiConnected,
   isRefreshing,
   theme,
@@ -30,8 +32,9 @@ export function AppShell({
   activeRoute: ConsoleRoute;
   onNavigate: (route: ConsoleRoute) => void;
   authMe: AuthMeState;
-  spendUsd: number;
-  capUsd: number;
+  spendUsd: number | null;
+  capUsd: number | null;
+  spendStatus: SpendLoadStatus;
   apiConnected: boolean | null;
   isRefreshing: boolean;
   theme: "dark" | "light";
@@ -55,6 +58,7 @@ export function AppShell({
         authMe={authMe}
         spendUsd={spendUsd}
         capUsd={capUsd}
+        spendStatus={spendStatus}
         onSignOut={onSignOut}
       />
 
@@ -67,6 +71,7 @@ export function AppShell({
         authMe={authMe}
         spendUsd={spendUsd}
         capUsd={capUsd}
+        spendStatus={spendStatus}
         onSignOut={onSignOut}
       />
 

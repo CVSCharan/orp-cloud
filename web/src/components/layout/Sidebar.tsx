@@ -24,19 +24,23 @@ const ROUTE_ICONS: Record<ConsoleRoute, ReactNode> = {
   admin: <Shield className="h-4 w-4" />,
 };
 
+export type SpendLoadStatus = "loading" | "ready" | "error";
+
 export function SidebarContent({
   activeRoute,
   onNavigate,
   authMe,
   spendUsd,
   capUsd,
+  spendStatus,
   onSignOut,
 }: {
   activeRoute: ConsoleRoute;
   onNavigate: (route: ConsoleRoute) => void;
   authMe: AuthMeState;
-  spendUsd: number;
-  capUsd: number;
+  spendUsd: number | null;
+  capUsd: number | null;
+  spendStatus: SpendLoadStatus;
   onSignOut: () => void;
 }) {
   const workspaceRoutes = CONSOLE_ROUTES.filter((r) => r.group === "WORKSPACE");
@@ -44,7 +48,10 @@ export function SidebarContent({
     authMe.role === "admin"
       ? CONSOLE_ROUTES.filter((r) => r.group === "ADMINISTRATION")
       : [];
-  const pct = capUsd > 0 ? Math.min(100, Math.round((spendUsd / capUsd) * 100)) : 0;
+  const pct =
+    spendStatus === "ready" && spendUsd !== null && capUsd !== null && capUsd > 0
+      ? Math.min(100, Math.round((spendUsd / capUsd) * 100))
+      : 0;
 
   return (
     <div className="flex h-full flex-col bg-white dark:bg-zinc-950">
@@ -138,16 +145,33 @@ export function SidebarContent({
             />
           </div>
           <div className="mt-2.5">
-            <div className="flex items-center justify-between font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-              <span>${(spendUsd ?? 0).toFixed(4)}</span>
-              <span>/ ${(capUsd ?? 15).toFixed(2)}</span>
-            </div>
-            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-              <div
-                className={`h-full rounded-full ${pct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+            {spendStatus === "loading" && (
+              <div className="space-y-1.5" role="status" aria-label="Loading usage">
+                <span className="block font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                  Loading usage…
+                </span>
+                <div className="h-1.5 w-full animate-pulse motion-reduce:animate-none rounded-full bg-zinc-200 dark:bg-zinc-800" />
+              </div>
+            )}
+            {spendStatus === "error" && (
+              <div className="font-mono text-[10px] text-amber-600 dark:text-amber-400">
+                Usage unavailable
+              </div>
+            )}
+            {spendStatus === "ready" && spendUsd !== null && capUsd !== null && (
+              <>
+                <div className="flex items-center justify-between font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+                  <span>${spendUsd.toFixed(4)}</span>
+                  <span>/ ${capUsd.toFixed(2)}</span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                  <div
+                    className={`h-full rounded-full ${pct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -167,8 +191,9 @@ export function Sidebar(props: {
   activeRoute: ConsoleRoute;
   onNavigate: (route: ConsoleRoute) => void;
   authMe: AuthMeState;
-  spendUsd: number;
-  capUsd: number;
+  spendUsd: number | null;
+  capUsd: number | null;
+  spendStatus: SpendLoadStatus;
   onSignOut: () => void;
 }) {
   return (

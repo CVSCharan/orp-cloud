@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 
@@ -233,5 +233,154 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
       expect(screen.getByText("Vault unavailable")).toBeInTheDocument();
     });
     expect(screen.queryByText("BYOK key removed")).not.toBeInTheDocument();
+  });
+
+  it("restores #/admin deep link directly for admin users after auth hydration", async () => {
+    localStorage.setItem("orp_cloud_jwt", "admin.jwt.token");
+    window.location.hash = "#/admin";
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-adm",
+              email: "admin@orp.cloud",
+              role: "admin",
+              has_byok_key: true,
+              key_prefix: "sk-or-v1-...9999",
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          return new Response(
+            JSON.stringify({ monthly_spend_usd: 2.45, monthly_cap_usd: 15, recent_requests: [] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/jobs")) {
+          return new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+        }
+        if (url.endsWith("/api/admin/overview")) {
+          return new Response(
+            JSON.stringify({
+              demo_daily_spend_usd: 0,
+              demo_daily_cap_usd: 1,
+              demo_quotas: [],
+              users: [],
+              jobs: [],
+              recent_requests: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Admin" })).toBeInTheDocument();
+    });
+    expect(within(screen.getByRole("complementary")).getByText("$2.4500")).toBeInTheDocument();
+    window.location.hash = "";
+  });
+
+  it("shows Loading usage then Usage unavailable when /api/spend fails", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    let resolveSpend!: (res: Response) => void;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                authenticated: true,
+                user_id: "u-mem",
+                email: "member@orp.cloud",
+                role: "member",
+                has_byok_key: false,
+                key_prefix: null,
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          return new Promise<Response>((resolve) => {
+            resolveSpend = resolve;
+          });
+        }
+        if (url.endsWith("/api/jobs")) {
+          return Promise.resolve(new Response(JSON.stringify({ jobs: [] }), { status: 200 }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({}), { status: 200 }));
+      }),
+    );
+
+    render(<App />);
+    const sidebar = await screen.findByRole("complementary");
+    await waitFor(() => {
+      expect(within(sidebar).getByText("Loading usage…")).toBeInTheDocument();
+    });
+    expect(within(sidebar).queryByText("$0.0000")).not.toBeInTheDocument();
+
+    resolveSpend(new Response(JSON.stringify({ detail: "Spend DB error" }), { status: 500 }));
+    await waitFor(() => {
+      expect(within(sidebar).getByText("Usage unavailable")).toBeInTheDocument();
+    });
+  });
+
+  it("locks body scroll and closes MobileDrawer on Escape", async () => {
+    localStorage.setItem("orp_cloud_jwt", "member.jwt.token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              user_id: "u-mem",
+              email: "member@orp.cloud",
+              role: "member",
+              has_byok_key: false,
+              key_prefix: null,
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/spend")) {
+          return new Response(
+            JSON.stringify({ monthly_spend_usd: 1.0, monthly_cap_usd: 15, recent_requests: [] }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith("/api/jobs")) {
+          return new Response(JSON.stringify({ jobs: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    render(<App />);
+    const openBtn = await screen.findByRole("button", { name: "Open navigation" });
+    fireEvent.click(openBtn);
+
+    expect(screen.getByRole("dialog", { name: "Console navigation" })).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("hidden");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Console navigation" })).not.toBeInTheDocument();
+    });
+    expect(document.body.style.overflow).toBe("");
   });
 });

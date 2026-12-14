@@ -74,6 +74,9 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
 
     await page.goto(`/#token=${encodeURIComponent(adminToken)}`);
 
+    await page.getByRole("link", { name: "Admin" }).click();
+    await expect(page).toHaveURL(/#\/admin$/);
+
     await expect(page.getByText("Demo Pool Spend")).toBeVisible();
     await expect(page.getByText("Tracked Demo Quotas (IP / Device)")).toBeVisible();
     await expect(page.getByText("Registered Users")).toBeVisible();

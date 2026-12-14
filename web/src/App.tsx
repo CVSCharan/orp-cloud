@@ -5,6 +5,7 @@ import { ErrorState } from "./components/feedback/ErrorState";
 import { SessionRestoreScreen, WorkspacePageSkeleton } from "./components/feedback/Skeleton";
 import type { ToastMessage } from "./components/feedback/Toast";
 import { AppShell } from "./components/layout/AppShell";
+import type { SpendLoadStatus } from "./components/layout/Sidebar";
 import { DottedMeter } from "./components/DottedMeter";
 import { LandingBottomSections, LandingTopSections } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
@@ -102,8 +103,9 @@ export function App() {
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [jobs, setJobs] = useState<CloudJob[]>([]);
-  const [spendUsd, setSpendUsd] = useState<number>(0);
-  const [capUsd, setCapUsd] = useState<number>(15);
+  const [spendUsd, setSpendUsd] = useState<number | null>(null);
+  const [capUsd, setCapUsd] = useState<number | null>(null);
+  const [spendStatus, setSpendStatus] = useState<SpendLoadStatus>("loading");
   const [recentRequests, setRecentRequests] = useState<MemberRequestItem[]>([]);
 
   const [prompt, setPrompt] = useState("");
@@ -113,6 +115,8 @@ export function App() {
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const refreshSeqRef = useRef(0);
   const refreshAbortRef = useRef<AbortController | null>(null);
+  const authMeRef = useRef<AuthMeState | null>(null);
+  authMeRef.current = authMe;
   const [byokInput, setByokInput] = useState("");
   const [repoUrl, setRepoUrl] = useState("https://github.com/CVSCharan/orp-gateway");
   const [jobPrompt, setJobPrompt] = useState("");
@@ -206,6 +210,9 @@ export function App() {
           setAuthStatus(me.authenticated ? "authenticated" : "unauthenticated");
 
           if (token.trim() && me.authenticated && me.role !== "demo") {
+            if (typeof window !== "undefined") {
+              setActiveRoute(parseConsoleHash(window.location.hash, me.role));
+            }
             const [spendRes, jobsRes] = await Promise.all([
               fetch(`${API_BASE}/api/spend`, { headers: apiHeaders(), signal }),
               fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders(), signal }),
@@ -214,14 +221,24 @@ export function App() {
 
             if (spendRes.ok) {
               const sp = (await spendRes.json()) as {
-                monthly_spend_usd: number;
-                monthly_cap_usd: number;
+                monthly_spend_usd?: number;
+                monthly_cap_usd?: number;
                 recent_requests?: MemberRequestItem[];
               };
               if (seq !== refreshSeqRef.current) return;
-              setSpendUsd(typeof sp.monthly_spend_usd === "number" ? sp.monthly_spend_usd : 0);
-              setCapUsd(typeof sp.monthly_cap_usd === "number" ? sp.monthly_cap_usd : 15);
+              if (
+                typeof sp.monthly_spend_usd === "number" &&
+                typeof sp.monthly_cap_usd === "number"
+              ) {
+                setSpendUsd(sp.monthly_spend_usd);
+                setCapUsd(sp.monthly_cap_usd);
+                setSpendStatus("ready");
+              } else {
+                setSpendStatus("error");
+              }
               setRecentRequests(Array.isArray(sp.recent_requests) ? sp.recent_requests : []);
+            } else {
+              setSpendStatus("error");
             }
             if (jobsRes.ok) {
               const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
@@ -241,20 +258,16 @@ export function App() {
             } else {
               setAdminOverview(null);
             }
-
-            setActiveRoute((prev) =>
-              prev === "admin" && me.role !== "admin" ? "dashboard" : prev,
-            );
           } else {
             setAdminOverview(null);
           }
         } else {
           setApiConnected(false);
-          if (token.trim() && !authMe) setAuthStatus("offline");
+          if (token.trim() && !authMeRef.current) setAuthStatus("offline");
         }
       } else {
         setApiConnected(false);
-        if (token.trim() && !authMe) setAuthStatus("offline");
+        if (token.trim() && !authMeRef.current) setAuthStatus("offline");
       }
 
       if (quotaRes.ok) {
@@ -266,7 +279,7 @@ export function App() {
       if ((err as Error).name === "AbortError") return;
       if (seq !== refreshSeqRef.current) return;
       setApiConnected(false);
-      if (token.trim() && !authMe) {
+      if (token.trim() && !authMeRef.current) {
         setAuthStatus("offline");
       }
       const msg = (err as Error).message || "Network error while refreshing workspace.";
@@ -277,7 +290,7 @@ export function App() {
         setIsRefreshing(false);
       }
     }
-  }, [apiHeaders, authMe, token]);
+  }, [apiHeaders, token]);
 
   useEffect(() => {
     void refreshState();
@@ -648,6 +661,9 @@ export function App() {
     setAuthStatus("unauthenticated");
     setAdminOverview(null);
     setJobs([]);
+    setSpendUsd(null);
+    setCapUsd(null);
+    setSpendStatus("loading");
     setToast(null);
   }
 
@@ -694,6 +710,7 @@ export function App() {
         authMe={authMe}
         spendUsd={spendUsd}
         capUsd={capUsd}
+        spendStatus={spendStatus}
         apiConnected={apiConnected}
         isRefreshing={isRefreshing}
         theme={theme}
@@ -723,8 +740,8 @@ export function App() {
               setByokInput={setByokInput}
               saveByokKey={saveByokKey}
               deleteByokKey={deleteByokKey}
-              spendUsd={spendUsd}
-              capUsd={capUsd}
+              spendUsd={spendUsd ?? 0}
+              capUsd={capUsd ?? 15}
               recentRequests={recentRequests}
               onRunPlayground={runMemberPlayground}
               repoUrl={repoUrl}
@@ -1136,8 +1153,8 @@ export function App() {
               setByokInput={setByokInput}
               saveByokKey={saveByokKey}
               deleteByokKey={deleteByokKey}
-              spendUsd={spendUsd}
-              capUsd={capUsd}
+              spendUsd={spendUsd ?? 0}
+              capUsd={capUsd ?? 15}
               recentRequests={recentRequests}
               onRunPlayground={runMemberPlayground}
               repoUrl={repoUrl}
