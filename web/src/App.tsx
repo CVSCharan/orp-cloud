@@ -25,8 +25,20 @@ import type {
 const DashboardPage = lazy(() =>
   import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })),
 );
-const MemberWorkspace = lazy(() =>
-  import("./components/MemberWorkspace").then((m) => ({ default: m.MemberWorkspace })),
+const PlaygroundPage = lazy(() =>
+  import("./features/playground/PlaygroundPage").then((m) => ({ default: m.PlaygroundPage })),
+);
+const UsagePage = lazy(() =>
+  import("./features/usage/UsagePage").then((m) => ({ default: m.UsagePage })),
+);
+const ByokPage = lazy(() =>
+  import("./features/byok/ByokPage").then((m) => ({ default: m.ByokPage })),
+);
+const ConnectionsPage = lazy(() =>
+  import("./features/connections/ConnectionsPage").then((m) => ({ default: m.ConnectionsPage })),
+);
+const RunnerPage = lazy(() =>
+  import("./features/runner/RunnerPage").then((m) => ({ default: m.RunnerPage })),
 );
 const AdminPanel = lazy(() =>
   import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })),
@@ -756,24 +768,34 @@ export function App() {
               onNavigate={navigateConsole}
               onRefresh={() => void refreshState()}
             />
-          ) : activeRoute === "admin" && isAdmin ? (
-            <AdminPanel
-              adminOverview={adminOverview}
-              resetDemoIp={resetDemoIp}
-              patchAdminUser={patchAdminUser}
-            />
-          ) : (
-            <MemberWorkspace
+          ) : activeRoute === "playground" ? (
+            <PlaygroundPage
               authMe={authMe}
-              apiBase={API_BASE}
+              onRunPlayground={runMemberPlayground}
+              onNavigate={navigateConsole}
+            />
+          ) : activeRoute === "usage" ? (
+            <UsagePage
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              spendStatus={spendStatus}
+              recentRequests={recentRequests}
+              onRefresh={() => void refreshState()}
+              onNavigate={navigateConsole}
+            />
+          ) : activeRoute === "byok" ? (
+            <ByokPage
+              authMe={authMe}
               byokInput={byokInput}
               setByokInput={setByokInput}
               saveByokKey={saveByokKey}
               deleteByokKey={deleteByokKey}
-              spendUsd={spendUsd ?? 0}
-              capUsd={capUsd ?? 15}
-              recentRequests={recentRequests}
-              onRunPlayground={runMemberPlayground}
+              pendingAction={pendingAction}
+            />
+          ) : activeRoute === "connections" ? (
+            <ConnectionsPage apiBase={API_BASE} />
+          ) : activeRoute === "runner" ? (
+            <RunnerPage
               repoUrl={repoUrl}
               setRepoUrl={setRepoUrl}
               jobMode={jobMode}
@@ -782,8 +804,29 @@ export function App() {
               setJobPrompt={setJobPrompt}
               enqueueJob={enqueueJob}
               jobs={jobs}
+              jobsStatus={jobsStatus}
               approveJob={approveJob}
               pendingAction={pendingAction}
+              onRefresh={() => void refreshState()}
+            />
+          ) : activeRoute === "admin" && isAdmin ? (
+            <AdminPanel
+              adminOverview={adminOverview}
+              resetDemoIp={resetDemoIp}
+              patchAdminUser={patchAdminUser}
+            />
+          ) : (
+            <DashboardPage
+              authMe={authMe}
+              apiConnected={apiConnected}
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              spendStatus={spendStatus}
+              recentRequests={recentRequests}
+              jobs={jobs}
+              jobsStatus={jobsStatus}
+              onNavigate={navigateConsole}
+              onRefresh={() => void refreshState()}
             />
           )}
         </Suspense>
@@ -1173,40 +1216,6 @@ export function App() {
             </div>
           </section>
         )}
-
-        <Suspense fallback={null}>
-          {isMemberOrAdmin && authMe && (
-            <MemberWorkspace
-              authMe={authMe}
-              apiBase={API_BASE}
-              byokInput={byokInput}
-              setByokInput={setByokInput}
-              saveByokKey={saveByokKey}
-              deleteByokKey={deleteByokKey}
-              spendUsd={spendUsd ?? 0}
-              capUsd={capUsd ?? 15}
-              recentRequests={recentRequests}
-              onRunPlayground={runMemberPlayground}
-              repoUrl={repoUrl}
-              setRepoUrl={setRepoUrl}
-              jobMode={jobMode}
-              setJobMode={setJobMode}
-              jobPrompt={jobPrompt}
-              setJobPrompt={setJobPrompt}
-              enqueueJob={enqueueJob}
-              jobs={jobs}
-              approveJob={approveJob}
-            />
-          )}
-
-          {isAdmin && (
-            <AdminPanel
-              adminOverview={adminOverview}
-              resetDemoIp={resetDemoIp}
-              patchAdminUser={patchAdminUser}
-            />
-          )}
-        </Suspense>
       </main>
 
       {!authMe?.authenticated && <LandingBottomSections />}

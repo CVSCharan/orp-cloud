@@ -57,9 +57,16 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
     await page.getByRole("button", { name: /Encrypt & Save Key/i }).click();
     await expect(page.getByText("sk-or-v1-...7890", { exact: true })).toBeVisible();
 
+    await page.getByRole("link", { name: "AI Playground" }).click();
     await expect(page.getByRole("heading", { name: "AI Playground" })).toBeVisible();
+
+    await page.getByRole("link", { name: "Usage & Ledger" }).click();
     await expect(page.getByText(/My Recent Requests/i)).toBeVisible();
+
+    await page.getByRole("link", { name: "Connections" }).click();
     await expect(page.getByText(/Developer Connections/i)).toBeVisible();
+
+    await page.getByRole("link", { name: "Cloud Runner" }).click();
     await page
       .getByPlaceholder(/Describe repository inspection task/i)
       .fill("Add OpenTelemetry spans");
