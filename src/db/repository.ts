@@ -65,6 +65,7 @@ export interface CloudRepository {
   close?(): Promise<void>;
 
   upsertUser(userId: string, email: string, role?: RoleType): Promise<UserRecord>;
+  ensureUserExists(userId: string, email: string, defaultRole?: RoleType): Promise<UserRecord>;
   getUser(userId: string): Promise<UserRecord | null>;
 
   upsertUserKey(
@@ -87,6 +88,7 @@ export interface CloudRepository {
   getDemoDailySpendUsd(): Promise<number>;
 
   listAllUsers(limit?: number): Promise<UserRecord[]>;
+  updateUserRole(userId: string, role: RoleType): Promise<UserRecord | null>;
   updateUserRoleAndCap(
     userId: string,
     patch: { role?: RoleType; monthlyCapUsd?: number },
@@ -189,6 +191,28 @@ export class PostgresRepository implements CloudRepository {
       .onConflictDoUpdate({
         target: schema.users.id,
         set: { email, role },
+      })
+      .returning();
+    return {
+      id: row.id,
+      email: row.email,
+      role: row.role,
+      monthlyCapUsd: Number(row.monthlyCapUsd),
+      createdAt: row.createdAt,
+    };
+  }
+
+  async ensureUserExists(
+    userId: string,
+    email: string,
+    defaultRole: RoleType = "member",
+  ): Promise<UserRecord> {
+    const [row] = await this.db
+      .insert(schema.users)
+      .values({ id: userId, email, role: defaultRole })
+      .onConflictDoUpdate({
+        target: schema.users.id,
+        set: { email },
       })
       .returning();
     return {
@@ -553,6 +577,10 @@ export class PostgresRepository implements CloudRepository {
     }));
   }
 
+  async updateUserRole(userId: string, role: RoleType): Promise<UserRecord | null> {
+    return this.updateUserRoleAndCap(userId, { role });
+  }
+
   async updateUserRoleAndCap(
     userId: string,
     patch: { role?: RoleType; monthlyCapUsd?: number },
@@ -634,6 +662,27 @@ export class InMemoryRepository implements CloudRepository {
       id: userId,
       email,
       role,
+      monthlyCapUsd: 15,
+      createdAt: new Date(),
+    };
+    this.users.set(userId, created);
+    return created;
+  }
+
+  async ensureUserExists(
+    userId: string,
+    email: string,
+    defaultRole: RoleType = "member",
+  ): Promise<UserRecord> {
+    const existing = this.users.get(userId);
+    if (existing) {
+      existing.email = email;
+      return existing;
+    }
+    const created: UserRecord = {
+      id: userId,
+      email,
+      role: defaultRole,
       monthlyCapUsd: 15,
       createdAt: new Date(),
     };
@@ -811,6 +860,10 @@ export class InMemoryRepository implements CloudRepository {
     return [...this.users.values()]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, limit);
+  }
+
+  async updateUserRole(userId: string, role: RoleType): Promise<UserRecord | null> {
+    return this.updateUserRoleAndCap(userId, { role });
   }
 
   async updateUserRoleAndCap(

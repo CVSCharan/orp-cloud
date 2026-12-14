@@ -117,6 +117,7 @@ export async function resolveActor(
     jwtSecret: string;
     ipHashSalt: string;
     isRevoked?: (tokenKey: string) => Promise<boolean>;
+    resolveUserRole?: (userId: string, jwtRole: RoleType) => Promise<RoleType>;
   },
 ): Promise<AuthenticatedActor> {
   const ipHash = hashClientIp(headers, opts.ipHashSalt);
@@ -151,8 +152,14 @@ export async function resolveActor(
     }
     const email = typeof payload.email === "string" ? payload.email : null;
     const roleRaw = typeof payload.role === "string" ? payload.role : "member";
-    const role: RoleType =
+    const jwtRole: RoleType =
       roleRaw === "admin" || roleRaw === "member" || roleRaw === "demo" ? roleRaw : "member";
+    const role: RoleType =
+      jwtRole === "demo"
+        ? "demo"
+        : opts.resolveUserRole
+          ? await opts.resolveUserRole(sub, jwtRole)
+          : jwtRole;
     return {
       userId: sub,
       email,

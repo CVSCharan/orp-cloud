@@ -261,6 +261,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     ).toBe(403);
 
     // Admin caller can inspect overview, reset demo IP quota, and update user cap/role
+    await repo.upsertUser("99999999-9999-9999-9999-999999999999", "admin@example.com", "admin");
     const adminToken = await createAccessToken({
       userId: "99999999-9999-9999-9999-999999999999",
       email: "admin@example.com",
@@ -1097,5 +1098,148 @@ describe("ORP Cloud Control Plane & Worker", () => {
       })
     ).json();
     expect(qAfter502.queries_used).toBe(0);
+  });
+
+  it("revokes stale admin JWT immediately on demotion and prevents BYOK/Runner role resurrection", async () => {
+    const repo = new InMemoryRepository();
+    const superAdminId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const targetAdminId = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+
+    await repo.upsertUser(superAdminId, "superadmin@example.com", "admin");
+    await repo.upsertUser(targetAdminId, "demoted@example.com", "admin");
+
+    const app = createApp({
+      config: makeConfig(),
+      repo,
+    });
+
+    const superAdminToken = await createAccessToken({
+      userId: superAdminId,
+      email: "superadmin@example.com",
+      role: "admin",
+      jwtSecret: makeConfig().jwtSecret,
+    });
+    const staleTargetJwt = await createAccessToken({
+      userId: targetAdminId,
+      email: "demoted@example.com",
+      role: "admin",
+      jwtSecret: makeConfig().jwtSecret,
+    });
+
+    // 1. Target admin JWT works before demotion
+    const preOverview = await app.request("/api/admin/overview", {
+      headers: { Authorization: `Bearer ${staleTargetJwt}` },
+    });
+    expect(preOverview.status).toBe(200);
+    const preMe = await (
+      await app.request("/api/auth/me", {
+        headers: { Authorization: `Bearer ${staleTargetJwt}` },
+      })
+    ).json();
+    expect(preMe.role).toBe("admin");
+
+    // 2. Super-admin demotes target user to member
+    const demoteRes = await app.request(`/api/admin/users/${targetAdminId}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${superAdminToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ role: "member" }),
+    });
+    expect(demoteRes.status).toBe(200);
+    expect(await demoteRes.json()).toMatchObject({ id: targetAdminId, role: "member" });
+
+    // 3. Previously issued stale admin JWT immediately receives 403 on all admin endpoints
+    expect(
+      (
+        await app.request("/api/admin/overview", {
+          headers: { Authorization: `Bearer ${staleTargetJwt}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request("/api/admin/quotas/somehash/reset", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${staleTargetJwt}` },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(`/api/admin/users/${superAdminId}`, {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${staleTargetJwt}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ role: "member" }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const postMe = await (
+      await app.request("/api/auth/me", {
+        headers: { Authorization: `Bearer ${staleTargetJwt}` },
+      })
+    ).json();
+    expect(postMe.role).toBe("member");
+
+    // 4. Demoted user can still perform permitted member operations (BYOK + Cloud Runner)
+    const putKeyRes = await app.request("/api/keys", {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${staleTargetJwt}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ api_key: "sk-or-v1-demotedmemberkey123456" }),
+    });
+    expect(putKeyRes.status).toBe(200);
+
+    const postJobRes = await app.request("/api/jobs", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${staleTargetJwt}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        repo_url: "https://github.com/CVSCharan/orp-gateway",
+        branch: "main",
+        mode: "review",
+        prompt: "Inspect tests",
+      }),
+    });
+    expect(postJobRes.status).toBe(201);
+
+    // 5. Neither BYOK nor Cloud Runner restored admin role in DB
+    const dbUserAfter = await repo.getUser(targetAdminId);
+    expect(dbUserAfter?.role).toBe("member");
+    expect(
+      (
+        await app.request("/api/admin/overview", {
+          headers: { Authorization: `Bearer ${staleTargetJwt}` },
+        })
+      ).status,
+    ).toBe(403);
+
+    // 6. ensureUserExists never overwrites an existing role
+    await repo.ensureUserExists(targetAdminId, "demoted-updated@example.com", "admin");
+    expect((await repo.getUser(targetAdminId))?.role).toBe("member");
+
+    // 7. A newly issued member token stays member
+    const freshMemberJwt = await createAccessToken({
+      userId: targetAdminId,
+      email: "demoted-updated@example.com",
+      role: "member",
+      jwtSecret: makeConfig().jwtSecret,
+    });
+    expect(
+      (
+        await app.request("/api/admin/overview", {
+          headers: { Authorization: `Bearer ${freshMemberJwt}` },
+        })
+      ).status,
+    ).toBe(403);
   });
 });

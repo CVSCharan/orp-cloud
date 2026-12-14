@@ -129,6 +129,11 @@ export function createApp(deps: {
         jwtSecret: config.jwtSecret,
         ipHashSalt: config.ipHashSalt,
         isRevoked: (key) => repo.isTokenRevoked(key),
+        resolveUserRole: async (userId, jwtRole) => {
+          if (jwtRole === "demo") return "demo";
+          const dbUser = await repo.getUser(userId);
+          return dbUser ? dbUser.role : "member";
+        },
       });
       c.set("actor", actor);
       await next();
@@ -399,7 +404,7 @@ export function createApp(deps: {
     }
     const { api_key } = c.req.valid("json");
     const trimmed = api_key.trim();
-    await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
+    await repo.ensureUserExists(actor.userId, actor.email ?? `${actor.userId}@orp.local`, "member");
     const { nonce, ciphertext } = encryptApiKey(trimmed, config.orpMasterKey, actor.userId);
     const keyPrefix = maskKeyPrefix(trimmed);
     await repo.upsertUserKey(actor.userId, keyPrefix, nonce, ciphertext);
@@ -751,7 +756,7 @@ export function createApp(deps: {
       return c.json({ detail: "Demo account is view-only. Sign in with GitHub (BYOK) to queue cloud jobs." }, 403);
     }
     const payload = c.req.valid("json");
-    await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
+    await repo.ensureUserExists(actor.userId, actor.email ?? `${actor.userId}@orp.local`, "member");
     const job = await repo.createJob(
       actor.userId,
       payload.repo_url,
