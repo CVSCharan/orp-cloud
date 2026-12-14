@@ -20,8 +20,8 @@
    - Plaintext API keys are never logged, never returned by `GET` endpoints, and only decrypted transiently in memory for upstream OpenRouter calls.
 3. **Demo Anti-Abuse (`POST /api/auth/demo-login`, `demo` role):**
    - `POST /api/auth/demo-login` issues a short-lived (`1h`) stateless `role: "demo"` JWT bound to `X-Device-Id` / client IP (without writing ephemeral rows to `users`), enforcing `403` view-only guards on `/api/keys` and `/api/jobs*`.
-   - Client IP and `X-Device-Id` are hashed with `IP_HASH_SALT` using SHA-256 (`X-Forwarded-For` aware).
-   - Transactional row locking (`SELECT ... FOR UPDATE`) enforces max `1` chat + `1` query per IP **and** per Device (`HTTP 429 demo_quota_exceeded`), paired with `DEMO_DAILY_CAP_USD` and optional **Cloudflare Turnstile** (`TURNSTILE_SECRET_KEY`).
+   - Default `demo` completions route via `openrouter/free` (`max_tokens <= 512`), log with `userId: null`, and roll back `demo_ip_quotas` on `503`/upstream errors.
+   - Client IP and `X-Device-Id` are hashed with `IP_HASH_SALT` using SHA-256 (`X-Forwarded-For` aware) as abuse-prevention friction alongside `DEMO_DAILY_CAP_USD` and optional **Cloudflare Turnstile** (`TURNSTILE_SECRET_KEY`).
 4. **Outbound Secret-Redaction Firewall (`src/security/secretGuard.ts`):**
    - Scans prompts and multipart text blocks for OpenRouter, Anthropic, OpenAI, GitHub, AWS, and PEM key patterns before leaving the gateway, returning `X-Orp-Redactions`.
 

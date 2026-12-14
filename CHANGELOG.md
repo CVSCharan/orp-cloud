@@ -59,6 +59,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Upgraded `DottedMeter` from dot pills to smooth `h-2` precision progress bars.
 
 ### Fixed
+- **Live Demo Free-Tier Routing, Token Cap & Ledger FK (`src/api/app.ts`):**
+  - Routed default `demo` requests (`openrouter/auto`) through `openrouter/free` with `max_tokens` capped at `512` to prevent `402` credit-window errors on capped demo keys.
+  - Logged `demo` requests with `userId: null` so they satisfy the `requests.user_id` foreign key and feed `getDemoDailySpendUsd()`.
 - **SSE Streaming FinOps Metering (`src/api/app.ts`):**
   - `POST /v1/chat/completions` now sets `stream_options: { include_usage: true }` and meters `promptTokens`, `completionTokens`, `cachedTokens`, `costUsd`, and `generationId` from upstream SSE `usage` chunks in real time.
 - **Postgres SSL Mode Normalization (`src/db/repository.ts`):**
