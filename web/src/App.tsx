@@ -77,7 +77,16 @@ export function App() {
   const [activeSection, setActiveSection] = useState<string>("");
 
   useEffect(() => {
-    const sectionIds = ["features", "live-demo", "security", "docs"];
+    const sectionIds = [
+      "problem",
+      "features",
+      "capabilities",
+      "live-demo",
+      "security",
+      "docs",
+      "open-source",
+      "roadmap",
+    ];
     const onScroll = () => {
       setScrolled(window.scrollY > 16);
       const offset = window.scrollY + 140;

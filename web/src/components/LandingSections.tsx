@@ -256,7 +256,7 @@ export function LandingTopSections() {
 
       {/* 03 · One Ecosystem, Two Deployment Models */}
       <section id="features" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
+        <div id="compare-editions" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
           <div className="rounded-2xl border border-zinc-200 bg-zinc-50/80 p-5 dark:border-zinc-800 dark:bg-zinc-900/40 sm:p-6">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
