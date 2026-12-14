@@ -495,7 +495,11 @@ export function createApp(deps: {
       upstreamBody.models = payload.models.slice(0, 3);
       upstreamBody.route = payload.route ?? "fallback";
     }
-    if (payload.max_tokens !== undefined) upstreamBody.max_tokens = payload.max_tokens;
+    if (demoQuotaReserved) {
+      upstreamBody.max_tokens = Math.min(payload.max_tokens ?? 512, 512);
+    } else if (payload.max_tokens !== undefined) {
+      upstreamBody.max_tokens = payload.max_tokens;
+    }
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
     if (payload.stream) {
       upstreamBody.stream_options = { include_usage: true };
