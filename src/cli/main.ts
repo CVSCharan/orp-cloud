@@ -254,7 +254,12 @@ export async function runCli(
           const cbToken = u.searchParams.get("token")?.trim() || null;
           resolveToken(cbToken);
           return new Response(renderCliAuthSuccessHtml(), {
-            headers: { "Content-Type": "text/html; charset=utf-8" },
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Referrer-Policy": "no-referrer",
+              "X-Content-Type-Options": "nosniff",
+            },
           });
         }
         return new Response("Not found", { status: 404 });

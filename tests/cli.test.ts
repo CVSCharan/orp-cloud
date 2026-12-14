@@ -107,6 +107,12 @@ describe("orp-cloud gh-style CLI", () => {
             expect(badRes.statusCode).toBe(403);
             httpGet(
               `http://127.0.0.1:${port}/callback?token=cli-oauth-jwt&nonce=${encodeURIComponent(nonce!)}`,
+              (okRes) => {
+                expect(okRes.statusCode).toBe(200);
+                expect(okRes.headers["cache-control"]).toBe("no-store");
+                expect(okRes.headers["referrer-policy"]).toBe("no-referrer");
+                expect(okRes.headers["x-content-type-options"]).toBe("nosniff");
+              },
             );
           });
         },
