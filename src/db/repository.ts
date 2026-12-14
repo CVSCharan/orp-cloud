@@ -159,6 +159,15 @@ export class PostgresRepository implements CloudRepository {
     });
   }
 
+  private async withSystemBypass<T>(
+    fn: (tx: NodePgDatabase<typeof schema>) => Promise<T>,
+  ): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
+      return fn(tx as unknown as NodePgDatabase<typeof schema>);
+    });
+  }
+
   async ping(): Promise<boolean> {
     const res = await this.pool.query("SELECT 1 AS ok");
     return res.rows[0]?.ok === 1;
@@ -283,11 +292,13 @@ export class PostgresRepository implements CloudRepository {
   async getDemoDailySpendUsd(): Promise<number> {
     const startOfDay = new Date();
     startOfDay.setUTCHours(0, 0, 0, 0);
-    const [row] = await this.db
-      .select({ total: sql<string>`COALESCE(SUM(${schema.requests.costUsd}), 0)` })
-      .from(schema.requests)
-      .where(and(isNull(schema.requests.userId), gte(schema.requests.createdAt, startOfDay)));
-    return Number(row?.total ?? 0);
+    return this.withSystemBypass(async (tx) => {
+      const [row] = await tx
+        .select({ total: sql<string>`COALESCE(SUM(${schema.requests.costUsd}), 0)` })
+        .from(schema.requests)
+        .where(and(isNull(schema.requests.userId), gte(schema.requests.createdAt, startOfDay)));
+      return Number(row?.total ?? 0);
+    });
   }
 
   async logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void> {
@@ -308,7 +319,9 @@ export class PostgresRepository implements CloudRepository {
         await tx.insert(schema.requests).values(insertRow);
       });
     } else {
-      await this.db.insert(schema.requests).values(insertRow);
+      await this.withSystemBypass(async (tx) => {
+        await tx.insert(schema.requests).values(insertRow);
+      });
     }
   }
 
@@ -389,39 +402,50 @@ export class PostgresRepository implements CloudRepository {
   }
 
   async claimNextQueuedJob(): Promise<CloudJobRecord | null> {
-    const res = await this.pool.query(
-      `
-      WITH next_job AS (
-        SELECT id FROM cloud_jobs
-        WHERE status = 'queued'
-        ORDER BY created_at ASC
-        FOR UPDATE SKIP LOCKED
-        LIMIT 1
-      )
-      UPDATE cloud_jobs j
-      SET status = 'running', updated_at = NOW()
-      FROM next_job
-      WHERE j.id = next_job.id
-      RETURNING j.id, j.user_id, j.repo_url, j.branch, j.mode, j.prompt,
-                j.status, j.diff_summary, j.pr_url, j.error_message, j.created_at, j.updated_at
-      `,
-    );
-    const row = res.rows[0];
-    if (!row) return null;
-    return {
-      id: row.id,
-      userId: row.user_id,
-      repoUrl: row.repo_url,
-      branch: row.branch,
-      mode: row.mode,
-      prompt: row.prompt,
-      status: row.status,
-      diffSummary: row.diff_summary,
-      prUrl: row.pr_url,
-      errorMessage: row.error_message,
-      createdAt: new Date(row.created_at),
-      updatedAt: new Date(row.updated_at),
-    };
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT set_config('app.bypass_rls', 'on', true)");
+      const res = await client.query(
+        `
+        WITH next_job AS (
+          SELECT id FROM cloud_jobs
+          WHERE status = 'queued'
+          ORDER BY created_at ASC
+          FOR UPDATE SKIP LOCKED
+          LIMIT 1
+        )
+        UPDATE cloud_jobs j
+        SET status = 'running', updated_at = NOW()
+        FROM next_job
+        WHERE j.id = next_job.id
+        RETURNING j.id, j.user_id, j.repo_url, j.branch, j.mode, j.prompt,
+                  j.status, j.diff_summary, j.pr_url, j.error_message, j.created_at, j.updated_at
+        `,
+      );
+      await client.query("COMMIT");
+      const row = res.rows[0];
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.user_id,
+        repoUrl: row.repo_url,
+        branch: row.branch,
+        mode: row.mode,
+        prompt: row.prompt,
+        status: row.status,
+        diffSummary: row.diff_summary,
+        prUrl: row.pr_url,
+        errorMessage: row.error_message,
+        createdAt: new Date(row.created_at),
+        updatedAt: new Date(row.updated_at),
+      };
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
   async updateJob(
@@ -433,18 +457,20 @@ export class PostgresRepository implements CloudRepository {
       errorMessage?: string | null;
     },
   ): Promise<CloudJobRecord | null> {
-    const [row] = await this.db
-      .update(schema.cloudJobs)
-      .set({
-        status: patch.status,
-        ...(patch.diffSummary !== undefined ? { diffSummary: patch.diffSummary } : {}),
-        ...(patch.prUrl !== undefined ? { prUrl: patch.prUrl } : {}),
-        ...(patch.errorMessage !== undefined ? { errorMessage: patch.errorMessage } : {}),
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.cloudJobs.id, jobId))
-      .returning();
-    return row ?? null;
+    return this.withSystemBypass(async (tx) => {
+      const [row] = await tx
+        .update(schema.cloudJobs)
+        .set({
+          status: patch.status,
+          ...(patch.diffSummary !== undefined ? { diffSummary: patch.diffSummary } : {}),
+          ...(patch.prUrl !== undefined ? { prUrl: patch.prUrl } : {}),
+          ...(patch.errorMessage !== undefined ? { errorMessage: patch.errorMessage } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.cloudJobs.id, jobId))
+        .returning();
+      return row ?? null;
+    });
   }
 
   async getDemoQuota(ipHash: string): Promise<DemoQuotaRecord | null> {
@@ -529,19 +555,23 @@ export class PostgresRepository implements CloudRepository {
   }
 
   async listAllJobs(limit = 50): Promise<CloudJobRecord[]> {
-    return this.db
-      .select()
-      .from(schema.cloudJobs)
-      .orderBy(desc(schema.cloudJobs.createdAt))
-      .limit(limit);
+    return this.withSystemBypass(async (tx) =>
+      tx
+        .select()
+        .from(schema.cloudJobs)
+        .orderBy(desc(schema.cloudJobs.createdAt))
+        .limit(limit),
+    );
   }
 
   async listAllRequests(limit = 50): Promise<RequestRecord[]> {
-    const rows = await this.db
-      .select()
-      .from(schema.requests)
-      .orderBy(desc(schema.requests.createdAt))
-      .limit(limit);
+    const rows = await this.withSystemBypass(async (tx) =>
+      tx
+        .select()
+        .from(schema.requests)
+        .orderBy(desc(schema.requests.createdAt))
+        .limit(limit),
+    );
     return rows.map((r) => ({
       userId: r.userId,
       ipHash: r.ipHash,

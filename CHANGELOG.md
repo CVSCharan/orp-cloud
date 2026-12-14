@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Durable Postgres JWT Revocation (`drizzle/0001_revoked_tokens.sql`):**
   - `POST /api/auth/logout` persists revoked `jti`s in `revoked_tokens`.
   - Admin accounts retain access to their own Member Workspace.
+- **Forced Postgres Row-Level Security (`drizzle/0002_force_rls.sql`, `src/db/repository.ts`):**
+  - Enabled `FORCE ROW LEVEL SECURITY` on `user_keys`, `requests`, and `cloud_jobs` so RLS applies even to table-owner connections, paired with transaction-scoped `withSystemBypass()` (`app.bypass_rls = 'on'`) for admin telemetry and worker job claiming.
 
 ### Added
 - **API Landing, OpenAPI 3.1 & Scalar Docs (`src/api/docs.ts`, `src/api/app.ts`):**

@@ -6,7 +6,7 @@
 - **Database & Migrations:** **Neon / Supabase Postgres** with **Drizzle ORM** (`node-postgres` / `pg` Pool):
   - `DATABASE_URL` (**pooled `-pooler`**) for runtime queries (`neon.ts` + `neon deploy`).
   - `DATABASE_URL_UNPOOLED` (or `DIRECT_DATABASE_URL`, **direct non-pooled**) for `bun --bun drizzle-kit push` / schema migrations.
-  - **Row-Level Security (`RLS`)** enabled on `user_keys`, `requests`, and `cloud_jobs` (`SET LOCAL app.current_user_id = ...` inside transactions).
+  - **Row-Level Security (`RLS`)** forced (`FORCE ROW LEVEL SECURITY` in `drizzle/0002_force_rls.sql`) on `user_keys`, `requests`, and `cloud_jobs` (`SET LOCAL app.current_user_id = ...` for tenant queries, `SET LOCAL app.bypass_rls = 'on'` inside explicit `withSystemBypass()` transactions for admin/worker queries).
 
 ## 2. Security, Auth & Multi-Tenancy Standards
 1. **GitHub OAuth, Revocation & RBAC (`src/api/app.ts`, `src/security/auth.ts`):**
