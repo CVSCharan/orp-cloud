@@ -28,7 +28,7 @@
 ## 3. Cloud Runner Queue, SSE Streaming & Sandbox Isolation
 - Jobs are queued in `cloud_jobs` and claimed concurrently by workers via Postgres `FOR UPDATE SKIP LOCKED`.
 - **Live Progress (`GET /api/jobs/:id/stream`):** Streams `event: status` SSE updates until the job reaches `awaiting_review`, `completed`, or `failed`.
-- **`GitSandboxExecutor` (`src/worker/gitSandbox.ts`):** Validates `https://github.com/<owner>/<repo>` URLs (SSRF guard), strips control-plane secrets from child process `env`, clones shallowly into an ephemeral `mkdtemp` directory, creates `orp-cloud/<job-id>`, and cleans up in `finally`.
+- **`GitSandboxExecutor` & `DockerSandboxExecutor` (`src/worker/gitSandbox.ts`, `src/worker/dockerSandbox.ts`):** Validates `https://github.com/<owner>/<repo>` URLs (SSRF guard), strips control-plane secrets from child process `env`, clones shallowly into an ephemeral `mkdtemp` directory, creates `orp-cloud/<job-id>`, optionally runs inside an ephemeral `--network=none --cap-drop=ALL` Docker container (`ORP_SANDBOX_MODE=docker`), and cleans up in `finally`.
 - **Modes:** `turbo` auto-completes with PR compare URL; `review` pauses at `awaiting_review` until approved via `POST /api/jobs/:id/approve`.
 
 ## 4. API Reference, Web Landing & Console (`src/api/docs.ts`, `web/`)

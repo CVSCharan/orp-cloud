@@ -1,16 +1,18 @@
 import { loadConfig } from "../config";
 import { PostgresRepository } from "../db/repository";
+import { DockerSandboxExecutor } from "./dockerSandbox";
 import { GitSandboxExecutor } from "./gitSandbox";
 import { DryRunSandboxExecutor, runWorkerLoop } from "./runner";
 
 const config = loadConfig();
 const repo = new PostgresRepository(config.databaseUrl);
+const mode = process.env.ORP_SANDBOX_MODE ?? "dry-run";
 const executor =
-  process.env.ORP_SANDBOX_MODE === "git"
-    ? new GitSandboxExecutor()
-    : new DryRunSandboxExecutor();
+  mode === "docker"
+    ? new DockerSandboxExecutor({ image: process.env.ORP_DOCKER_IMAGE || undefined })
+    : mode === "git"
+      ? new GitSandboxExecutor()
+      : new DryRunSandboxExecutor();
 
-console.log(
-  `[orp-cloud] Starting Cloud Runner worker (mode=${process.env.ORP_SANDBOX_MODE === "git" ? "git" : "dry-run"})...`,
-);
+console.log(`[orp-cloud] Starting Cloud Runner worker (mode=${mode})...`);
 await runWorkerLoop(repo, { executor, webhookUrl: config.alertWebhookUrl || undefined });

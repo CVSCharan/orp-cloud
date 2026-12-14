@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import type { CloudJobRecord } from "../src/db/repository";
+import { DockerSandboxExecutor } from "../src/worker/dockerSandbox";
 import {
   buildSanitizedSandboxEnv,
   type CommandOutput,
@@ -66,6 +67,44 @@ describe("GitSandboxExecutor security & isolation", () => {
     expect(seenCmds[0].slice(0, 5)).toEqual(["git", "clone", "--depth", "1", "--branch"]);
     expect(seenCmds[1]).toEqual(["git", "checkout", "-b", "orp-cloud/abcdef12"]);
     expect(res.prUrl).toBe("https://github.com/CVSCharan/orp-gateway/compare/main...orp-cloud/abcdef12");
+    expect(existsSync(capturedCwd)).toBe(false);
+  });
+
+  it("runs DockerSandboxExecutor with --network=none, --cap-drop=ALL, and temp dir cleanup", async () => {
+    const seenCmds: string[][] = [];
+    let capturedCwd = "";
+    const executor = new DockerSandboxExecutor({
+      image: "alpine:3.20",
+      runCmd: async ({ cmd, cwd, env }): Promise<CommandOutput> => {
+        seenCmds.push(cmd);
+        capturedCwd = cwd;
+        expect(env.ORP_MASTER_KEY).toBeUndefined();
+        return { exitCode: 0, stdout: "## orp-cloud/12345678\n", stderr: "" };
+      },
+    });
+
+    const job: CloudJobRecord = {
+      id: "12345678-3456-7890-abcd-ef1234567890",
+      userId: "11111111-1111-1111-1111-111111111111",
+      repoUrl: "https://github.com/CVSCharan/orp-cloud",
+      branch: "main",
+      mode: "review",
+      prompt: "Run isolated checks",
+      status: "running",
+      diffSummary: null,
+      prUrl: null,
+      errorMessage: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const res = await executor.run(job);
+    expect(seenCmds.length).toBe(3);
+    expect(seenCmds[2]).toContain("--network=none");
+    expect(seenCmds[2]).toContain("--cap-drop=ALL");
+    expect(seenCmds[2]).toContain("alpine:3.20");
+    expect(res.diffSummary).toContain("Docker sandbox (alpine:3.20, --network=none)");
+    expect(res.prUrl).toBeNull();
     expect(existsSync(capturedCwd)).toBe(false);
   });
 });

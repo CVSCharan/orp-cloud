@@ -46,7 +46,7 @@ export function buildSanitizedSandboxEnv(
   return safe;
 }
 
-async function defaultCommandRunner(opts: {
+export async function defaultCommandRunner(opts: {
   cmd: string[];
   cwd: string;
   env: Record<string, string>;
