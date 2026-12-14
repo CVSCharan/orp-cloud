@@ -8,6 +8,7 @@ Multi-tenant cloud control plane, BYOK FinOps gateway, and always-on sandbox run
 - **Database:** **Neon / Supabase Postgres** configured via [`neon.ts`](./neon.ts) (`neon deploy`) with pooled runtime connections (`DATABASE_URL`), direct migration connections (`DATABASE_URL_UNPOOLED` / `DIRECT_DATABASE_URL`), Row-Level Security (`RLS`), and `FOR UPDATE SKIP LOCKED` job queues.
 - **API Landing & Interactive Docs:** `GET /` (content-negotiated branded status page or JSON), `GET /openapi.json` (OpenAPI 3.1), and `GET /docs` (open-source **Scalar** API Reference).
 - **Demo Sandbox (`POST /api/auth/demo-login`):** Issues `1h` stateless `role: "demo"` JWTs with strict `403` view-only guards on `/api/keys` and `/api/jobs*`, plus dual **IP + Device (`X-Device-Id`) `1/1`** query enforcement.
+- **Primary / Secondary / Fallback Routing (`POST /v1/chat/completions`):** Authenticated members can configure up to 3 models (`models` + `route: "fallback"`) in **Member Workspace** for automatic upstream failover.
 
 ## Quick Start
 ```bash

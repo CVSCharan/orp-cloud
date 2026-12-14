@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Added content-negotiated `GET /` (branded ORP Cloud API status & route directory for browsers, JSON metadata for API clients), `GET /openapi.json`, and `GET /docs` (open-source Scalar API Reference).
 - **Neon Provisioning & Driver Config (`neon.ts`, `drizzle.config.ts`, `src/config.ts`, `package.json`):**
   - Configured Neon `production` branch via `neon init` / `neon deploy`, wired `DATABASE_URL_UNPOOLED` alongside `DIRECT_DATABASE_URL`, added `npm run build` (`tsc --noEmit`), and set `db:migrate` to `bun --bun drizzle-kit push`.
+- **Primary / Secondary / Fallback Model Routing (`src/api/app.ts`, `web/src/components/MemberWorkspace.tsx`, `web/src/App.tsx`):**
+  - `POST /v1/chat/completions` now accepts `models?: string[]` (`1–3` items) and `route: "fallback"` for authenticated non-demo users.
+  - Added the **Model Routing (Primary → Fallback)** card in `MemberWorkspace` and wired `sendDemoOrMemberChat` to forward the configured `[primary, secondary, fallback]` array.
 - **3D Hero Routing Lattice (`web/src/components/HeroRoutingCanvas.tsx`):**
   - Lightweight `~2KB` 3D-projected HTML5 `<canvas>` network with live packet pulses, mouse-parallax tilt, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
 - **Antigravity-Style Editorial Footer (`web/src/components/PlatformFooter.tsx`):**
