@@ -175,11 +175,26 @@ export function App() {
   async function sendDemoOrMemberChat(kind: "chat" | "query") {
     if (!prompt.trim()) return;
     setStatusBanner(null);
+    const isMember = Boolean(authMe?.authenticated && authMe.role !== "demo");
+    const configuredModels = isMember
+      ? Array.from(
+          new Set(
+            [
+              localStorage.getItem("orp_cloud_primary_model")?.trim() || "openrouter/auto",
+              localStorage.getItem("orp_cloud_secondary_model")?.trim() || "",
+              localStorage.getItem("orp_cloud_fallback_model")?.trim() || "",
+            ].filter(Boolean),
+          ),
+        ).slice(0, 3)
+      : ["openrouter/auto"];
     const res = await fetch(`${API_BASE}/v1/chat/completions`, {
       method: "POST",
       headers: apiHeaders(),
       body: JSON.stringify({
-        model: "openrouter/auto",
+        model: configuredModels[0] ?? "openrouter/auto",
+        ...(isMember && configuredModels.length > 0
+          ? { models: configuredModels, route: "fallback" as const }
+          : {}),
         kind,
         messages: [{ role: "user", content: prompt }],
       }),
