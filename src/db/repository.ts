@@ -80,6 +80,7 @@ export interface CloudRepository {
     ipHash: string,
     opts: { isChat: boolean; maxChats: number; maxQueries: number },
   ): Promise<{ allowed: boolean; quota: DemoQuotaRecord }>;
+  releaseDemoQuota(ipHash: string, opts: { isChat: boolean }): Promise<void>;
   getDemoQuota(ipHash: string): Promise<DemoQuotaRecord | null>;
   listDemoQuotas(limit?: number): Promise<DemoQuotaRecord[]>;
   resetDemoQuota(ipHash: string): Promise<boolean>;
@@ -505,6 +506,20 @@ export class PostgresRepository implements CloudRepository {
     return deleted.length > 0;
   }
 
+  async releaseDemoQuota(ipHash: string, opts: { isChat: boolean }): Promise<void> {
+    await this.db
+      .update(schema.demoIpQuotas)
+      .set({
+        chatCount: opts.isChat
+          ? sql`GREATEST(0, ${schema.demoIpQuotas.chatCount} - 1)`
+          : schema.demoIpQuotas.chatCount,
+        queryCount: opts.isChat
+          ? schema.demoIpQuotas.queryCount
+          : sql`GREATEST(0, ${schema.demoIpQuotas.queryCount} - 1)`,
+      })
+      .where(eq(schema.demoIpQuotas.ipHash, ipHash));
+  }
+
   async revokeToken(tokenKey: string, expiresAt: Date): Promise<void> {
     await this.db
       .insert(schema.revokedTokens)
@@ -780,6 +795,16 @@ export class InMemoryRepository implements CloudRepository {
 
   async resetDemoQuota(ipHash: string): Promise<boolean> {
     return this.quotas.delete(ipHash);
+  }
+
+  async releaseDemoQuota(ipHash: string, opts: { isChat: boolean }): Promise<void> {
+    const rec = this.quotas.get(ipHash);
+    if (!rec) return;
+    if (opts.isChat) {
+      rec.chatCount = Math.max(0, rec.chatCount - 1);
+    } else {
+      rec.queryCount = Math.max(0, rec.queryCount - 1);
+    }
   }
 
   async listAllUsers(limit = 50): Promise<UserRecord[]> {

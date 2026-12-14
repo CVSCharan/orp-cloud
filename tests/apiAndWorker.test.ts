@@ -931,4 +931,58 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(statuses).toContain("ok");
     expect(statuses).toContain("aborted");
   });
+
+  it("preserves demo quota on 503 missing key and rolls back on upstream failures", async () => {
+    const repo = new InMemoryRepository();
+    const noKeyCfg = { ...makeConfig(), demoOpenrouterApiKey: "" };
+    const appNoKey = createApp({ repo, config: noKeyCfg });
+
+    const r503 = await appNoKey.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "203.0.113.55",
+        "X-Device-Id": "dev-rollback-test-1",
+      },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+    expect(r503.status).toBe(503);
+    const qAfter503 = await (
+      await appNoKey.request("/api/demo/quota", {
+        headers: { "x-forwarded-for": "203.0.113.55", "X-Device-Id": "dev-rollback-test-1" },
+      })
+    ).json();
+    expect(qAfter503.queries_used).toBe(0);
+
+    // Upstream 502 error rolls back reserved demo quota
+    const cfgWithKey = makeConfig();
+    const failFetch = (async () =>
+      new Response("upstream error", { status: 502 })) as unknown as typeof fetch;
+    const appFail = createApp({ repo, config: cfgWithKey, fetchImpl: failFetch });
+
+    const r502 = await appFail.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "203.0.113.56",
+        "X-Device-Id": "dev-rollback-test-2",
+      },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+    expect(r502.status).toBe(502);
+    const qAfter502 = await (
+      await appFail.request("/api/demo/quota", {
+        headers: { "x-forwarded-for": "203.0.113.56", "X-Device-Id": "dev-rollback-test-2" },
+      })
+    ).json();
+    expect(qAfter502.queries_used).toBe(0);
+  });
 });

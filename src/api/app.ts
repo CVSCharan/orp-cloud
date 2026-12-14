@@ -388,6 +388,7 @@ export function createApp(deps: {
     const actor = c.get("actor");
     const payload = c.req.valid("json");
     let upstreamKey: string;
+    let demoQuotaReserved = false;
 
     if (requireAuth(actor) && !isDemoRole(actor)) {
       const keyRec = await repo.getUserKey(actor.userId);
@@ -415,6 +416,15 @@ export function createApp(deps: {
       });
       if (!turnstileOk) {
         return c.json({ detail: "Turnstile verification failed for demo request." }, 403);
+      }
+      if (!config.demoOpenrouterApiKey) {
+        return c.json({ detail: "Demo pool key is not configured on this server." }, 503);
+      }
+      if ((await repo.getDemoDailySpendUsd()) >= config.demoDailyCapUsd) {
+        return c.json(
+          { detail: "Global daily demo budget exhausted. Sign in with BYOK to continue." },
+          429,
+        );
       }
       if (actor.deviceHash) {
         const devQuota = await repo.getDemoQuota(actor.deviceHash);
@@ -461,17 +471,19 @@ export function createApp(deps: {
           maxQueries: config.demoMaxQueriesPerIp,
         });
       }
-      if ((await repo.getDemoDailySpendUsd()) >= config.demoDailyCapUsd) {
-        return c.json(
-          { detail: "Global daily demo budget exhausted. Sign in with BYOK to continue." },
-          429,
-        );
-      }
-      if (!config.demoOpenrouterApiKey) {
-        return c.json({ detail: "Demo pool key is not configured on this server." }, 503);
-      }
+      demoQuotaReserved = true;
       upstreamKey = config.demoOpenrouterApiKey;
     }
+
+    const rollbackDemoQuota = async () => {
+      if (!demoQuotaReserved) return;
+      demoQuotaReserved = false;
+      const isChat = payload.kind === "chat";
+      await repo.releaseDemoQuota(actor.ipHash, { isChat });
+      if (actor.deviceHash) {
+        await repo.releaseDemoQuota(actor.deviceHash, { isChat });
+      }
+    };
 
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
     const upstreamBody: Record<string, unknown> = {
@@ -490,19 +502,29 @@ export function createApp(deps: {
     }
 
     const url = `${config.openrouterBaseUrl.replace(/\/+$/, "")}/chat/completions`;
-    const upstreamRes = await fetchFn(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${upstreamKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://orp-cloud.vercel.app",
-        "X-Title": "ORP Cloud",
-      },
-      body: JSON.stringify(upstreamBody),
-    });
+    let upstreamRes: Response;
+    try {
+      upstreamRes = await fetchFn(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${upstreamKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://orp-cloud.vercel.app",
+          "X-Title": "ORP Cloud",
+        },
+        body: JSON.stringify(upstreamBody),
+      });
+    } catch (err) {
+      await rollbackDemoQuota();
+      return c.json(
+        { detail: err instanceof Error ? err.message : "Upstream request failed." },
+        502,
+      );
+    }
 
     if (payload.stream) {
       if (!upstreamRes.ok || !upstreamRes.body) {
+        await rollbackDemoQuota();
         const errText = await upstreamRes.text();
         return c.json({ detail: errText }, upstreamRes.status as 400);
       }
@@ -607,6 +629,7 @@ export function createApp(deps: {
     }
 
     if (!upstreamRes.ok) {
+      await rollbackDemoQuota();
       const errText = await upstreamRes.text();
       return c.json({ detail: errText }, upstreamRes.status as 400);
     }
