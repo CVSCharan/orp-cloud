@@ -485,6 +485,9 @@ export function createApp(deps: {
     }
     if (payload.max_tokens !== undefined) upstreamBody.max_tokens = payload.max_tokens;
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
+    if (payload.stream) {
+      upstreamBody.stream_options = { include_usage: true };
+    }
 
     const url = `${config.openrouterBaseUrl.replace(/\/+$/, "")}/chat/completions`;
     const upstreamRes = await fetchFn(url, {
@@ -503,19 +506,80 @@ export function createApp(deps: {
         const errText = await upstreamRes.text();
         return c.json({ detail: errText }, upstreamRes.status as 400);
       }
-      await repo.logRequest({
-        userId: actor.userId,
-        ipHash: actor.ipHash,
-        generationId: null,
-        model: payload.model,
-        profile: `cloud/${payload.kind}`,
-        promptTokens: 0,
-        completionTokens: 0,
-        cachedTokens: 0,
-        costUsd: 0,
-        status: "ok",
+      const decoder = new TextDecoder();
+      let sseBuffer = "";
+      let streamGenId: string | null = null;
+      let streamModel = payload.models?.[0] ?? payload.model;
+      let promptTokens = 0;
+      let completionTokens = 0;
+      let cachedTokens = 0;
+      let costUsd = 0;
+      let logged = false;
+
+      const parseSseLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const raw = trimmed.slice(5).trim();
+        if (!raw || raw === "[DONE]") return;
+        try {
+          const chunk = JSON.parse(raw) as {
+            id?: string;
+            model?: string;
+            usage?: {
+              prompt_tokens?: number;
+              completion_tokens?: number;
+              cost?: number;
+              prompt_tokens_details?: { cached_tokens?: number };
+            };
+          };
+          if (chunk.id) streamGenId = chunk.id;
+          if (chunk.model) streamModel = chunk.model;
+          if (chunk.usage) {
+            promptTokens = Number(chunk.usage.prompt_tokens ?? promptTokens);
+            completionTokens = Number(chunk.usage.completion_tokens ?? completionTokens);
+            cachedTokens = Number(chunk.usage.prompt_tokens_details?.cached_tokens ?? cachedTokens);
+            if (chunk.usage.cost !== undefined) {
+              costUsd = Number(chunk.usage.cost);
+            }
+          }
+        } catch {
+          // Ignore partial or non-JSON SSE lines
+        }
+      };
+
+      const flushLog = async (status: string) => {
+        if (logged) return;
+        logged = true;
+        await repo.logRequest({
+          userId: actor.userId,
+          ipHash: actor.ipHash,
+          generationId: streamGenId,
+          model: streamModel,
+          profile: `cloud/${payload.kind}`,
+          promptTokens,
+          completionTokens,
+          cachedTokens,
+          costUsd,
+          status,
+        });
+      };
+
+      const meterStream = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          controller.enqueue(chunk);
+          sseBuffer += decoder.decode(chunk, { stream: true });
+          const lines = sseBuffer.split("\n");
+          sseBuffer = lines.pop() ?? "";
+          for (const line of lines) parseSseLine(line);
+        },
+        async flush() {
+          if (sseBuffer) parseSseLine(sseBuffer);
+          await flushLog("ok");
+        },
       });
-      return new Response(upstreamRes.body, {
+
+      const responseBody = upstreamRes.body.pipeThrough(meterStream);
+      return new Response(responseBody, {
         status: 200,
         headers: {
           "Content-Type": "text/event-stream",

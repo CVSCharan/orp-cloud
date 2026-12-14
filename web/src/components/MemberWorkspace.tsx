@@ -246,7 +246,7 @@ export function MemberWorkspace({
                       onClick={() => void approveJob(job.id)}
                       className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white"
                     >
-                      <CheckCircle2 className="h-3 w-3" /> Approve &amp; Push
+                      <CheckCircle2 className="h-3 w-3" /> Approve Review
                     </button>
                   )}
                 </div>

@@ -781,4 +781,63 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(calls[0]?.url).toBe("https://hooks.example.com/orp");
     expect(calls[0]?.body.event).toBe("cloud_job_update");
   });
+
+  it("meters prompt/completion tokens and cost from SSE usage chunks when stream=true", async () => {
+    const repo = new InMemoryRepository();
+    const cfg = makeConfig();
+    let seenStreamOptions: unknown;
+    const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      seenStreamOptions = parsed.stream_options;
+      const sse = [
+        'data: {"id":"gen-stream-1","model":"openai/gpt-4o-mini","choices":[{"delta":{"content":"Hi"}}]}\n\n',
+        'data: {"id":"gen-stream-1","model":"openai/gpt-4o-mini","usage":{"prompt_tokens":12,"completion_tokens":8,"cost":0.0042,"prompt_tokens_details":{"cached_tokens":4}}}\n\n',
+        "data: [DONE]\n\n",
+      ].join("");
+      return new Response(sse, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    }) as typeof fetch;
+
+    const app = createApp({ repo, config: cfg, fetchImpl: mockFetch });
+    const token = await createAccessToken({
+      userId: "66666666-6666-6666-6666-666666666666",
+      email: "stream@orp.cloud",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    await app.request("/api/keys", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: "sk-or-v1-stream-test-123456" }),
+    });
+
+    const streamRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        stream: true,
+        messages: [{ role: "user", content: "Stream test" }],
+      }),
+    });
+    expect(streamRes.status).toBe(200);
+    const bodyText = await streamRes.text();
+    expect(bodyText).toContain("gen-stream-1");
+    expect(seenStreamOptions).toEqual({ include_usage: true });
+
+    const spendRes = await app.request("/api/spend", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(spendRes.status).toBe(200);
+    const spend = await spendRes.json();
+    expect(spend.monthly_spend_usd).toBeCloseTo(0.0042, 6);
+    expect(spend.recent_requests[0]).toMatchObject({
+      model: "openai/gpt-4o-mini",
+      prompt_tokens: 12,
+      completion_tokens: 8,
+      cost_usd: 0.0042,
+    });
+  });
 });
