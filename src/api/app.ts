@@ -580,7 +580,7 @@ export function createApp(deps: {
         if (logged) return;
         logged = true;
         await repo.logRequest({
-          userId: actor.userId,
+          userId: isDemoRole(actor) ? null : actor.userId,
           ipHash: actor.ipHash,
           generationId: streamGenId,
           model: streamModel,
@@ -654,7 +654,7 @@ export function createApp(deps: {
 
     const usage = data.usage ?? {};
     await repo.logRequest({
-      userId: actor.userId,
+      userId: isDemoRole(actor) ? null : actor.userId,
       ipHash: actor.ipHash,
       generationId: data.id ?? null,
       model: data.model ?? payload.model,
