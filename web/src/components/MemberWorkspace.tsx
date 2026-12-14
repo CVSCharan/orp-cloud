@@ -1,4 +1,5 @@
-import { CheckCircle2, Coins, GitBranch, KeyRound, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { CheckCircle2, Coins, GitBranch, KeyRound, Route, Trash2 } from "lucide-react";
 import type { AuthMeState, CloudJob } from "../types";
 
 interface MemberWorkspaceProps {
@@ -38,6 +39,25 @@ export function MemberWorkspace({
   jobs,
   approveJob,
 }: MemberWorkspaceProps) {
+  const [primaryModel, setPrimaryModel] = useState(
+    () => localStorage.getItem("orp_cloud_primary_model") || "openrouter/auto",
+  );
+  const [secondaryModel, setSecondaryModel] = useState(
+    () => localStorage.getItem("orp_cloud_secondary_model") || "openai/gpt-4o-mini",
+  );
+  const [fallbackModel, setFallbackModel] = useState(
+    () => localStorage.getItem("orp_cloud_fallback_model") || "openrouter/free",
+  );
+  const [routingSaved, setRoutingSaved] = useState(false);
+
+  function saveRoutingPrefs() {
+    localStorage.setItem("orp_cloud_primary_model", primaryModel.trim() || "openrouter/auto");
+    localStorage.setItem("orp_cloud_secondary_model", secondaryModel.trim());
+    localStorage.setItem("orp_cloud_fallback_model", fallbackModel.trim() || "openrouter/free");
+    setRoutingSaved(true);
+    setTimeout(() => setRoutingSaved(false), 1800);
+  }
+
   return (
     <section className="grid gap-6 lg:grid-cols-12">
       <div className="min-w-0 space-y-4 lg:col-span-5">
@@ -89,6 +109,62 @@ export function MemberWorkspace({
             ${spendUsd.toFixed(4)}{" "}
             <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">/ ${capUsd.toFixed(2)}</span>
           </div>
+        </div>
+
+        <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              <Route className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              Model Routing (Primary → Fallback)
+            </h2>
+            {routingSaved && (
+              <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                Saved
+              </span>
+            )}
+          </div>
+          <div className="space-y-2">
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Primary Model
+              </label>
+              <input
+                value={primaryModel}
+                onChange={(e) => setPrimaryModel(e.target.value)}
+                placeholder="openrouter/auto"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Secondary Model
+              </label>
+              <input
+                value={secondaryModel}
+                onChange={(e) => setSecondaryModel(e.target.value)}
+                placeholder="openai/gpt-4o-mini"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Fallback Model
+              </label>
+              <input
+                value={fallbackModel}
+                onChange={(e) => setFallbackModel(e.target.value)}
+                placeholder="openrouter/free"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={saveRoutingPrefs}
+            className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+          >
+            Save Route Order
+          </button>
         </div>
       </div>
 

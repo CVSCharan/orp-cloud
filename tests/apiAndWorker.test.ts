@@ -569,4 +569,64 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(docsRes.status).toBe(200);
     expect(await docsRes.text()).toContain("@scalar/api-reference");
   });
+
+  it("forwards primary/secondary/fallback models array (max 3) with route=fallback for authenticated members", async () => {
+    const repo = new InMemoryRepository();
+    const cfg = makeConfig();
+    const forwarded: { body?: Record<string, unknown> } = {};
+    const mockFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      forwarded.body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({
+          id: "gen-fb-1",
+          model: "anthropic/claude-sonnet-4",
+          usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.0001 },
+          choices: [{ message: { role: "assistant", content: "OK" } }],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const app = createApp({ repo, config: cfg, fetchImpl: mockFetch });
+    const token = await createAccessToken({
+      userId: "22222222-2222-2222-2222-222222222222",
+      email: "router@orp.cloud",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    await app.request("/api/keys", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: "sk-or-v1-member-routing-123456" }),
+    });
+
+    const res = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-sonnet-4",
+        models: ["anthropic/claude-sonnet-4", "openai/gpt-4o-mini", "openrouter/free"],
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(forwarded.body?.models).toEqual([
+      "anthropic/claude-sonnet-4",
+      "openai/gpt-4o-mini",
+      "openrouter/free",
+    ]);
+    expect(forwarded.body?.route).toBe("fallback");
+
+    // >3 models rejected by schema
+    const badRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "m1",
+        models: ["m1", "m2", "m3", "m4"],
+        messages: [{ role: "user", content: "Hello" }],
+      }),
+    });
+    expect(badRes.status).toBe(400);
+  });
 });

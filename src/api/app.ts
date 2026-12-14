@@ -29,6 +29,8 @@ const ByokKeySchema = z.object({
 
 const ChatCompletionSchema = z.object({
   model: z.string().min(1).default("openrouter/auto"),
+  models: z.array(z.string().min(1)).min(1).max(3).optional(),
+  route: z.enum(["fallback"]).optional(),
   messages: z.array(z.record(z.unknown())).min(1),
   stream: z.boolean().default(false),
   kind: z.enum(["chat", "query"]).default("chat"),
@@ -472,10 +474,14 @@ export function createApp(deps: {
 
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
     const upstreamBody: Record<string, unknown> = {
-      model: payload.model,
+      model: payload.models?.[0] ?? payload.model,
       messages: cleanMessages,
       stream: payload.stream,
     };
+    if (payload.models?.length && actor.role !== "demo") {
+      upstreamBody.models = payload.models.slice(0, 3);
+      upstreamBody.route = payload.route ?? "fallback";
+    }
     if (payload.max_tokens !== undefined) upstreamBody.max_tokens = payload.max_tokens;
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
 
