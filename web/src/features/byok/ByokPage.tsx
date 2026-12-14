@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { KeyRound, Route, Trash2 } from "lucide-react";
 import type { AuthMeState } from "../../types";
 
@@ -30,13 +30,25 @@ export function ByokPage({
     () => localStorage.getItem("orp_cloud_fallback_model") || "openrouter/free",
   );
   const [routingSaved, setRoutingSaved] = useState(false);
+  const routingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (routingTimerRef.current !== null) {
+        window.clearTimeout(routingTimerRef.current);
+      }
+    };
+  }, []);
 
   function saveRoutingPrefs() {
     localStorage.setItem("orp_cloud_primary_model", primaryModel.trim() || "openrouter/auto");
     localStorage.setItem("orp_cloud_secondary_model", secondaryModel.trim());
     localStorage.setItem("orp_cloud_fallback_model", fallbackModel.trim());
     setRoutingSaved(true);
-    setTimeout(() => setRoutingSaved(false), 1800);
+    if (routingTimerRef.current !== null) {
+      window.clearTimeout(routingTimerRef.current);
+    }
+    routingTimerRef.current = window.setTimeout(() => setRoutingSaved(false), 1800);
   }
 
   return (
@@ -57,7 +69,11 @@ export function ByokPage({
           Encrypted with tenant-bound <code className="font-mono">AAD</code>. Plaintext keys are
           never logged or returned by <code className="font-mono">GET</code> endpoints.
         </p>
+        <label htmlFor="byok-api-key" className="sr-only">
+          OpenRouter API key
+        </label>
         <input
+          id="byok-api-key"
           type="password"
           value={byokInput}
           onChange={(e) => setByokInput(e.target.value)}
@@ -121,10 +137,14 @@ export function ByokPage({
         </div>
         <div className="grid gap-2.5 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <label
+              htmlFor="route-primary"
+              className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+            >
               Primary
             </label>
             <input
+              id="route-primary"
               value={primaryModel}
               onChange={(e) => setPrimaryModel(e.target.value)}
               placeholder="openrouter/auto"
@@ -132,10 +152,14 @@ export function ByokPage({
             />
           </div>
           <div>
-            <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <label
+              htmlFor="route-secondary"
+              className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+            >
               Secondary
             </label>
             <input
+              id="route-secondary"
               value={secondaryModel}
               onChange={(e) => setSecondaryModel(e.target.value)}
               placeholder="openai/gpt-4o-mini"
@@ -143,10 +167,14 @@ export function ByokPage({
             />
           </div>
           <div>
-            <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <label
+              htmlFor="route-fallback"
+              className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+            >
               Fallback
             </label>
             <input
+              id="route-fallback"
               value={fallbackModel}
               onChange={(e) => setFallbackModel(e.target.value)}
               placeholder="openrouter/free"

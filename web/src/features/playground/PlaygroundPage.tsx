@@ -77,8 +77,15 @@ export function PlaygroundPage({
 
       <textarea
         rows={4}
+        aria-label="Playground prompt"
         value={pgPrompt}
         onChange={(e) => setPgPrompt(e.target.value)}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            void handleRunPlayground();
+          }
+        }}
         placeholder={
           authMe.has_byok_key
             ? "Write a prompt to test your BYOK key, fallback route, and secret redaction..."

@@ -79,6 +79,7 @@ export function RunnerPage({
 
       <textarea
         rows={2}
+        aria-label="Sandbox inspection prompt"
         value={jobPrompt}
         onChange={(e) => setJobPrompt(e.target.value)}
         placeholder="Describe repository inspection task for sandbox queue..."

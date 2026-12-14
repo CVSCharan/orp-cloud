@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, Terminal } from "lucide-react";
 
 interface ConnectionsPageProps {
@@ -7,6 +7,15 @@ interface ConnectionsPageProps {
 
 export function ConnectionsPage({ apiBase }: ConnectionsPageProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
   const resolvedApiBase =
     apiBase || (typeof window !== "undefined" ? window.location.origin : "https://orp-cloud-api.onrender.com");
 
@@ -28,7 +37,10 @@ export function ConnectionsPage({ apiBase }: ConnectionsPageProps) {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 1500);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1500);
     } catch {
       // ignore clipboard denial in headless browsers
     }
