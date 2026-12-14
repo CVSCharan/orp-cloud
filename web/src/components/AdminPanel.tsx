@@ -32,7 +32,7 @@ export function AdminPanel({ adminOverview, resetDemoIp, patchAdminUser }: Admin
             </div>
             <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
               <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Tracked Demo IPs
+                Tracked Demo Quotas (IP / Device)
               </div>
               <div className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-100">
                 {adminOverview.demo_quotas.length}

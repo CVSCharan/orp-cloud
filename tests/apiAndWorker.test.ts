@@ -204,7 +204,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     const processedTurbo = await processNextJob(repo);
     expect(processedTurbo?.id).toBe(turboJob.id);
     expect(processedTurbo?.status).toBe("completed");
-    expect(processedTurbo?.prUrl).toBe("https://github.com/CVSCharan/orp-gateway/pull/1");
+    expect(processedTurbo?.prUrl).toBeNull();
   });
 
   it("exposes /api/demo/quota and enforces admin RBAC on /api/admin/*", async () => {
@@ -413,8 +413,14 @@ describe("ORP Cloud Control Plane & Worker", () => {
       if (url.includes("github.com/login/oauth/access_token")) {
         return new Response(JSON.stringify({ access_token: "gho_testtoken" }), { status: 200 });
       }
+      if (url.endsWith("/user/emails")) {
+        return new Response(
+          JSON.stringify([{ email: "owner@orp.cloud", primary: true, verified: true }]),
+          { status: 200 },
+        );
+      }
       if (url.includes("api.github.com/user")) {
-        return new Response(JSON.stringify({ id: 42, login: "owner", email: "owner@orp.cloud" }), {
+        return new Response(JSON.stringify({ id: 42, login: "owner", email: null }), {
           status: 200,
         });
       }
@@ -425,8 +431,53 @@ describe("ORP Cloud Control Plane & Worker", () => {
     const prov = await (await oauthApp.request("/api/auth/providers")).json();
     expect(prov).toEqual({ github_enabled: true, dev_login_enabled: true });
 
-    const cbRes = await oauthApp.request("/api/auth/github/callback?code=abc123");
+    // Preflight CORS allows PATCH for admin endpoints
+    const preflight = await oauthApp.request("/api/admin/users/111", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://orp-cloud.vercel.app",
+        "Access-Control-Request-Method": "PATCH",
+      },
+    });
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("PATCH");
+
+    // Missing state rejected
+    expect((await oauthApp.request("/api/auth/github/callback?code=abc123")).status).toBe(400);
+
+    // Start OAuth flow -> signed state + HttpOnly nonce cookie
+    const startRes = await oauthApp.request("/api/auth/github");
+    expect(startRes.status).toBe(302);
+    const ghUrl = new URL(startRes.headers.get("location") ?? "");
+    const signedState = ghUrl.searchParams.get("state") ?? "";
+    const setCookie = startRes.headers.get("set-cookie") ?? "";
+    const stateCookie = setCookie.split(";")[0] ?? "";
+    expect(signedState.length).toBeGreaterThan(20);
+    expect(stateCookie).toContain("orp_oauth_state=");
+
+    // Mismatched cookie rejected
+    expect(
+      (
+        await oauthApp.request(`/api/auth/github/callback?code=abc123&state=${encodeURIComponent(signedState)}`, {
+          headers: { Cookie: "orp_oauth_state=wrong-nonce" },
+        })
+      ).status,
+    ).toBe(403);
+
+    const cbRes = await oauthApp.request(
+      `/api/auth/github/callback?code=abc123&state=${encodeURIComponent(signedState)}`,
+      { headers: { Cookie: stateCookie } },
+    );
     expect(cbRes.status).toBe(302);
+
+    // Replay of the same state rejected
+    expect(
+      (
+        await oauthApp.request(
+          `/api/auth/github/callback?code=abc123&state=${encodeURIComponent(signedState)}`,
+          { headers: { Cookie: stateCookie } },
+        )
+      ).status,
+    ).toBe(403);
     const location = cbRes.headers.get("location") ?? "";
     expect(location.startsWith("https://orp-cloud.vercel.app/#token=")).toBe(true);
     const jwt = decodeURIComponent(location.split("#token=")[1] ?? "");

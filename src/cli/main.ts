@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { APP_VERSION } from "../version";
 
 export interface CliCredentials {
   apiUrl: string;
@@ -82,7 +83,7 @@ function parseFlags(args: string[]): { positionals: string[]; flags: Record<stri
   return { positionals, flags };
 }
 
-export const CLI_VERSION = "0.1.0";
+export const CLI_VERSION = APP_VERSION;
 
 export async function runCli(
   argv: string[],

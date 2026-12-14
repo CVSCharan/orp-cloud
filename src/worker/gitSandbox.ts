@@ -135,7 +135,7 @@ export class GitSandboxExecutor implements SandboxExecutor {
 
       return {
         diffSummary: summary,
-        prUrl: job.mode === "turbo" ? `${safeRepo}/compare/${job.branch}...${branchName}` : null,
+        prUrl: null,
       };
     } finally {
       await rm(workDir, { recursive: true, force: true });

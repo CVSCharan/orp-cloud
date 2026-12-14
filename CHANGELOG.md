@@ -8,7 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Security
+- **GitHub OAuth CSRF `state`, Replay Protection & Verified Email (`src/security/auth.ts`, `src/api/app.ts`):**
+  - `GET /api/auth/github` now generates a signed, single-use 10-minute HS256 `state` token bound to an `HttpOnly` `orp_oauth_state` cookie for browser flows, and `/api/auth/github/callback` resolves the user's verified primary email via `GET /user/emails`.
+- **Admin `PATCH` CORS (`src/api/app.ts`):**
+  - Added `PATCH` to CORS `allowMethods` so cross-origin Admin user role/cap updates work from the Vercel frontend.
 - **Gated Demo User Flow (`POST /api/auth/demo-login`):**
   - Issues short-lived (`1h`) `role: "demo"` JWTs via `src/security/auth.ts` and `src/api/app.ts`.
   - Enforces strict `403` view-only guards on `PUT/DELETE /api/keys` and `POST /api/jobs*` for `demo` sessions.
@@ -48,6 +54,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Line numbers, emerald `$ ` prompts, muted `#` comments, and flag/URL highlighting across Quickstart (`#docs`) and `ArchitectureCanvas`.
 - **CLI v2 (`src/cli/main.ts`):**
   - Added `--version`, `--json` output (`whoami`, `spend`, `run`, `jobs`, `approve`), and browser OAuth loopback callback (`127.0.0.1:<port>`) in `orp-cloud login`.
+- **Redesigned Member Workspace (`web/src/components/MemberWorkspace.tsx`, `web/src/App.tsx`):**
+  - Added the **AI Playground** (with `X-Orp-Redactions` indicator and fake-secret test), metadata-only **My Recent Requests** FinOps ledger, **Developer Connections** (`orp-cloud` CLI & Remote `POST /mcp`), and **Cloud Runner — Sandbox Job Queue (Experimental)** without fake PR links.
+  - Centralized `APP_VERSION` (`0.2.0`) in `src/version.ts` across API, CLI, OpenAPI, MCP, and `package.json`.
 
 ### Changed
 - **Light & Dark Theme System (`web/src/`):**

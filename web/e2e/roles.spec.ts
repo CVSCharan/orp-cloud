@@ -53,8 +53,11 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
     await page.getByRole("button", { name: /Encrypt & Save Key/i }).click();
     await expect(page.getByText("sk-or-v1-...7890", { exact: true })).toBeVisible();
 
+    await expect(page.getByRole("heading", { name: "AI Playground" })).toBeVisible();
+    await expect(page.getByText(/My Recent Requests/i)).toBeVisible();
+    await expect(page.getByText(/Developer Connections/i)).toBeVisible();
     await page
-      .getByPlaceholder(/Describe task for isolated cloud sandbox/i)
+      .getByPlaceholder(/Describe repository inspection task/i)
       .fill("Add OpenTelemetry spans");
     await page.getByRole("button", { name: /Queue Cloud Job/i }).click();
     await expect(page.getByText("Add OpenTelemetry spans")).toBeVisible();
@@ -72,7 +75,7 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
     await page.goto(`/#token=${encodeURIComponent(adminToken)}`);
 
     await expect(page.getByText("Demo Pool Spend")).toBeVisible();
-    await expect(page.getByText("Tracked Demo IPs")).toBeVisible();
+    await expect(page.getByText("Tracked Demo Quotas (IP / Device)")).toBeVisible();
     await expect(page.getByText("Registered Users")).toBeVisible();
 
     const resetBtn = page.getByRole("button", { name: "Reset" }).first();

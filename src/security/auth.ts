@@ -2,6 +2,38 @@ import { createHash, randomUUID } from "node:crypto";
 import { jwtVerify, SignJWT } from "jose";
 import type { RoleType } from "../db/repository";
 
+export async function createOAuthStateToken(opts: {
+  jwtSecret: string;
+  cliPort?: number;
+}): Promise<{ state: string; nonce: string }> {
+  const nonce = randomUUID();
+  const secret = new TextEncoder().encode(opts.jwtSecret);
+  const state = await new SignJWT({
+    purpose: "github_oauth_state",
+    ...(opts.cliPort ? { cli_port: opts.cliPort } : {}),
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setJti(nonce)
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .sign(secret);
+  return { state, nonce };
+}
+
+export async function verifyOAuthStateToken(
+  state: string,
+  jwtSecret: string,
+): Promise<{ nonce: string; cliPort: number | null }> {
+  const secret = new TextEncoder().encode(jwtSecret);
+  const { payload } = await jwtVerify(state, secret);
+  if (payload.purpose !== "github_oauth_state" || typeof payload.jti !== "string" || !payload.jti) {
+    throw new AuthError("Invalid OAuth state.");
+  }
+  const rawPort = typeof payload.cli_port === "number" ? payload.cli_port : NaN;
+  const cliPort = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : null;
+  return { nonce: payload.jti, cliPort };
+}
+
 const revokedTokens = new Map<string, number>();
 
 function pruneRevokedTokens(nowMs = Date.now()): void {

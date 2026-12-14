@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { APP_VERSION } from "../version";
 import type { CloudRepository } from "../db/repository";
 import type { AuthenticatedActor } from "../security/auth";
 import { validateGitHubRepoUrl } from "../worker/gitSandbox";
@@ -99,7 +100,7 @@ export async function handleMcpRequest(
       rpcResult(id, {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "orp-cloud-mcp", version: "0.1.0" },
+        serverInfo: { name: "orp-cloud-mcp", version: APP_VERSION },
       }),
     );
   }

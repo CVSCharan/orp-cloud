@@ -12,8 +12,8 @@ export interface SandboxExecutor {
 export class DryRunSandboxExecutor implements SandboxExecutor {
   async run(job: CloudJobRecord): Promise<ExecutionResult> {
     return {
-      diffSummary: `Prepared isolated branch from ${job.branch} for: ${job.prompt.slice(0, 80)}`,
-      prUrl: job.mode === "turbo" ? `${job.repoUrl.replace(/\/+$/, "")}/pull/1` : null,
+      diffSummary: `Dry-run sandbox preview from ${job.branch} for: ${job.prompt.slice(0, 80)}`,
+      prUrl: null,
     };
   }
 }

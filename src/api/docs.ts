@@ -1,3 +1,5 @@
+import { APP_VERSION } from "../version";
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -12,7 +14,7 @@ export function buildOpenApiSpec(serverUrl: string) {
     openapi: "3.1.0",
     info: {
       title: "ORP Cloud Control Plane API",
-      version: "0.1.0",
+      version: APP_VERSION,
       description:
         "Multi-tenant BYOK OpenRouter FinOps gateway, outbound secret firewall, and isolated Cloud Runner control plane.",
       license: {
@@ -261,7 +263,7 @@ export function renderApiLandingHtml(opts: { dbOk: boolean; consoleUrl: string }
           <path d="M17.5 16H25" stroke="#10b981" stroke-width="2.2" stroke-linecap="round"/>
           <circle cx="24" cy="16" r="2.5" fill="#10b981"/>
         </svg>
-        ORP Cloud API <span style="color:#71717a;font-weight:400;font-size:12px;">v0.1.0</span>
+        ORP Cloud API <span style="color:#71717a;font-weight:400;font-size:12px;">v${APP_VERSION}</span>
       </div>
       <span class="pill"><span class="dot"></span>${escapeHtml(statusLabel)}</span>
     </div>

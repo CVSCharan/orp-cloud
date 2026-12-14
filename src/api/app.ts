@@ -11,13 +11,16 @@ import {
   type AuthenticatedActor,
   AuthError,
   createAccessToken,
+  createOAuthStateToken,
   hashDeviceId,
   resolveActor,
   revokeAccessToken,
+  verifyOAuthStateToken,
 } from "../security/auth";
 import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../security/crypto";
 import { redactMessages } from "../security/secretGuard";
 import { verifyTurnstileToken } from "../security/turnstile";
+import { APP_VERSION } from "../version";
 
 const DemoLoginSchema = z.object({
   device_id: z.string().min(8).max(128).optional(),
@@ -114,7 +117,7 @@ export function createApp(deps: {
     "*",
     cors({
       origin: config.corsOriginList,
-      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Authorization", "Content-Type", "X-Orp-Mode", "X-Turnstile-Token", "X-Device-Id"],
       credentials: true,
     }),
@@ -151,7 +154,7 @@ export function createApp(deps: {
     if (accept.includes("application/json") && !accept.includes("text/html")) {
       return c.json({
         name: "orp-cloud",
-        version: "0.1.0",
+        version: APP_VERSION,
         status: dbOk ? "ok" : "degraded",
         docs_url: "/docs",
         openapi_url: "/openapi.json",
@@ -172,7 +175,7 @@ export function createApp(deps: {
 
   app.get("/health", async (c) => {
     const dbOk = await repo.ping();
-    return c.json({ status: dbOk ? "ok" : "degraded", version: "0.1.0", db: dbOk });
+    return c.json({ status: dbOk ? "ok" : "degraded", version: APP_VERSION, db: dbOk });
   });
 
   app.get("/api/auth/me", async (c) => {
@@ -211,27 +214,61 @@ export function createApp(deps: {
     return c.json({ ok: true, revoked });
   });
 
-  app.get("/api/auth/github", (c) => {
+  app.get("/api/auth/github", async (c) => {
     if (!config.githubClientId) {
       return c.json({ detail: "GitHub OAuth is not configured on this server." }, 501);
     }
     const cliPortRaw = c.req.query("cli_port");
-    const cliPort = cliPortRaw ? Number.parseInt(cliPortRaw, 10) : NaN;
+    const parsedPort = cliPortRaw ? Number.parseInt(cliPortRaw, 10) : NaN;
+    const cliPort =
+      Number.isInteger(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535
+        ? parsedPort
+        : undefined;
+    const { state, nonce } = await createOAuthStateToken({
+      jwtSecret: config.jwtSecret,
+      cliPort,
+    });
     const params = new URLSearchParams({
       client_id: config.githubClientId,
       scope: "read:user user:email",
+      state,
     });
-    if (Number.isInteger(cliPort) && cliPort >= 1024 && cliPort <= 65535) {
-      params.set("state", `cli:${cliPort}`);
+    if (!cliPort) {
+      const isHttps = c.req.url.startsWith("https://") || config.frontendUrl.startsWith("https://");
+      c.header(
+        "Set-Cookie",
+        `orp_oauth_state=${nonce}; Path=/api/auth/github; HttpOnly; SameSite=Lax; Max-Age=600${isHttps ? "; Secure" : ""}`,
+      );
     }
     return c.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
   });
 
   app.get("/api/auth/github/callback", async (c) => {
     const code = c.req.query("code");
-    if (!code || !config.githubClientId || !config.githubClientSecret) {
-      return c.json({ detail: "Missing OAuth code or GitHub configuration." }, 400);
+    const state = c.req.query("state") ?? "";
+    if (!code || !state || !config.githubClientId || !config.githubClientSecret) {
+      return c.json({ detail: "Missing OAuth code, state, or GitHub configuration." }, 400);
     }
+
+    let oauthState: { nonce: string; cliPort: number | null };
+    try {
+      oauthState = await verifyOAuthStateToken(state, config.jwtSecret);
+    } catch {
+      return c.json({ detail: "Invalid or expired OAuth state." }, 403);
+    }
+    if (await repo.isTokenRevoked(`oauth_state:${oauthState.nonce}`)) {
+      return c.json({ detail: "OAuth state has already been used." }, 403);
+    }
+    if (!oauthState.cliPort) {
+      const cookieHeader = c.req.header("cookie") ?? "";
+      const match = /(?:^|;\s*)orp_oauth_state=([^;]+)/.exec(cookieHeader);
+      const cookieNonce = match?.[1] ? decodeURIComponent(match[1]) : "";
+      if (!cookieNonce || cookieNonce !== oauthState.nonce) {
+        return c.json({ detail: "OAuth state cookie mismatch." }, 403);
+      }
+      c.header("Set-Cookie", "orp_oauth_state=; Path=/api/auth/github; HttpOnly; SameSite=Lax; Max-Age=0");
+    }
+    await repo.revokeToken(`oauth_state:${oauthState.nonce}`, new Date(Date.now() + 15 * 60_000));
 
     const tokenRes = await fetchFn("https://github.com/login/oauth/access_token", {
       method: "POST",
@@ -253,17 +290,35 @@ export function createApp(deps: {
       return c.json({ detail: "GitHub OAuth did not return an access_token." }, 401);
     }
 
-    const userRes = await fetchFn("https://api.github.com/user", {
-      headers: {
-        Authorization: `Bearer ${tokenJson.access_token}`,
-        Accept: "application/vnd.github+json",
-      },
-    });
+    const ghHeaders = {
+      Authorization: `Bearer ${tokenJson.access_token}`,
+      Accept: "application/vnd.github+json",
+    };
+    const userRes = await fetchFn("https://api.github.com/user", { headers: ghHeaders });
     if (!userRes.ok) {
       return c.json({ detail: "Failed to fetch GitHub user profile." }, 502);
     }
     const ghUser = (await userRes.json()) as { id: number; login?: string; email?: string | null };
-    const email = (ghUser.email || `${ghUser.login || ghUser.id}@users.noreply.github.com`).toLowerCase();
+
+    let resolvedEmail: string | null = null;
+    const emailsRes = await fetchFn("https://api.github.com/user/emails", { headers: ghHeaders }).catch(
+      () => null,
+    );
+    if (emailsRes?.ok) {
+      const ghEmails = (await emailsRes.json()) as Array<{
+        email: string;
+        primary?: boolean;
+        verified?: boolean;
+      }>;
+      const primaryVerified = ghEmails.find((e) => e.primary && e.verified);
+      const anyVerified = ghEmails.find((e) => e.verified);
+      resolvedEmail = (primaryVerified?.email ?? anyVerified?.email ?? null)?.toLowerCase() ?? null;
+    }
+    const email = (
+      resolvedEmail ||
+      ghUser.email ||
+      `${ghUser.login || ghUser.id}@users.noreply.github.com`
+    ).toLowerCase();
     const role = config.adminEmailList.includes(email) ? "admin" : "member";
     const userId = githubIdToUuid(ghUser.id);
     await repo.upsertUser(userId, email, role);
@@ -274,11 +329,8 @@ export function createApp(deps: {
       role,
       jwtSecret: config.jwtSecret,
     });
-    const state = c.req.query("state") ?? "";
-    const cliMatch = /^cli:(\d{4,5})$/.exec(state);
-    const cliPort = cliMatch ? Number.parseInt(cliMatch[1], 10) : NaN;
-    if (Number.isInteger(cliPort) && cliPort >= 1024 && cliPort <= 65535) {
-      return c.redirect(`http://127.0.0.1:${cliPort}/callback?token=${encodeURIComponent(jwt)}`);
+    if (oauthState.cliPort) {
+      return c.redirect(`http://127.0.0.1:${oauthState.cliPort}/callback?token=${encodeURIComponent(jwt)}`);
     }
     const target = `${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`;
     return c.redirect(target);

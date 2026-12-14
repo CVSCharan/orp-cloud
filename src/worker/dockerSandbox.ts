@@ -98,12 +98,9 @@ export class DockerSandboxExecutor implements SandboxExecutor {
       const summary = dockerRes.stdout.trim().split("\n").slice(0, 12).join("\n");
       return {
         diffSummary:
-          `Docker sandbox (${this.image}, --network=none) ran on ${branchName} for: ${job.prompt.slice(0, 80)}\n` +
+          `Docker sandbox (${this.image}, --network=none) inspected ${branchName} for: ${job.prompt.slice(0, 80)}\n` +
           (summary || "(empty output)"),
-        prUrl:
-          job.mode === "turbo"
-            ? `${safeRepo.replace(/\.git$/, "")}/compare/${job.branch}...${branchName}`
-            : null,
+        prUrl: null,
       };
     } finally {
       await rm(workDir, { recursive: true, force: true }).catch(() => {});

@@ -10,7 +10,7 @@
 
 ## 2. Security, Auth & Multi-Tenancy Standards
 1. **GitHub OAuth, Revocation & RBAC (`src/api/app.ts`, `src/security/auth.ts`):**
-   - `GET /api/auth/github` + `/api/auth/github/callback` mint HS256 JWTs (`jti`) and promote emails in `ADMIN_EMAILS` to `admin` (otherwise `member`). Supports `cli_port` loopback redirect (`127.0.0.1:<port>/callback`) for CLI login.
+   - `GET /api/auth/github` + `/api/auth/github/callback` issue signed, single-use HS256 `state` tokens (bound to an `HttpOnly` `orp_oauth_state` nonce cookie for browser flows), resolve verified primary emails via `GET /user/emails`, mint HS256 JWTs (`jti`), and promote emails in `ADMIN_EMAILS` to `admin` (otherwise `member`). Supports `cli_port` loopback redirect (`127.0.0.1:<port>/callback`) for CLI login.
    - `POST /api/auth/logout` revokes tokens durably in Postgres (`revoked_tokens`, `drizzle/0001_revoked_tokens.sql`) + in-memory cache.
    - `POST /api/auth/dev-login` is disabled by default (`HTTP 403`) unless `ENABLE_DEV_LOGIN=true`.
    - OWASP response headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/api/auth/*` and `/api/keys`).
@@ -29,13 +29,13 @@
 - Jobs are queued in `cloud_jobs` and claimed concurrently by workers via Postgres `FOR UPDATE SKIP LOCKED`.
 - **Live Progress (`GET /api/jobs/:id/stream`):** Streams `event: status` SSE updates until the job reaches `awaiting_review`, `completed`, or `failed`.
 - **`GitSandboxExecutor` & `DockerSandboxExecutor` (`src/worker/gitSandbox.ts`, `src/worker/dockerSandbox.ts`):** Validates `https://github.com/<owner>/<repo>` URLs (SSRF guard), strips control-plane secrets from child process `env`, clones shallowly into an ephemeral `mkdtemp` directory, creates `orp-cloud/<job-id>`, optionally runs inside an ephemeral `--network=none --cap-drop=ALL` Docker container (`ORP_SANDBOX_MODE=docker`), and cleans up in `finally`.
-- **Modes:** `turbo` auto-completes with PR compare URL; `review` pauses at `awaiting_review` until approved via `POST /api/jobs/:id/approve`.
+- **Modes:** `turbo` marks the job `completed` after sandbox inspection; `review` pauses at `awaiting_review` until approved via `POST /api/jobs/:id/approve` (`Approve Review`). Neither mode pushes branches or opens live GitHub PRs yet.
 
 ## 4. API Reference, Web Landing & Console (`src/api/docs.ts`, `web/`)
 - **API Landing & OpenAPI Docs (`src/api/docs.ts`, `src/api/mcp.ts`):** `GET /` serves a branded dark status & route directory (or JSON for `Accept: application/json`), `GET /openapi.json` serves the OpenAPI `3.1.0` schema, `GET /docs` renders the interactive open-source **Scalar** API Reference, and `POST /mcp` exposes Bearer-authenticated JSON-RPC 2.0 MCP tools (`get_spend`, `queue_cloud_job`, `get_job_status`, `approve_job`).
 - **Open-Source Product Landing (`HeroRoutingCanvas.tsx`, `LandingSections.tsx`, `ArchitectureCanvas.tsx`, `PlatformFooter.tsx`):** Scroll-spy pill navbar, `~2KB` 3D-projected Hero routing lattice, Archify-style interactive System Architecture Canvas (`Local` | `Cloud` with dedicated non-overlapping flow tracks and `TerminalCodeBlock` inspector), Apple-style Local & Cloud chapters, 2-card edition comparison, Security & Trust section, and Antigravity-style interactive footer.
 - **Gated Live Demo Account (`!authenticated` / `role: "demo"`):** `Login as Demo User` enters the read-only platform preview (`FinOps Spend Gauge`, `BYOK Key Vault`, `Cloud Runner Queue`) + `1/1` live query sandbox (`HTTP 429` GitHub BYOK upgrade prompt) and `API Live` / `UI Preview` status pill.
-- **Authenticated Workspaces (`authenticated`):** `member` users see their encrypted BYOK Key Vault, Primary → Secondary → Fallback Model Routing card (`models` up to 3 + `route: "fallback"`), spend gauge, and SSE Cloud Runner; `admin` users see **both** the Admin controls (demo pool spend, IP quota reset, user caps) **and** their own workspace.
+- **Authenticated Workspaces (`authenticated`):** `member` users get the **AI Playground**, **BYOK Key Vault**, browser-local **Model Routing** (`models` up to 3 + `route: "fallback"`), metadata-only **My Recent Requests** ledger, **Developer Connections** (CLI & Remote `POST /mcp`), and **Cloud Runner — Sandbox Job Queue (Experimental)**; `admin` users see **both** the Admin controls (demo pool spend, IP/device quota reset, user caps, system-wide request history) **and** their own workspace.
 - **Verification Gates:** `tsc --noEmit`, `bun test ./tests` (`23` tests), `oxlint`, `vitest run`, `vite build`, Playwright E2E (`3` tests), and `gitleaks` `secret-scan` enforced in `.github/workflows/ci.yml`.
 
 ## 5. `gh`-Style CLI (`src/cli/main.ts`)

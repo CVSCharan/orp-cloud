@@ -7,14 +7,14 @@ Deployable as a static SPA on **Vercel (`$0`)** via [`vercel.json`](./vercel.jso
 ## Views & Architecture (`src/`)
 
 - `components/HeroRoutingCanvas.tsx` — Lightweight `~2KB` 3D-projected HTML5 `<canvas>` routing lattice with mouse-parallax, `IntersectionObserver` pause, and `prefers-reduced-motion` support.
-- `components/ArchitectureCanvas.tsx` — **Archify-Style System Architecture & Tech Stack** (`Local (orp-gateway)` | `Cloud (orp-cloud)` mode toggle, dedicated non-overlapping flow tracks, Live Node Inspector using `TerminalCodeBlock`, and layered `TechStackSection`).
-- `components/LandingSections.tsx` & `components/TerminalCodeBlock.tsx` — **Open-Source Product Landing** (`LandingHero`, Apple-style Local & Cloud flagship chapters, 2-card edition comparison, Security & Trust section, syntax-tinted `Local | Cloud` Quickstart, and compact Roadmap).
-- `components/PlatformFooter.tsx` — Antigravity-style editorial footer with link columns and cursor-spotlight `ORP PLATFORM` wordmark.
+- `components/ArchitectureCanvas.tsx` — **Interactive System Architecture & Tech Stack** (`Local (orp-gateway)` | `Cloud (orp-cloud)` mode toggle, dedicated non-overlapping flow tracks, Live Node Inspector using `TerminalCodeBlock`, and layered `TechStackSection`).
+- `components/LandingSections.tsx` & `components/TerminalCodeBlock.tsx` — **Open-Source Product Landing** (`LandingHero`, dedicated Local & Cloud showcase sections, 2-card edition comparison, Security & Trust section, syntax-tinted `Local | Cloud` Quickstart, and compact Roadmap).
+- `components/PlatformFooter.tsx` — Editorial footer with link columns and cursor-spotlight `ORP PLATFORM` wordmark.
 - `components/DottedMeter.tsx` — Sleek gradient precision progress bar (`h-2`) for FinOps cap and model score meters.
 - `components/OrpLogo.tsx` & `public/favicon.svg` — Official **ORP routing-prism** SVG brand mark and favicon synced with `orp-gateway`.
 - `App.tsx` — **Scroll-Spy Pill Navbar + Gated Demo User & Authenticated Workspaces** (`#live-demo`):
   - **Public Demo Account (`!authenticated` / `role: "demo"`):** `Login as Demo User` (`POST /api/auth/demo-login`) issues a `1h` view-only session with dual **IP + Device (`X-Device-Id`) `1/1`** free query enforcement, `FinOps Spend Gauge` / `BYOK Key Vault` / `Cloud Runner Queue` read-only preview, and `HTTP 429` GitHub BYOK upgrade flow.
-  - **Authenticated Member & Admin:** Automatic role-based routing—members get their AES-256-GCM BYOK Vault, monthly spend gauge, and SSE Cloud Runner; admins get **both** Admin controls (demo pool, IP reset, user caps) **and** their own workspace.
+  - **Authenticated Member & Admin:** Automatic role-based routing—members get the **AI Playground** (with `X-Orp-Redactions` feedback), **BYOK Vault**, browser-local **Model Routing**, metadata-only **My Recent Requests** ledger, **Developer Connections** (CLI & Remote `POST /mcp`), and **Cloud Runner — Sandbox Job Queue (Experimental)**; admins get **both** Admin controls (demo pool, IP/device quota reset, user caps, system-wide request history) **and** their own workspace.
 
 ## Design & UX Conventions
 - Full Light & Dark theme support via Tailwind v4 `dark:` tokens (`bg-zinc-50` / `bg-zinc-950`, `emerald-500`/`emerald-600` accents) with `overscroll-behavior: none` and `overflow-x: clip`.

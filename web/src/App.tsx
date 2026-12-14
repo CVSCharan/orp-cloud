@@ -3,7 +3,15 @@ import { Coins, GitBranch, KeyRound, Menu, Moon, RefreshCw, Send, Sun, X } from 
 import { DottedMeter } from "./components/DottedMeter";
 import { LandingBottomSections, LandingTopSections } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
-import type { AdminOverview, AuthMeState, CloudJob, DemoQuotaState, RoleView } from "./types";
+import type {
+  AdminOverview,
+  AuthMeState,
+  CloudJob,
+  DemoQuotaState,
+  MemberPlaygroundResult,
+  MemberRequestItem,
+  RoleView,
+} from "./types";
 
 const MemberWorkspace = lazy(() =>
   import("./components/MemberWorkspace").then((m) => ({ default: m.MemberWorkspace })),
@@ -81,6 +89,7 @@ export function App() {
   const [jobs, setJobs] = useState<CloudJob[]>([]);
   const [spendUsd, setSpendUsd] = useState<number>(0);
   const [capUsd, setCapUsd] = useState<number>(15);
+  const [recentRequests, setRecentRequests] = useState<MemberRequestItem[]>([]);
 
   const [prompt, setPrompt] = useState("");
   const [chatOutput, setChatOutput] = useState<string>("");
@@ -138,9 +147,11 @@ export function App() {
               const sp = (await spendRes.json()) as {
                 monthly_spend_usd: number;
                 monthly_cap_usd: number;
+                recent_requests?: MemberRequestItem[];
               };
               setSpendUsd(sp.monthly_spend_usd);
               setCapUsd(sp.monthly_cap_usd);
+              setRecentRequests(sp.recent_requests ?? []);
             }
             if (jobsRes.ok) {
               const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
@@ -220,6 +231,58 @@ export function App() {
       setPrompt("");
     }
     await refreshState();
+  }
+
+  async function runMemberPlayground(
+    playgroundPrompt: string,
+    models: string[],
+  ): Promise<MemberPlaygroundResult> {
+    const cleanModels = Array.from(new Set(models.map((m) => m.trim()).filter(Boolean))).slice(0, 3);
+    try {
+      const res = await fetch(`${API_BASE}/v1/chat/completions`, {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          model: cleanModels[0] ?? "openrouter/auto",
+          ...(cleanModels.length > 0 ? { models: cleanModels, route: "fallback" as const } : {}),
+          kind: "chat",
+          messages: [{ role: "user", content: playgroundPrompt }],
+        }),
+      });
+      const redactions = Number.parseInt(res.headers.get("x-orp-redactions") || "0", 10) || 0;
+      const data = await readJson<{
+        detail?: string | { message?: string };
+        error?: { message?: string };
+        model?: string;
+        choices?: Array<{ message?: { content?: string } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+      }>(res);
+      if (!data) {
+        return {
+          ok: false,
+          error: "Backend API returned an unexpected response. Verify API connectivity.",
+        };
+      }
+      await refreshState();
+      if (!res.ok) {
+        const msg =
+          typeof data.detail === "string"
+            ? data.detail
+            : data.detail?.message || data.error?.message || `HTTP ${res.status}`;
+        return { ok: false, error: msg, redactions };
+      }
+      return {
+        ok: true,
+        content: data.choices?.[0]?.message?.content || JSON.stringify(data),
+        model: data.model ?? cleanModels[0] ?? "openrouter/auto",
+        prompt_tokens: data.usage?.prompt_tokens ?? 0,
+        completion_tokens: data.usage?.completion_tokens ?? 0,
+        cost_usd: data.usage?.cost ?? 0,
+        redactions,
+      };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
   }
 
   async function saveByokKey() {
@@ -544,7 +607,7 @@ export function App() {
               )}
               {apiConnected === true && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" /> API Live
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" /> API Connected
                 </span>
               )}
               {apiConnected === false && (
@@ -762,15 +825,18 @@ export function App() {
         )}
 
         <Suspense fallback={null}>
-          {isMemberOrAdmin && (
+          {isMemberOrAdmin && authMe && (
             <MemberWorkspace
               authMe={authMe}
+              apiBase={API_BASE}
               byokInput={byokInput}
               setByokInput={setByokInput}
               saveByokKey={saveByokKey}
               deleteByokKey={deleteByokKey}
               spendUsd={spendUsd}
               capUsd={capUsd}
+              recentRequests={recentRequests}
+              onRunPlayground={runMemberPlayground}
               repoUrl={repoUrl}
               setRepoUrl={setRepoUrl}
               jobMode={jobMode}

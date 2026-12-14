@@ -29,6 +29,26 @@ export interface CloudJob {
   pr_url: string | null;
 }
 
+export interface MemberRequestItem {
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  cost_usd: number;
+  status: string;
+  created_at: string;
+}
+
+export interface MemberPlaygroundResult {
+  ok: boolean;
+  content?: string;
+  model?: string;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  cost_usd?: number;
+  redactions?: number;
+  error?: string;
+}
+
 export interface AdminOverview {
   demo_daily_spend_usd: number;
   demo_daily_cap_usd: number;
