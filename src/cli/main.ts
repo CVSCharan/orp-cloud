@@ -9,6 +9,95 @@ export interface CliCredentials {
   token: string;
 }
 
+function renderCliAuthSuccessHtml(): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ORP Cloud CLI — Signed In</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 24px; background: #09090b; color: #f4f4f5;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-image:
+        radial-gradient(600px circle at 50% 25%, rgba(16, 185, 129, 0.14), transparent 70%),
+        linear-gradient(to right, rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: auto, 32px 32px, 32px 32px;
+    }
+    .card {
+      width: 100%; max-width: 460px; padding: 32px; border-radius: 20px;
+      background: linear-gradient(180deg, rgba(24,24,27,0.92), rgba(9,9,11,0.96));
+      border: 1px solid rgba(63,63,70,0.6);
+      box-shadow: 0 24px 64px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+      text-align: center;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 20px; color: #e4e4e7; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+    .ring {
+      width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 999px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35);
+      box-shadow: 0 0 28px rgba(16,185,129,0.22);
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.28);
+      color: #34d399; font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 8px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    p { margin: 0 0 20px; color: #a1a1aa; font-size: 13px; line-height: 1.55; }
+    .term {
+      text-align: left; padding: 12px 14px; border-radius: 12px; margin-bottom: 20px;
+      background: #09090b; border: 1px solid #27272a;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.65; color: #d4d4d8;
+    }
+    .prompt { color: #10b981; user-select: none; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; width: 100%;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      background: #10b981; color: #052e16; text-decoration: none; border: none; cursor: pointer;
+    }
+    .btn:hover { background: #34d399; }
+    .foot { margin-top: 14px; font-size: 11px; color: #71717a; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect x="1.5" y="1.5" width="33" height="33" rx="9" fill="#18181b" stroke="#27272a"/>
+        <path d="M9.5 11.5h4.2l5 6.5-5 6.5H9.5" stroke="#a1a1aa" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18.7 18h7.8" stroke="#10b981" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="9.5" cy="11.5" r="2.1" fill="#a1a1aa"/>
+        <circle cx="9.5" cy="24.5" r="2.1" fill="#a1a1aa"/>
+        <circle cx="26.5" cy="18" r="2.7" fill="#10b981"/>
+      </svg>
+      <span>Open Router Platform</span>
+    </div>
+    <div class="ring">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+    </div>
+    <div class="pill">CLI Authenticated</div>
+    <h1>You're signed in</h1>
+    <p>Your session token is saved locally with <code>0600</code> file permissions. You can return to your terminal now.</p>
+    <div class="term">
+      <div><span class="prompt">$ </span>orp-cloud whoami</div>
+      <div><span class="prompt">$ </span>orp-cloud spend</div>
+    </div>
+    <button class="btn" type="button" onclick="window.close()">Close This Tab</button>
+    <div class="foot">If the tab does not close automatically, you may close it safely.</div>
+  </main>
+  <script>window.history.replaceState(null,'','/callback');</script>
+</body>
+</html>`;
+}
+
 export function getConfigDir(env: Record<string, string | undefined> = process.env): string {
   return env.ORP_CLOUD_CONFIG_DIR || join(homedir(), ".config", "orp-cloud");
 }
@@ -164,10 +253,9 @@ export async function runCli(
           }
           const cbToken = u.searchParams.get("token")?.trim() || null;
           resolveToken(cbToken);
-          return new Response(
-            "<!doctype html><html><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui,sans-serif;background:#09090b;color:#f4f4f5'><div style='max-width:420px;padding:28px;border:1px solid #27272a;border-radius:14px;background:#18181b;text-align:center'><div style='display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(16,185,129,.15);color:#34d399;font-size:12px;font-weight:600;margin-bottom:12px'>Authenticated</div><h2 style='margin:0 0 8px;font-size:18px'>ORP Cloud CLI Signed In</h2><p style='margin:0;color:#a1a1aa;font-size:13px;line-height:1.5'>You can close this browser tab and return to your terminal.</p></div><script>window.history.replaceState(null,'','/callback');</script></body></html>",
-            { headers: { "Content-Type": "text/html; charset=utf-8" } },
-          );
+          return new Response(renderCliAuthSuccessHtml(), {
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          });
         }
         return new Response("Not found", { status: 404 });
       },
