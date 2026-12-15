@@ -13,9 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Phase 1.2 — Fail-Closed Token Revocation (`f463641`):** Persistent revocation lookup errors return `503` instead of failing open, and `POST /api/auth/logout` surfaces persistence failures.
 - **Phase 1.3 — Strict Production Config Validation (`dc14ee4`, `82ffe07`):** Safe boolean parsing for `ENABLE_DEV_LOGIN`; production startup rejects missing/default secrets, non-HTTPS/path/query CORS origins, and empty/loopback `DATABASE_URL` hosts.
 - **Phase 1.4 — Private API `no-store` (`310dc0c`):** Enforced `Cache-Control: no-store` on private `/api/*`, `/v1/*`, `/mcp`, and SSE responses while preserving `public, max-age=300` on `/api/auth/providers`.
-- **Phase 2.1 — Atomic Monthly Budget Reservations (`e45291a`, `974ed77`):**
+- **Phase 2.1 — Atomic Monthly Budget Reservations (`e45291a`..`f693396`):**
   - Added `budget_reservations` table (`drizzle/0003_budget_reservations.sql`) with `FORCE ROW LEVEL SECURITY`, `CHECK` constraints, `SELECT ... FOR UPDATE` row locking, and `orp_app` grants.
-  - Added conservative model-pricing & `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`) reservation estimation (`src/api/pricing.ts`), `unknown_cost` exposure preservation for missing JSON/SSE usage metadata, streaming heartbeat extension, bounded non-streaming timeouts, `expired` reservation recovery, and disposable PostgreSQL integration tests (`tests/postgresBudget.test.ts`).
+  - Added conservative model-pricing & `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`) estimation (`src/api/pricing.ts`), fail-closed policy for uncatalogued/over-ceiling models, `auto-router` `allowed_models` + `provider.max_price` upstream constraints, `unknown_cost` exposure preservation for missing JSON/SSE usage metadata, streaming heartbeat extension + expired-reservation reconciliation, and CI `postgres-integration` job (`REQUIRE_PG_TESTS=1`).
 
 ### Added
 - **Console AppShell & Focused Routes (`v0.2.1` P0.1–P0.4):**

@@ -1,8 +1,8 @@
 # ORP Engineering Standards & Remediation Audit
 
-> **Status:** `Phase 1 DONE · Phase 2.1 Follow-Up Complete (974ed77, Review Pending) · Pre-v0.2.1 Hardening`  
+> **Status:** `Phase 1 & Phase 2.1 DONE (f693396) · Homepage & Console Trust Complete (bc29f21, 7c7161e) · Phase 2.1b Design Awaiting Review`  
 > **Scope:** Cross-ecosystem security, cost-governance, frontend reliability, public SEO, and CI/CD standards for **`orp-cloud`** (`feat/v0.2.1-console-and-identity`) and **`orp-gateway`** (`main`).  
-> **Note:** Does not modify `orp-cloud` `main` (`v0.2.0`) or `orp-gateway` `v0.6.1` until each ticket is implemented and verified. **`drizzle/0003_budget_reservations.sql` has NOT been applied to Neon yet — do not deploy to Render until `0003` is applied and RLS-verified with `orp_app`.**
+> **Note:** Does not modify `orp-cloud` `main` (`v0.2.0`) or `orp-gateway` `v0.6.1` until each ticket is implemented and verified. **`drizzle/0003_budget_reservations.sql` (and planned `0004_demo_daily_pool.sql`) have NOT been applied to Neon yet — do not deploy to Render until applied and RLS-verified with `orp_app`.**
 
 ---
 
@@ -13,11 +13,11 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
 | Phase | Focus | Priority | Status |
 | :--- | :--- | :--- | :--- |
 | **Phase 1 (1.1–1.4)** | Cloud authorization, fail-closed revocation, production config validation, `no-store` headers | **P1 (Blocker)** | `DONE` (`1137095`..`310dc0c`) |
-| **Phase 2.1** | Atomic per-user monthly budget reservations, conservative pricing, `unknown_cost`, heartbeat, PG RLS tests | **P1 (Blocker)** | `IMPLEMENTED` (`e45291a`, `974ed77` — Review Pending) |
-| **Phase 2.1b** | Atomic global demo daily cap (`DEMO_DAILY_CAP_USD`) | **P0 (Blocker)** | `NEXT` |
+| **Phase 2.1** | Atomic per-user monthly budget reservations, conservative pricing, `auto-router` + `max_price`, heartbeat, PG RLS tests | **P1 (Blocker)** | `DONE` (`f693396`, CI `#49490465864` green) |
+| **Phase 2.1b** | Atomic global demo daily cap (`demo_daily_pool`, `actual_cost_usd`, `reserveDemoAdmission`) | **P0 (Blocker)** | `DESIGN SUBMITTED` (Awaiting Review Approval) |
 | **Phase 2.2** | Per-user & per-route rate limiting (`orp-cloud`) | **P1** | `NOT STARTED` |
 | **Phase 2.3** | Streamed request-body byte limits & `messages.length` cap (`orp-cloud`) | **P1** | `NOT STARTED` |
-| **Phase 2.4** | Trusted proxy (`X-Forwarded-For`), feature-branch CI (`feat/**`), Neon `0003` migration/RLS verification | **P1** | `NOT STARTED` |
+| **Phase 2.4** | Trusted proxy (`X-Forwarded-For`) & Neon `0003`/`0004` migration/RLS verification (`feat/**` CI + frozen lockfile done in `f693396`) | **P1** | `PARTIAL` (CI done; proxy & Neon pending) |
 | **Phase 2 (Gateway)** | Atomic SQLite reservations, streamed body limits, single-source version (`0.6.1`), `noindex` | **P1** | `PLANNED` (see `orp-gateway/docs/progress.md` Phase 13) |
 | **Phase 3** | Browser session `HttpOnly` cookie assessment, CSP/security headers, route error boundaries, typed API client | **P2** | `DEFERRED` |
 | **Phase 4** | Public SEO architecture (`/gateway`, `/cloud`, `/docs`, `/security`, `/architecture`, `/changelog`), pre-rendering, JSON-LD | **P2** | `DEFERRED` |
@@ -53,21 +53,25 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
 
 ## Phase 2 — Cost & API Protection (`orp-cloud` & `orp-gateway`, P1)
 
-### 2.1 Atomic Monthly Budget Reservations (`orp-cloud` — `IMPLEMENTED` `e45291a`..`38e592d`+, Review Pending)
+### 2.1 Atomic Monthly Budget Reservations (`orp-cloud` — `DONE` `e45291a`..`f693396`)
 - **Severity:** `P1 (High)`
-- **Affected Files:** `src/api/app.ts`, `src/api/pricing.ts`, `src/db/repository.ts`, `src/db/schema.ts`, `drizzle/0003_budget_reservations.sql`, `tests/apiAndWorker.test.ts`, `tests/postgresBudget.test.ts`
+- **Affected Files:** `src/api/app.ts`, `src/api/pricing.ts`, `src/db/repository.ts`, `src/db/schema.ts`, `drizzle/0003_budget_reservations.sql`, `tests/apiAndWorker.test.ts`, `tests/postgresBudget.test.ts`, `.github/workflows/ci.yml`
 - **Product Contract:** Pre-request atomic budget reservation (`SELECT ... FOR UPDATE`) with post-request `usage.cost` reconciliation (`unknown_cost` exposure retention when usage metadata is missing). Input-token estimation (`1.5 × UTF-8 bytes + framing`) is a conservative operational heuristic (not a universal cross-provider tokenizer bound); output tokens are bounded via `max_tokens` (`4096` default), `openrouter/auto` is restricted to catalogued models within `maxCeilingPricing` via the `auto-router` plugin (`allowed_models`), and paid member routes forward `provider.max_price`.
 - **Resolution:**
   - Conservative pre-dispatch estimation (`estimateRequestCostUsd()`) using `MODEL_PRICING_CATALOG`, `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`), worst-case fallback route pricing, fail-closed `PricingPolicyError` (`400`) for uncatalogued/over-ceiling models, and `auto-router` `allowed_models` + `provider.max_price` upstream constraints.
   - `unknown_cost` reservation & request status when JSON/SSE `usage.cost` is absent or invalid (never silently reconciled to `$0`).
   - Streaming heartbeat (`extendUserBudgetReservation()`), heartbeat failure tracking, expired-reservation reconciliation, bounded non-streaming timeout (`90_000` ms), DB `CHECK` constraints, idempotent transitions, observability metrics, and retention cleanup.
-  - Verified locally (`40/40` backend tests including disposable PostgreSQL `tests/postgresBudget.test.ts` with `REQUIRE_PG_TESTS=1` and `orp_app` `NOBYPASSRLS` role). **Pending:** remote CI confirmation + Neon `0003` migration/RLS verification before deployment.
+  - Verified locally (`40/40` backend tests including disposable PostgreSQL `tests/postgresBudget.test.ts` with `REQUIRE_PG_TESTS=1` and `orp_app` `NOBYPASSRLS` role) and remotely on GitHub Actions CI (`ORP Cloud CI` run `49490465864`: `backend-and-web`, `secret-scan`, `postgres-integration`). **Deployment gate:** apply `0003` & verify RLS on live Neon before deploying.
 
-### 2.1b Atomic Global Demo Daily Cap (`orp-cloud` — `NEXT`, `P0`)
+### 2.1b Atomic Global Demo Daily Cap (`orp-cloud` — `DESIGN SUBMITTED`, Awaiting Review Approval)
 - **Severity:** `P0 (High)`
-- **Affected Files:** `src/api/app.ts`, `src/db/repository.ts`
+- **Affected Files (Planned):** `drizzle/0004_demo_daily_pool.sql`, `src/db/schema.ts`, `src/db/repository.ts`, `src/api/app.ts`, `tests/postgresBudget.test.ts`
 - **Issue:** `getDemoDailySpendUsd() >= config.demoDailyCapUsd` is a non-atomic pre-dispatch check; concurrent demo requests can race past the daily ceiling.
-- **Acceptance Criteria:** Atomically reserve estimated demo spend before upstream dispatch and reconcile/release on completion or failure, proven with a concurrency test.
+- **Approved Design Direction (Revision Pending Sign-Off):**
+  1. `demo_daily_pool` (`pool_date DATE PRIMARY KEY`, `spent_usd`, `reserved_usd`, `FORCE RLS` + `orp_app` policy via `app.bypass_rls = 'on'`, failing migration if `orp_app` does not exist).
+  2. `budget_reservations` keeps `reserved_usd` as the immutable original estimate, adds nullable `demo_pool_date` (no default, FK to `demo_daily_pool.pool_date`), `actual_cost_usd`, `provider_generation_id`, `resolution_evidence`, and `resolved_at`, and makes `user_id` nullable with mutual-exclusivity `CHECK`.
+  3. Atomic `reserveDemoAdmission()` reserves global demo exposure (exact SQL `NUMERIC` comparison) and consumes `demo_ip_quotas` in one transaction (`3` total attempts on `40P01`/`40001`).
+  4. `finalizeDemoReservation()` settles from `active | expired | unknown_cost`, rejects missing pool rows or underflow (no `GREATEST(0, ...)` or silent pool recreation), requires definitive `not_dispatched` / `provider_confirmed_unbilled` evidence for release, and retains exposure on timeouts/disconnects/generic 5xx.
 
 ### 2.2 Per-User Rate Limits (`orp-cloud` — `NOT STARTED`)
 - **Severity:** `P1`
