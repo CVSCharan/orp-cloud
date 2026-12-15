@@ -111,11 +111,18 @@ export const budgetReservations = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     reservedUsd: numeric("reserved_usd", { precision: 12, scale: 6 }).notNull(),
-    status: text("status", { enum: ["active", "reconciled", "released"] })
+    status: text("status", {
+      enum: ["active", "reconciled", "released", "unknown_cost", "expired"],
+    })
       .notNull()
       .default("active"),
+    resolutionReason: text("resolution_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
-  (t) => [index("idx_budget_reservations_user_status").on(t.userId, t.status, t.expiresAt)],
+  (t) => [
+    index("idx_budget_reservations_user_status").on(t.userId, t.status, t.expiresAt),
+    index("idx_budget_reservations_cleanup").on(t.status, t.updatedAt),
+  ],
 );

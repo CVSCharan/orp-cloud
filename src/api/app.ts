@@ -5,6 +5,11 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
 import { handleMcpRequest } from "./mcp";
+import {
+  estimateRequestCostUsd,
+  parseUsageMetrics,
+  type ModelPricing,
+} from "./pricing";
 import type { AppConfig } from "../config";
 import type { CloudJobRecord, CloudRepository } from "../db/repository";
 import {
@@ -87,21 +92,22 @@ function serializeJob(job: CloudJobRecord) {
   };
 }
 
-function estimateRequestCostUsd(payload: z.infer<typeof ChatCompletionSchema>): number {
-  const models = payload.models?.length ? payload.models : [payload.model];
-  const allFree = models.every((m) => m === "openrouter/free" || m.endsWith(":free"));
-  if (allFree) return 0;
-  if (payload.max_tokens !== undefined && payload.max_tokens <= 256) return 0.01;
-  return 0.05;
-}
-
 export function createApp(deps: {
   repo: CloudRepository;
   config: AppConfig;
   fetchImpl?: typeof fetch;
+  budgetOptions?: {
+    reservationTtlMs?: number;
+    heartbeatIntervalMs?: number;
+    upstreamTimeoutMs?: number;
+    pricingCatalog?: Readonly<Record<string, ModelPricing>>;
+  };
 }) {
   const { repo, config } = deps;
   const fetchFn = deps.fetchImpl ?? fetch;
+  const reservationTtlMs = deps.budgetOptions?.reservationTtlMs ?? 120_000;
+  const heartbeatIntervalMs = deps.budgetOptions?.heartbeatIntervalMs ?? 30_000;
+  const upstreamTimeoutMs = deps.budgetOptions?.upstreamTimeoutMs ?? 90_000;
 
   const app = new Hono<{
     Variables: {
@@ -501,9 +507,18 @@ export function createApp(deps: {
         config.orpMasterKey,
         memberUserId,
       );
+      const estimate = estimateRequestCostUsd({
+        model: payload.model,
+        models: payload.models,
+        messages: payload.messages,
+        maxTokens: payload.max_tokens,
+        isDemo: false,
+        catalog: deps.budgetOptions?.pricingCatalog,
+      });
       const reservation = await repo.reserveUserBudget(
         memberUserId,
-        estimateRequestCostUsd(payload),
+        estimate.estimatedUsd,
+        reservationTtlMs,
       );
       if (!reservation.allowed) {
         return c.json({ detail: "Monthly spend cap reached for your account." }, 402);
@@ -586,11 +601,11 @@ export function createApp(deps: {
       }
     };
 
-    const releaseBudgetReservation = async () => {
+    const releaseBudgetReservation = async (reason = "upstream_failed") => {
       if (!memberUserId || !budgetReservationId) return;
       const id = budgetReservationId;
       budgetReservationId = null;
-      await repo.releaseUserBudget(memberUserId, id);
+      await repo.releaseUserBudget(memberUserId, id, reason);
     };
 
     const reconcileBudgetReservation = async (actualCostUsd: number) => {
@@ -598,6 +613,13 @@ export function createApp(deps: {
       const id = budgetReservationId;
       budgetReservationId = null;
       await repo.reconcileUserBudget(memberUserId, id, actualCostUsd);
+    };
+
+    const markBudgetUnknownCost = async (reason = "missing_usage_metadata") => {
+      if (!memberUserId || !budgetReservationId) return;
+      const id = budgetReservationId;
+      budgetReservationId = null;
+      await repo.markUserBudgetUnknownCost(memberUserId, id, reason);
     };
 
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
@@ -624,11 +646,15 @@ export function createApp(deps: {
         upstreamBody.model = requested[0];
       }
     }
-    if (demoQuotaReserved) {
-      upstreamBody.max_tokens = Math.min(payload.max_tokens ?? 512, 512);
-    } else if (payload.max_tokens !== undefined) {
-      upstreamBody.max_tokens = payload.max_tokens;
-    }
+    const requestEstimate = estimateRequestCostUsd({
+      model: payload.model,
+      models: payload.models,
+      messages: cleanMessages,
+      maxTokens: payload.max_tokens,
+      isDemo: demoQuotaReserved,
+      catalog: deps.budgetOptions?.pricingCatalog,
+    });
+    upstreamBody.max_tokens = requestEstimate.maxOutputTokens;
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
     if (payload.stream) {
       upstreamBody.stream_options = { include_usage: true };
@@ -636,6 +662,10 @@ export function createApp(deps: {
 
     const url = `${config.openrouterBaseUrl.replace(/\/+$/, "")}/chat/completions`;
     let upstreamRes: Response;
+    const upstreamAbort = !payload.stream ? new AbortController() : null;
+    const upstreamTimer = upstreamAbort
+      ? setTimeout(() => upstreamAbort.abort(), upstreamTimeoutMs)
+      : null;
     try {
       upstreamRes = await fetchFn(url, {
         method: "POST",
@@ -646,14 +676,17 @@ export function createApp(deps: {
           "X-Title": "ORP Cloud",
         },
         body: JSON.stringify(upstreamBody),
+        ...(upstreamAbort ? { signal: upstreamAbort.signal } : {}),
       });
     } catch (err) {
       await rollbackDemoQuota();
-      await releaseBudgetReservation();
+      await releaseBudgetReservation("upstream_fetch_error");
       return c.json(
         { detail: err instanceof Error ? err.message : "Upstream request failed." },
         502,
       );
+    } finally {
+      if (upstreamTimer) clearTimeout(upstreamTimer);
     }
 
     if (payload.stream) {
@@ -671,7 +704,25 @@ export function createApp(deps: {
       let completionTokens = 0;
       let cachedTokens = 0;
       let costUsd = 0;
+      let hasExplicitCost = false;
+      let chunksReceived = 0;
       let logged = false;
+
+      const heartbeatTimer =
+        memberUserId && budgetReservationId && heartbeatIntervalMs > 0
+          ? setInterval(() => {
+              if (!budgetReservationId || !memberUserId) return;
+              void repo
+                .extendUserBudgetReservation(memberUserId, budgetReservationId, reservationTtlMs)
+                .catch(() => {});
+            }, heartbeatIntervalMs)
+          : null;
+
+      const stopHeartbeat = () => {
+        if (heartbeatTimer) {
+          clearInterval(heartbeatTimer);
+        }
+      };
 
       const parseSseLine = (line: string) => {
         const trimmed = line.trim();
@@ -683,20 +734,22 @@ export function createApp(deps: {
             id?: string;
             model?: string;
             usage?: {
-              prompt_tokens?: number;
-              completion_tokens?: number;
-              cost?: number;
-              prompt_tokens_details?: { cached_tokens?: number };
+              prompt_tokens?: unknown;
+              completion_tokens?: unknown;
+              cost?: unknown;
+              prompt_tokens_details?: { cached_tokens?: unknown };
             };
           };
           if (chunk.id) streamGenId = chunk.id;
           if (chunk.model) streamModel = chunk.model;
           if (chunk.usage) {
-            promptTokens = Number(chunk.usage.prompt_tokens ?? promptTokens);
-            completionTokens = Number(chunk.usage.completion_tokens ?? completionTokens);
-            cachedTokens = Number(chunk.usage.prompt_tokens_details?.cached_tokens ?? cachedTokens);
-            if (chunk.usage.cost !== undefined) {
-              costUsd = Number(chunk.usage.cost);
+            const parsed = parseUsageMetrics(chunk.usage);
+            promptTokens = Math.max(promptTokens, parsed.promptTokens);
+            completionTokens = Math.max(completionTokens, parsed.completionTokens);
+            cachedTokens = Math.max(cachedTokens, parsed.cachedTokens);
+            if (parsed.hasExplicitCost) {
+              hasExplicitCost = true;
+              costUsd = parsed.costUsd;
             }
           }
         } catch {
@@ -707,6 +760,9 @@ export function createApp(deps: {
       const flushLog = async (status: string) => {
         if (logged) return;
         logged = true;
+        stopHeartbeat();
+        const effectiveStatus =
+          status === "ok" && !hasExplicitCost ? "unknown_cost" : status;
         await repo.logRequest({
           userId: isDemoRole(actor) ? null : actor.userId,
           ipHash: actor.ipHash,
@@ -717,12 +773,16 @@ export function createApp(deps: {
           completionTokens,
           cachedTokens,
           costUsd,
-          status,
+          status: effectiveStatus,
         });
-        if (status === "ok" || costUsd > 0) {
+        if (hasExplicitCost) {
           await reconcileBudgetReservation(costUsd);
+        } else if (status === "ok" || chunksReceived > 0) {
+          await markBudgetUnknownCost(
+            status === "ok" ? "missing_usage_metadata" : `partial_stream_${status}`,
+          );
         } else {
-          await releaseBudgetReservation();
+          await releaseBudgetReservation(`stream_${status}_no_output`);
         }
       };
 
@@ -738,6 +798,9 @@ export function createApp(deps: {
               await flushLog("ok");
               controller.close();
               return;
+            }
+            if (value && value.byteLength > 0) {
+              chunksReceived += 1;
             }
             controller.enqueue(value);
             sseBuffer += decoder.decode(value, { stream: true });
@@ -786,21 +849,24 @@ export function createApp(deps: {
       };
     };
 
-    const usage = data.usage ?? {};
-    const actualCostUsd = Number(usage.cost ?? 0);
+    const parsedUsage = parseUsageMetrics(data.usage);
     await repo.logRequest({
       userId: isDemoRole(actor) ? null : actor.userId,
       ipHash: actor.ipHash,
       generationId: data.id ?? null,
       model: data.model ?? payload.model,
       profile: `cloud/${payload.kind}`,
-      promptTokens: Number(usage.prompt_tokens ?? 0),
-      completionTokens: Number(usage.completion_tokens ?? 0),
-      cachedTokens: Number(usage.prompt_tokens_details?.cached_tokens ?? 0),
-      costUsd: actualCostUsd,
-      status: "ok",
+      promptTokens: parsedUsage.promptTokens,
+      completionTokens: parsedUsage.completionTokens,
+      cachedTokens: parsedUsage.cachedTokens,
+      costUsd: parsedUsage.costUsd,
+      status: parsedUsage.hasExplicitCost ? "ok" : "unknown_cost",
     });
-    await reconcileBudgetReservation(actualCostUsd);
+    if (parsedUsage.hasExplicitCost) {
+      await reconcileBudgetReservation(parsedUsage.costUsd);
+    } else {
+      await markBudgetUnknownCost("missing_usage_metadata");
+    }
 
     return c.json(data, 200, { "X-Orp-Redactions": String(redactions) });
   });

@@ -1043,7 +1043,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     const spend = await spendRes.json();
     expect(spend.recent_requests.length).toBe(2);
     const statuses = (spend.recent_requests as Array<{ status: string }>).map((x) => x.status);
-    expect(statuses).toContain("ok");
+    expect(statuses).toContain("unknown_cost");
     expect(statuses).toContain("aborted");
   });
 
@@ -1606,7 +1606,8 @@ describe("ORP Cloud Control Plane & Worker", () => {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "openai/gpt-4o-mini",
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
         messages: [{ role: "user", content: "hello" }],
       }),
     };
@@ -1623,12 +1624,12 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(statuses).toEqual([200, 402, 402]);
     expect(upstreamCalls).toBe(1);
 
-    // After reconciliation (actual cost $0.02 of $0.08 cap -> $0.06 remaining), next $0.05 reservation succeeds
+    // After reconciliation (actual cost $0.02 of $0.08 cap -> $0.06 remaining), next ~$0.0451 reservation succeeds
     const afterReconcile = await concurrentApp.request("/v1/chat/completions", reqInit);
     expect(afterReconcile.status).toBe(200);
     expect(await repo.getUserMonthlySpendUsd(userId)).toBeCloseTo(0.04, 6);
 
-    // Remaining is now $0.04 (< $0.05 default reservation), so next paid request is rejected with 402
+    // Remaining is now $0.04 (< ~$0.0451 reservation), so next paid request is rejected with 402
     const overCap = await concurrentApp.request("/v1/chat/completions", reqInit);
     expect(overCap.status).toBe(402);
 
@@ -1645,7 +1646,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
         return new Response(
           JSON.stringify({
             id: "gen-rec",
-            model: "openai/gpt-4o-mini",
+            model: "anthropic/claude-3.5-sonnet",
             choices: [{ message: { content: "recovered" } }],
             usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.01 },
           }),
@@ -1660,5 +1661,301 @@ describe("ORP Cloud Control Plane & Worker", () => {
     shouldFail = false;
     const recoveredRes = await recoveryApp.request("/v1/chat/completions", reqInit);
     expect(recoveredRes.status).toBe(200);
+  });
+
+  it("estimates reservations conservatively across pricing, fallback routes, and enforces max_tokens bound", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "eeee1111-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "pricing@example.com", "member");
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.2 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-pricingtestkey1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+    const token = await createAccessToken({
+      userId,
+      email: "pricing@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    let capturedUpstreamBody: Record<string, unknown> = {};
+    const app = createApp({
+      config: cfg,
+      repo,
+      fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+        capturedUpstreamBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            id: "gen-price",
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "ok" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    // 1. Omitting max_tokens enforces DEFAULT_MAX_OUTPUT_TOKENS (4096) on upstream body
+    const omittedMaxRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(omittedMaxRes.status).toBe(200);
+    expect(capturedUpstreamBody.max_tokens).toBe(4096);
+
+    // 2. Multi-model fallback route reserves for worst-case model (claude-opus-4 @ $75/1M out * 4096 = ~$0.307 > $0.199 remaining)
+    const fallbackBlocked = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        models: ["openai/gpt-4o-mini", "anthropic/claude-opus-4"],
+        route: "fallback",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(fallbackBlocked.status).toBe(402);
+
+    // 3. Unknown model uses conservative fallback ($60/1M out * 4096 = ~$0.245 > $0.199 remaining)
+    const unknownModelBlocked = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "vendor/uncatalogued-flagship",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(unknownModelBlocked.status).toBe(402);
+
+    // 4. Free model still allowed even when remaining paid budget is tight
+    const freeRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "meta-llama/llama-3.3-70b-instruct:free",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(freeRes.status).toBe(200);
+  });
+
+  it("does not reconcile missing JSON or SSE usage metadata to $0 and preserves exposure", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "eeee2222-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "missing-usage@example.com", "member");
+    // Cap = $0.05; anthropic/claude-3.5-sonnet max_tokens=3000 reserves ~$0.0451
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.05 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-missingusage1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+    const token = await createAccessToken({
+      userId,
+      email: "missing-usage@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    let mode: "json_no_usage" | "sse_no_usage" | "json_zero_cost" = "json_no_usage";
+    const app = createApp({
+      config: cfg,
+      repo,
+      fetchImpl: (async () => {
+        if (mode === "json_no_usage") {
+          return new Response(
+            JSON.stringify({
+              id: "gen-no-usage",
+              model: "anthropic/claude-3.5-sonnet",
+              choices: [{ message: { content: "done" } }],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (mode === "sse_no_usage") {
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              const enc = new TextEncoder();
+              controller.enqueue(
+                enc.encode(
+                  'data: {"id":"gen-sse","model":"anthropic/claude-3.5-sonnet","choices":[{"delta":{"content":"hi"}}]}\n\n',
+                ),
+              );
+              controller.enqueue(enc.encode("data: [DONE]\n\n"));
+              controller.close();
+            },
+          });
+          return new Response(stream, {
+            status: 200,
+            headers: { "Content-Type": "text/event-stream" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "gen-zero",
+            model: "anthropic/claude-3.5-sonnet",
+            choices: [{ message: { content: "free" } }],
+            usage: { prompt_tokens: 5, completion_tokens: 2, cost: 0 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    // 1. JSON response without usage -> logged as unknown_cost, reservation preserved -> second request blocked (402)
+    const jsonRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(jsonRes.status).toBe(200);
+    const metricsAfterJson = await repo.getBudgetReservationMetrics(userId);
+    expect(metricsAfterJson.unknownCost).toBe(1);
+    expect(metricsAfterJson.unknownCostUsd).toBeGreaterThan(0.04);
+
+    const blockedAfterUnknown = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(blockedAfterUnknown.status).toBe(402);
+
+    // 2. SSE response without usage -> also preserves unknown_cost
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.1 });
+    mode = "sse_no_usage";
+    const sseRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        stream: true,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(sseRes.status).toBe(200);
+    await sseRes.text();
+    const metricsAfterSse = await repo.getBudgetReservationMetrics(userId);
+    expect(metricsAfterSse.unknownCost).toBe(2);
+
+    // 3. Explicit cost: 0 reconciles cleanly to reconciled
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.15 });
+    mode = "json_zero_cost";
+    const zeroRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(zeroRes.status).toBe(200);
+    const metricsAfterZero = await repo.getBudgetReservationMetrics(userId);
+    expect(metricsAfterZero.reconciled).toBe(1);
+  });
+
+  it("extends active streaming reservations via heartbeat so long-running streams do not lose protection", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "eeee3333-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "heartbeat@example.com", "member");
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.06 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-heartbeatkey1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+    const token = await createAccessToken({
+      userId,
+      email: "heartbeat@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    const app = createApp({
+      config: cfg,
+      repo,
+      budgetOptions: {
+        reservationTtlMs: 75,
+        heartbeatIntervalMs: 20,
+      },
+      fetchImpl: (async () => {
+        const stream = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            const enc = new TextEncoder();
+            controller.enqueue(
+              enc.encode(
+                'data: {"id":"gen-hb","model":"anthropic/claude-3.5-sonnet","choices":[{"delta":{"content":"part1"}}]}\n\n',
+              ),
+            );
+            // Wait longer than reservationTtlMs (75ms) so heartbeat must keep reservation alive
+            await new Promise((r) => setTimeout(r, 110));
+            controller.enqueue(
+              enc.encode(
+                'data: {"id":"gen-hb","model":"anthropic/claude-3.5-sonnet","usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.01}}\n\n',
+              ),
+            );
+            controller.enqueue(enc.encode("data: [DONE]\n\n"));
+            controller.close();
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    const streamPromise = app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        stream: true,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+
+    // Mid-stream (at 85ms, past initial 75ms TTL): a concurrent request must STILL be blocked by the extended reservation
+    await new Promise((r) => setTimeout(r, 85));
+    const midStreamConcurrent = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        messages: [{ role: "user", content: "concurrent" }],
+      }),
+    });
+    expect(midStreamConcurrent.status).toBe(402);
+
+    const streamRes = await streamPromise;
+    expect(streamRes.status).toBe(200);
+    await streamRes.text();
+    const metrics = await repo.getBudgetReservationMetrics(userId);
+    expect(metrics.reconciled).toBe(1);
+    expect(metrics.expired).toBe(0);
   });
 });
