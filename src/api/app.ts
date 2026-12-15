@@ -106,10 +106,14 @@ export function createApp(deps: {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Frame-Options", "DENY");
     c.header("Referrer-Policy", "no-referrer");
-    if (
-      (c.req.path.startsWith("/api/auth") && c.req.path !== "/api/auth/providers") ||
-      c.req.path.startsWith("/api/keys")
-    ) {
+    const isPublicApiException = c.req.path === "/api/auth/providers";
+    const isPrivateApiRoute =
+      (c.req.path.startsWith("/api/") ||
+        c.req.path === "/api" ||
+        c.req.path.startsWith("/v1/") ||
+        c.req.path === "/mcp") &&
+      !isPublicApiException;
+    if (isPrivateApiRoute) {
       c.header("Cache-Control", "no-store");
     }
   });
@@ -723,7 +727,7 @@ export function createApp(deps: {
         status: 200,
         headers: {
           "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
+          "Cache-Control": "no-store",
           "X-Orp-Redactions": String(redactions),
         },
       });
@@ -870,7 +874,7 @@ export function createApp(deps: {
       status: 200,
       headers: {
         "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-store",
       },
     });
   });

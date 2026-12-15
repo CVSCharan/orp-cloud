@@ -1432,4 +1432,93 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(failedLogoutRes.status).toBe(503);
     expect(await failedLogoutRes.json()).toMatchObject({ ok: false, revoked: false });
   });
+
+  it("applies Cache-Control: no-store to private API routes (success, 401, 403, SSE) while preserving public exceptions", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const memberId = "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";
+    await repo.upsertUser(memberId, "cache-member@example.com", "member");
+    const job = await repo.createJob(
+      memberId,
+      "https://github.com/CVSCharan/orp-gateway",
+      "main",
+      "review",
+      "Cache header SSE test",
+    );
+
+    const app = createApp({ config: cfg, repo });
+    const memberToken = await createAccessToken({
+      userId: memberId,
+      email: "cache-member@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    // 1. Public exceptions keep their own caching/public policy
+    const providersRes = await app.request("/api/auth/providers");
+    expect(providersRes.status).toBe(200);
+    expect(providersRes.headers.get("cache-control")).toBe("public, max-age=300");
+
+    const healthRes = await app.request("/health");
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers.get("cache-control")).toBeNull();
+
+    const openApiRes = await app.request("/openapi.json");
+    expect(openApiRes.status).toBe(200);
+    expect(openApiRes.headers.get("cache-control")).toBeNull();
+
+    // 2. Private GET/POST responses get Cache-Control: no-store
+    const spendRes = await app.request("/api/spend", {
+      headers: { Authorization: `Bearer ${memberToken}` },
+    });
+    expect(spendRes.status).toBe(200);
+    expect(spendRes.headers.get("cache-control")).toBe("no-store");
+
+    const jobsRes = await app.request("/api/jobs", {
+      headers: { Authorization: `Bearer ${memberToken}` },
+    });
+    expect(jobsRes.status).toBe(200);
+    expect(jobsRes.headers.get("cache-control")).toBe("no-store");
+
+    const postJobRes = await app.request("/api/jobs", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        repo_url: "https://github.com/CVSCharan/orp-gateway",
+        branch: "main",
+        mode: "review",
+        prompt: "Check cache-control",
+      }),
+    });
+    expect(postJobRes.status).toBe(201);
+    expect(postJobRes.headers.get("cache-control")).toBe("no-store");
+
+    // 3. Unauthenticated (401) and forbidden (403) private responses still carry no-store
+    const unauthSpend = await app.request("/api/spend");
+    expect(unauthSpend.status).toBe(401);
+    expect(unauthSpend.headers.get("cache-control")).toBe("no-store");
+
+    const badTokenRes = await app.request("/api/spend", {
+      headers: { Authorization: "Bearer invalid-token" },
+    });
+    expect(badTokenRes.status).toBe(401);
+    expect(badTokenRes.headers.get("cache-control")).toBe("no-store");
+
+    const forbiddenAdmin = await app.request("/api/admin/overview", {
+      headers: { Authorization: `Bearer ${memberToken}` },
+    });
+    expect(forbiddenAdmin.status).toBe(403);
+    expect(forbiddenAdmin.headers.get("cache-control")).toBe("no-store");
+
+    // 4. Private SSE endpoint preserves text/event-stream and sets Cache-Control: no-store
+    const sseRes = await app.request(`/api/jobs/${job.id}/stream`, {
+      headers: { Authorization: `Bearer ${memberToken}` },
+    });
+    expect(sseRes.status).toBe(200);
+    expect(sseRes.headers.get("content-type")).toContain("text/event-stream");
+    expect(sseRes.headers.get("cache-control")).toBe("no-store");
+  });
 });
