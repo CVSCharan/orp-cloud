@@ -694,6 +694,14 @@ export function createApp(deps: {
           completion: requestEstimate.maxCompletionPer1MUsd,
         },
       };
+      if (requestEstimate.autoRouterAllowedModels?.length) {
+        upstreamBody.plugins = [
+          {
+            id: "auto-router",
+            allowed_models: requestEstimate.autoRouterAllowedModels,
+          },
+        ];
+      }
     }
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
     if (payload.stream) {

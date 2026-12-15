@@ -53,14 +53,15 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
 
 ## Phase 2 — Cost & API Protection (`orp-cloud` & `orp-gateway`, P1)
 
-### 2.1 Atomic Monthly Budget Reservations (`orp-cloud` — `IMPLEMENTED` `e45291a`, `974ed77`, Review Pending)
+### 2.1 Atomic Monthly Budget Reservations (`orp-cloud` — `IMPLEMENTED` `e45291a`..`38e592d`+, Review Pending)
 - **Severity:** `P1 (High)`
 - **Affected Files:** `src/api/app.ts`, `src/api/pricing.ts`, `src/db/repository.ts`, `src/db/schema.ts`, `drizzle/0003_budget_reservations.sql`, `tests/apiAndWorker.test.ts`, `tests/postgresBudget.test.ts`
+- **Product Contract:** Pre-request atomic budget reservation (`SELECT ... FOR UPDATE`) with post-request `usage.cost` reconciliation (`unknown_cost` exposure retention when usage metadata is missing). Input-token estimation (`1.5 × UTF-8 bytes + framing`) is a conservative operational heuristic (not a universal cross-provider tokenizer bound); output tokens are bounded via `max_tokens` (`4096` default), `openrouter/auto` is restricted to catalogued models within `maxCeilingPricing` via the `auto-router` plugin (`allowed_models`), and paid member routes forward `provider.max_price`.
 - **Resolution:**
-  - Conservative pre-dispatch estimation (`estimateRequestCostUsd()`) using model pricing, input token estimate, `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`) bound when omitted, worst-case fallback route pricing, and `$15/$60` per 1M conservative fallback for unknown/meta-router models.
+  - Conservative pre-dispatch estimation (`estimateRequestCostUsd()`) using `MODEL_PRICING_CATALOG`, `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`), worst-case fallback route pricing, fail-closed `PricingPolicyError` (`400`) for uncatalogued/over-ceiling models, and `auto-router` `allowed_models` + `provider.max_price` upstream constraints.
   - `unknown_cost` reservation & request status when JSON/SSE `usage.cost` is absent or invalid (never silently reconciled to `$0`).
-  - Streaming heartbeat (`extendUserBudgetReservation()`), bounded non-streaming timeout (`90_000` ms), `expired` state recovery (`resolveExpiredReservation()`), DB `CHECK` constraints, idempotent transitions, observability metrics, and retention cleanup.
-  - Verified locally (`37/37` backend tests including disposable PostgreSQL `tests/postgresBudget.test.ts` with `orp_app` `NOBYPASSRLS` role). **Pending:** reviewer sign-off + Neon `0003` migration/RLS verification before deployment.
+  - Streaming heartbeat (`extendUserBudgetReservation()`), heartbeat failure tracking, expired-reservation reconciliation, bounded non-streaming timeout (`90_000` ms), DB `CHECK` constraints, idempotent transitions, observability metrics, and retention cleanup.
+  - Verified locally (`40/40` backend tests including disposable PostgreSQL `tests/postgresBudget.test.ts` with `REQUIRE_PG_TESTS=1` and `orp_app` `NOBYPASSRLS` role). **Pending:** remote CI confirmation + Neon `0003` migration/RLS verification before deployment.
 
 ### 2.1b Atomic Global Demo Daily Cap (`orp-cloud` — `NEXT`, `P0`)
 - **Severity:** `P0 (High)`

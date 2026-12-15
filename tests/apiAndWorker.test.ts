@@ -2224,7 +2224,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
       }) as unknown as typeof fetch,
     });
 
-    // 1. openrouter/auto forwards provider.max_price matching the configured ceiling
+    // 1. openrouter/auto forwards provider.max_price AND auto-router allowed_models filtered to catalog <= ceiling ($10/$40 -> excludes claude-opus-4 $15/$75)
     const autoRes = await app.request("/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -2235,9 +2235,15 @@ describe("ORP Cloud Control Plane & Worker", () => {
       }),
     });
     expect(autoRes.status).toBe(200);
+    // Worst-case catalog model <= $10/$40 is claude-3.5-sonnet / 3.7-sonnet / sonnet-4 ($3/$15)
     expect(capturedBodies[0]?.provider).toEqual({
-      max_price: { prompt: 10.0, completion: 40.0 },
+      max_price: { prompt: 3.0, completion: 15.0 },
     });
+    const plugins0 = capturedBodies[0]?.plugins as Array<{ id: string; allowed_models: string[] }>;
+    expect(plugins0?.length).toBe(1);
+    expect(plugins0[0]?.id).toBe("auto-router");
+    expect(plugins0[0]?.allowed_models).toContain("openai/gpt-4o-mini");
+    expect(plugins0[0]?.allowed_models).not.toContain("anthropic/claude-opus-4");
 
     // 2. Catalogued paid model forwards its own catalog max_price ceiling
     const catalogRes = await app.request("/v1/chat/completions", {

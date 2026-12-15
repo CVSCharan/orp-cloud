@@ -117,11 +117,27 @@ function assertValidPricing(pricing: ModelPricing, label: string): ModelPricing 
   return pricing;
 }
 
+export function getApprovedAutoRouterModels(
+  catalog: Readonly<Record<string, ModelPricing>> = MODEL_PRICING_CATALOG,
+  policy: PricingPolicy = DEFAULT_PRICING_POLICY,
+): string[] {
+  const ceiling = assertValidPricing(policy.maxCeilingPricing, "maxCeilingPricing");
+  return Object.entries(catalog)
+    .filter(([, p]) => {
+      const valid = assertValidPricing(p, "catalog");
+      return (
+        valid.promptPer1MUsd <= ceiling.promptPer1MUsd &&
+        valid.completionPer1MUsd <= ceiling.completionPer1MUsd
+      );
+    })
+    .map(([modelId]) => modelId);
+}
+
 export function resolveModelPricing(
   modelId: string,
   catalog: Readonly<Record<string, ModelPricing>> = MODEL_PRICING_CATALOG,
   policy: PricingPolicy = DEFAULT_PRICING_POLICY,
-): { pricing: ModelPricing; source: "free" | "catalog" | "ceiling" } {
+): { pricing: ModelPricing; source: "free" | "catalog" | "ceiling"; allowedModels?: string[] } {
   const ceiling = assertValidPricing(policy.maxCeilingPricing, "maxCeilingPricing");
 
   if (isFreeModel(modelId)) {
@@ -134,7 +150,24 @@ export function resolveModelPricing(
         "Dynamic meta-router 'openrouter/auto' is disabled by pricing policy; select a catalogued model.",
       );
     }
-    return { pricing: ceiling, source: "ceiling" };
+    const allowedModels = getApprovedAutoRouterModels(catalog, policy);
+    if (allowedModels.length === 0) {
+      throw new PricingPolicyError(
+        "No catalogued models satisfy the configured pricing ceiling for 'openrouter/auto'.",
+      );
+    }
+    let worstPrompt = 0;
+    let worstCompletion = 0;
+    for (const id of allowedModels) {
+      const p = catalog[id];
+      if (p.promptPer1MUsd > worstPrompt) worstPrompt = p.promptPer1MUsd;
+      if (p.completionPer1MUsd > worstCompletion) worstCompletion = p.completionPer1MUsd;
+    }
+    return {
+      pricing: { promptPer1MUsd: worstPrompt, completionPer1MUsd: worstCompletion },
+      source: "ceiling",
+      allowedModels,
+    };
   }
 
   const entry = catalog[modelId];
@@ -185,6 +218,7 @@ export interface CostEstimateResult {
   anyPaidModel: boolean;
   maxPromptPer1MUsd: number;
   maxCompletionPer1MUsd: number;
+  autoRouterAllowedModels: string[] | null;
 }
 
 export function estimateRequestCostUsd(opts: {
@@ -222,13 +256,17 @@ export function estimateRequestCostUsd(opts: {
   let maxCompletionPer1MUsd = 0;
   let usedCeilingPricing = false;
   let anyPaidModel = false;
+  let autoRouterAllowedModels: string[] | null = null;
 
   for (const candidate of candidateModels) {
     if (!isFreeModel(candidate)) {
       anyPaidModel = true;
     }
-    const { pricing, source } = resolveModelPricing(candidate, opts.catalog, policy);
+    const { pricing, source, allowedModels } = resolveModelPricing(candidate, opts.catalog, policy);
     if (source === "ceiling") usedCeilingPricing = true;
+    if (allowedModels) {
+      autoRouterAllowedModels = allowedModels;
+    }
     if (pricing.promptPer1MUsd > maxPromptPer1MUsd) {
       maxPromptPer1MUsd = pricing.promptPer1MUsd;
     }
@@ -266,6 +304,7 @@ export function estimateRequestCostUsd(opts: {
     anyPaidModel,
     maxPromptPer1MUsd,
     maxCompletionPer1MUsd,
+    autoRouterAllowedModels,
   };
 }
 
