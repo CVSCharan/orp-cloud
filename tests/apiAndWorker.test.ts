@@ -2180,4 +2180,125 @@ describe("ORP Cloud Control Plane & Worker", () => {
     const metrics3 = await repo.getBudgetReservationMetrics(userId);
     expect(metrics3.unknownCost).toBe(2);
   });
+
+  it("enforces upstream provider.max_price for openrouter/auto & catalogued models, rejects disabled meta-router, and handles cross-provider Unicode framing", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "eeee6666-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "maxprice@example.com", "member");
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 5.0 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-maxpricekey1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+    const token = await createAccessToken({
+      userId,
+      email: "maxprice@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    const app = createApp({
+      config: cfg,
+      repo,
+      budgetOptions: {
+        pricingPolicy: {
+          maxCeilingPricing: { promptPer1MUsd: 10.0, completionPer1MUsd: 40.0 },
+          allowMetaRouter: true,
+        },
+      },
+      fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+        capturedBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            id: "gen-mp",
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "ok" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    // 1. openrouter/auto forwards provider.max_price matching the configured ceiling
+    const autoRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        max_tokens: 256,
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(autoRes.status).toBe(200);
+    expect(capturedBodies[0]?.provider).toEqual({
+      max_price: { prompt: 10.0, completion: 40.0 },
+    });
+
+    // 2. Catalogued paid model forwards its own catalog max_price ceiling
+    const catalogRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        max_tokens: 256,
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(catalogRes.status).toBe(200);
+    expect(capturedBodies[1]?.provider).toEqual({
+      max_price: { prompt: 0.15, completion: 0.6 },
+    });
+
+    // 3. Free model does not attach paid max_price
+    const freeRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openrouter/free",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(freeRes.status).toBe(200);
+    expect(capturedBodies[2]?.provider).toBeUndefined();
+
+    // 4. allowMetaRouter: false fails closed (400) for openrouter/auto
+    const strictNoAutoApp = createApp({
+      config: cfg,
+      repo,
+      budgetOptions: {
+        pricingPolicy: { allowMetaRouter: false },
+      },
+    });
+    const noAutoRes = await strictNoAutoApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(noAutoRes.status).toBe(400);
+
+    // 5. Cross-provider Unicode (CJK + RTL Arabic + Devanagari + ZWJ emoji) + nested tool-call framing
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.02 });
+    const mixedUnicode = "你好世界 مرحبا بالعالم नमस्ते 👨‍👩‍👧‍👦".repeat(120);
+    const unicodeRes = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        max_tokens: 16,
+        messages: [
+          { role: "system", content: "You are a router." },
+          { role: "user", content: mixedUnicode, tool_calls: [{ id: "t1", name: "search" }] },
+        ],
+      }),
+    });
+    expect(unicodeRes.status).toBe(402);
+  });
 });

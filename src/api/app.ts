@@ -687,6 +687,14 @@ export function createApp(deps: {
       throw err;
     }
     upstreamBody.max_tokens = requestEstimate.maxOutputTokens;
+    if (!demoQuotaReserved && requestEstimate.anyPaidModel) {
+      upstreamBody.provider = {
+        max_price: {
+          prompt: requestEstimate.maxPromptPer1MUsd,
+          completion: requestEstimate.maxCompletionPer1MUsd,
+        },
+      };
+    }
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
     if (payload.stream) {
       upstreamBody.stream_options = { include_usage: true };

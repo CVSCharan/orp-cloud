@@ -161,15 +161,19 @@ export function resolveModelPricing(
 }
 
 /**
- * Worst-case byte-level BPE input token upper bound:
- * 1 token per UTF-8 byte + per-message framing overhead.
- * Multi-byte Unicode characters and dense symbols cannot exceed 1 token per UTF-8 byte
- * in byte-level BPE tokenizers.
+ * Conservative operational input-token estimate:
+ * Uses `Math.ceil(byteLen * 1.5) + messages.length * 16 + 32`.
+ * Note: Tokenization and message-framing overhead vary across providers and
+ * non-BPE tokenizers, so this is a deliberately conservative operational estimate
+ * rather than a universal tokenizer guarantee; actual billing is settled via
+ * `usage.cost` reconciliation (or retained as `unknown_cost` when absent).
  */
-export function estimateInputTokensUpperBound(messages: Array<Record<string, unknown>>): number {
+export function estimateInputTokensConservative(
+  messages: Array<Record<string, unknown>>,
+): number {
   const serialized = JSON.stringify(messages);
   const byteLen = new TextEncoder().encode(serialized).byteLength;
-  return byteLen + messages.length * 8 + 16;
+  return Math.ceil(byteLen * 1.5) + messages.length * 16 + 32;
 }
 
 export interface CostEstimateResult {
@@ -178,6 +182,9 @@ export interface CostEstimateResult {
   maxOutputTokens: number;
   candidateModels: string[];
   usedCeilingPricing: boolean;
+  anyPaidModel: boolean;
+  maxPromptPer1MUsd: number;
+  maxCompletionPer1MUsd: number;
 }
 
 export function estimateRequestCostUsd(opts: {
@@ -209,8 +216,10 @@ export function estimateRequestCostUsd(opts: {
     throw new PricingPolicyError("Invalid max_tokens for budget estimation.");
   }
 
-  const estimatedInputTokens = estimateInputTokensUpperBound(opts.messages);
+  const estimatedInputTokens = estimateInputTokensConservative(opts.messages);
   let maxCostUsd = 0;
+  let maxPromptPer1MUsd = 0;
+  let maxCompletionPer1MUsd = 0;
   let usedCeilingPricing = false;
   let anyPaidModel = false;
 
@@ -220,6 +229,12 @@ export function estimateRequestCostUsd(opts: {
     }
     const { pricing, source } = resolveModelPricing(candidate, opts.catalog, policy);
     if (source === "ceiling") usedCeilingPricing = true;
+    if (pricing.promptPer1MUsd > maxPromptPer1MUsd) {
+      maxPromptPer1MUsd = pricing.promptPer1MUsd;
+    }
+    if (pricing.completionPer1MUsd > maxCompletionPer1MUsd) {
+      maxCompletionPer1MUsd = pricing.completionPer1MUsd;
+    }
     const candidateCost =
       (estimatedInputTokens * pricing.promptPer1MUsd +
         maxOutputTokens * pricing.completionPer1MUsd) /
@@ -248,6 +263,9 @@ export function estimateRequestCostUsd(opts: {
     maxOutputTokens,
     candidateModels,
     usedCeilingPricing,
+    anyPaidModel,
+    maxPromptPer1MUsd,
+    maxCompletionPer1MUsd,
   };
 }
 
