@@ -1,11 +1,14 @@
 import { z } from "zod";
 
+const DEV_JWT_SECRET = "dev-insecure-jwt-secret-change-me-32-bytes";
+const DEV_IP_HASH_SALT = "orp-cloud-dev-ip-salt";
+
 const ConfigSchema = z.object({
   databaseUrl: z.string().default("postgresql://postgres:postgres@localhost:5432/orp_cloud"),
   directDatabaseUrl: z.string().default(""),
-  jwtSecret: z.string().default("dev-insecure-jwt-secret-change-me-32-bytes"),
+  jwtSecret: z.string().default(DEV_JWT_SECRET),
   orpMasterKey: z.string().default(""),
-  ipHashSalt: z.string().default("orp-cloud-dev-ip-salt"),
+  ipHashSalt: z.string().default(DEV_IP_HASH_SALT),
   openrouterBaseUrl: z.string().default("https://openrouter.ai/api/v1"),
   demoOpenrouterApiKey: z.string().default(""),
   demoDailyCapUsd: z.coerce.number().min(0).default(1.0),
@@ -16,7 +19,12 @@ const ConfigSchema = z.object({
   githubClientSecret: z.string().default(""),
   frontendUrl: z.string().default("http://localhost:5173"),
   adminEmails: z.string().default(""),
-  enableDevLogin: z.coerce.boolean().default(false),
+  enableDevLogin: z
+    .preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() === "true" : v),
+      z.boolean(),
+    )
+    .default(false),
   corsOrigins: z.string().default("http://localhost:5173,https://orp-cloud.vercel.app"),
   alertWebhookUrl: z.string().default(""),
   port: z.coerce.number().int().min(1).max(65535).default(8080),
@@ -26,6 +34,114 @@ export type AppConfig = z.infer<typeof ConfigSchema> & {
   corsOriginList: string[];
   adminEmailList: string[];
 };
+
+function isValidHttpUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "http:" || url.protocol === "https:") return url;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function validateProductionConfig(
+  env: Record<string, string | undefined>,
+  config: AppConfig,
+): void {
+  const errors: string[] = [];
+
+  const rawJwt = env.JWT_SECRET?.trim() ?? "";
+  if (!rawJwt) {
+    errors.push("JWT_SECRET must be explicitly set in production.");
+  } else if (
+    rawJwt === DEV_JWT_SECRET ||
+    rawJwt.toLowerCase().includes("dev-insecure") ||
+    rawJwt.toLowerCase().includes("change-me")
+  ) {
+    errors.push("JWT_SECRET must not use a development or placeholder secret in production.");
+  } else if (rawJwt.length < 32) {
+    errors.push("JWT_SECRET must be at least 32 characters long in production.");
+  }
+
+  const rawSalt = env.IP_HASH_SALT?.trim() ?? "";
+  if (!rawSalt) {
+    errors.push("IP_HASH_SALT must be explicitly set in production.");
+  } else if (rawSalt === DEV_IP_HASH_SALT) {
+    errors.push("IP_HASH_SALT must not use the development default in production.");
+  } else if (rawSalt.length < 16) {
+    errors.push("IP_HASH_SALT must be at least 16 characters long in production.");
+  }
+
+  const rawMasterKey = env.ORP_MASTER_KEY?.trim() ?? "";
+  if (!rawMasterKey) {
+    errors.push("ORP_MASTER_KEY must be explicitly set in production.");
+  } else {
+    const decodedLen = Buffer.from(rawMasterKey, "base64url").length;
+    if (decodedLen !== 32 && rawMasterKey.length < 32) {
+      errors.push(
+        "ORP_MASTER_KEY must be a 32-byte base64url key (or at least 32 characters) in production.",
+      );
+    }
+  }
+
+  const rawDb = env.DATABASE_URL?.trim() ?? "";
+  if (!rawDb) {
+    errors.push("DATABASE_URL must be explicitly set in production.");
+  } else {
+    try {
+      const dbUrl = new URL(rawDb);
+      if (dbUrl.protocol !== "postgres:" && dbUrl.protocol !== "postgresql:") {
+        errors.push("DATABASE_URL must use postgres:// or postgresql:// in production.");
+      }
+      if (dbUrl.hostname === "localhost" || dbUrl.hostname === "127.0.0.1") {
+        errors.push("DATABASE_URL must not point to localhost/127.0.0.1 in production.");
+      }
+    } catch {
+      errors.push("DATABASE_URL must be a valid Postgres connection URL in production.");
+    }
+  }
+
+  const rawFrontend = env.FRONTEND_URL?.trim() ?? "";
+  const frontendParsed = isValidHttpUrl(rawFrontend);
+  if (!rawFrontend || !frontendParsed) {
+    errors.push("FRONTEND_URL must be a valid URL in production.");
+  } else if (
+    frontendParsed.protocol !== "https:" ||
+    frontendParsed.hostname === "localhost" ||
+    frontendParsed.hostname === "127.0.0.1"
+  ) {
+    errors.push("FRONTEND_URL must be a non-localhost https:// URL in production.");
+  }
+
+  if (config.corsOriginList.length === 0) {
+    errors.push("CORS_ORIGINS must specify at least one allowed origin in production.");
+  } else {
+    for (const origin of config.corsOriginList) {
+      if (origin === "*") {
+        errors.push("CORS_ORIGINS must not contain wildcard '*' in production.");
+      } else if (!isValidHttpUrl(origin)) {
+        errors.push(`CORS_ORIGINS contains an invalid origin URL: ${origin}`);
+      }
+    }
+  }
+
+  const hasGhId = Boolean(config.githubClientId.trim());
+  const hasGhSecret = Boolean(config.githubClientSecret.trim());
+  if (hasGhId !== hasGhSecret) {
+    errors.push(
+      "GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must both be set when GitHub OAuth is configured.",
+    );
+  }
+
+  if (config.enableDevLogin) {
+    errors.push("ENABLE_DEV_LOGIN must be false in production.");
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`Invalid production configuration:\n- ${errors.join("\n- ")}`);
+  }
+}
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = ConfigSchema.parse({
@@ -50,7 +166,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: env.PORT,
   });
 
-  return {
+  const config: AppConfig = {
     ...parsed,
     corsOriginList: parsed.corsOrigins
       .split(",")
@@ -61,4 +177,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),
   };
+
+  if (env.NODE_ENV === "production") {
+    validateProductionConfig(env, config);
+  }
+
+  return config;
 }
