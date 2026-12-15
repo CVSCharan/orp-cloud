@@ -217,10 +217,20 @@ export function createApp(deps: {
     if (scheme?.toLowerCase() !== "bearer" || !token) {
       return c.json({ ok: true, revoked: false });
     }
-    const revoked = await revokeAccessToken(token, config.jwtSecret, (key, exp) =>
-      repo.revokeToken(key, exp),
-    );
-    return c.json({ ok: true, revoked });
+    try {
+      const revoked = await revokeAccessToken(token, config.jwtSecret, (key, exp) =>
+        repo.revokeToken(key, exp),
+      );
+      return c.json({ ok: true, revoked });
+    } catch (err) {
+      if (err instanceof AuthServiceUnavailableError) {
+        return c.json(
+          { ok: false, revoked: false, detail: "Unable to persist token revocation." },
+          503,
+        );
+      }
+      throw err;
+    }
   });
 
   app.get("/api/auth/github", async (c) => {

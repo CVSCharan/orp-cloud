@@ -57,20 +57,29 @@ export async function revokeAccessToken(
   jwtSecret: string,
   persistRevoke?: (tokenKey: string, expiresAt: Date) => Promise<void>,
 ): Promise<boolean> {
+  let payload: Record<string, unknown>;
+  const trimmed = token.trim();
   try {
     const secret = new TextEncoder().encode(jwtSecret);
-    const { payload } = await jwtVerify(token.trim(), secret);
-    const key = typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(token.trim());
-    const expMs = typeof payload.exp === "number" ? payload.exp * 1000 : Date.now() + 24 * 3600 * 1000;
-    pruneRevokedTokens();
-    revokedTokens.set(key, expMs);
-    if (persistRevoke) {
-      await persistRevoke(key, new Date(expMs)).catch(() => {});
-    }
-    return true;
+    ({ payload } = await jwtVerify(trimmed, secret));
   } catch {
     return false;
   }
+
+  const key = typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
+  const expMs = typeof payload.exp === "number" ? payload.exp * 1000 : Date.now() + 24 * 3600 * 1000;
+  pruneRevokedTokens();
+  revokedTokens.set(key, expMs);
+  if (persistRevoke) {
+    try {
+      await persistRevoke(key, new Date(expMs));
+    } catch (err) {
+      throw new AuthServiceUnavailableError(
+        err instanceof Error ? err.message : "Unable to persist token revocation.",
+      );
+    }
+  }
+  return true;
 }
 
 export interface AuthenticatedActor {
@@ -144,12 +153,21 @@ export async function resolveActor(
   pruneRevokedTokens();
   const revocationKey =
     typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
-  if (
-    revokedTokens.has(revocationKey) ||
-    revokedTokens.has(tokenDigest(trimmed)) ||
-    (opts.isRevoked && (await opts.isRevoked(revocationKey).catch(() => false)))
-  ) {
+  if (revokedTokens.has(revocationKey) || revokedTokens.has(tokenDigest(trimmed))) {
     throw new AuthError("Access token has been revoked.");
+  }
+  if (opts.isRevoked) {
+    let persistedRevoked = false;
+    try {
+      persistedRevoked = await opts.isRevoked(revocationKey);
+    } catch (err) {
+      throw new AuthServiceUnavailableError(
+        err instanceof Error ? err.message : "Unable to verify token revocation status.",
+      );
+    }
+    if (persistedRevoked) {
+      throw new AuthError("Access token has been revoked.");
+    }
   }
   const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
   if (!sub) {

@@ -1338,4 +1338,98 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(outageRes.status).toBe(503);
   });
+
+  it("fails closed on revocation DB errors, rejects revoked tokens, handles expired revocation records, and fails 503 on logout persistence error", async () => {
+    const cfg = makeConfig();
+    const userId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
+
+    // 1. Successful logout revocation -> subsequent request returns 401
+    const repo = new InMemoryRepository();
+    await repo.upsertUser(userId, "revoked@example.com", "member");
+    const app = createApp({ config: cfg, repo });
+
+    const token1 = await createAccessToken({
+      userId,
+      email: "revoked@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    const logoutRes = await app.request("/api/auth/logout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token1}` },
+    });
+    expect(logoutRes.status).toBe(200);
+    expect(await logoutRes.json()).toEqual({ ok: true, revoked: true });
+
+    const afterLogout = await app.request("/api/spend", {
+      headers: { Authorization: `Bearer ${token1}` },
+    });
+    expect(afterLogout.status).toBe(401);
+
+    // 2. Invalid/malformed token -> 401 on protected endpoint and logout; missing auth -> ok:true/revoked:false
+    expect(
+      (
+        await app.request("/api/spend", {
+          headers: { Authorization: "Bearer not-a-valid-jwt" },
+        })
+      ).status,
+    ).toBe(401);
+    const badLogout = await app.request("/api/auth/logout", {
+      method: "POST",
+      headers: { Authorization: "Bearer not-a-valid-jwt" },
+    });
+    expect(badLogout.status).toBe(401);
+    const anonLogout = await app.request("/api/auth/logout", { method: "POST" });
+    expect(anonLogout.status).toBe(200);
+    expect(await anonLogout.json()).toEqual({ ok: true, revoked: false });
+
+    // 3. Expired revocation record in repository does not block active tokens
+    const token2 = await createAccessToken({
+      userId,
+      email: "revoked@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    await repo.revokeToken("expired-jti-key", new Date(Date.now() - 5_000));
+    expect(await repo.isTokenRevoked("expired-jti-key")).toBe(false);
+    expect(
+      (
+        await app.request("/api/spend", {
+          headers: { Authorization: `Bearer ${token2}` },
+        })
+      ).status,
+    ).toBe(200);
+
+    // 4. Revocation DB lookup failure fails closed with 503 (never 200 or 401)
+    const failingLookupRepo = new InMemoryRepository();
+    await failingLookupRepo.upsertUser(userId, "revoked@example.com", "member");
+    failingLookupRepo.isTokenRevoked = async () => {
+      throw new Error("Postgres connection lost");
+    };
+    const lookupOutageApp = createApp({ config: cfg, repo: failingLookupRepo });
+    const lookupOutageRes = await lookupOutageApp.request("/api/spend", {
+      headers: { Authorization: `Bearer ${token2}` },
+    });
+    expect(lookupOutageRes.status).toBe(503);
+
+    // 5. Logout persistence failure returns 503 and does not report revoked: true
+    const failingLogoutRepo = new InMemoryRepository();
+    await failingLogoutRepo.upsertUser(userId, "revoked@example.com", "member");
+    failingLogoutRepo.revokeToken = async () => {
+      throw new Error("Disk/DB write failed");
+    };
+    const logoutOutageApp = createApp({ config: cfg, repo: failingLogoutRepo });
+    const token3 = await createAccessToken({
+      userId,
+      email: "revoked@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+    const failedLogoutRes = await logoutOutageApp.request("/api/auth/logout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token3}` },
+    });
+    expect(failedLogoutRes.status).toBe(503);
+    expect(await failedLogoutRes.json()).toMatchObject({ ok: false, revoked: false });
+  });
 });
