@@ -90,14 +90,15 @@ export function App() {
 
   useEffect(() => {
     const sectionIds = [
+      "hero",
       "problem",
-      "features",
+      "how-it-works",
       "capabilities",
+      "architecture",
+      "deploy",
       "live-demo",
-      "security",
+      "runner",
       "docs",
-      "open-source",
-      "roadmap",
     ];
     const onScroll = () => {
       setScrolled(window.scrollY > 16);
@@ -887,10 +888,10 @@ export function App() {
               className="hidden items-center gap-1 rounded-full border border-zinc-200/80 bg-zinc-100/70 p-1 text-xs font-medium dark:border-zinc-800/80 dark:bg-zinc-900/60 md:flex"
             >
               {[
-                { id: "features", label: "Features" },
+                { id: "capabilities", label: "Capabilities" },
+                { id: "architecture", label: "Architecture" },
                 { id: "live-demo", label: "Live Demo" },
-                { id: "security", label: "Security" },
-                { id: "docs", label: "Docs" },
+                { id: "deploy", label: "Deploy" },
               ].map((item) => {
                 const isActive = activeSection === item.id;
                 return (

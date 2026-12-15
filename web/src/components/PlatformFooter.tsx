@@ -1,5 +1,5 @@
 import { useState, type PointerEvent } from "react";
-import { Bot, Layers, Lock } from "lucide-react";
+import { Layers, Lock, ShieldCheck } from "lucide-react";
 
 export function PlatformFooter() {
   const [spot, setSpot] = useState<{ x: number; y: number; active: boolean }>({
@@ -22,11 +22,11 @@ export function PlatformFooter() {
         <div className="space-y-3 lg:col-span-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <span>ORP Platform</span>
+            <span>ORP Cloud</span>
           </div>
           <p className="max-w-sm text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Open-source AI control plane for model routing, BYOK vaults, spend governance, and
-            experimental sandbox job orchestration — run locally or self-host.
+            Self-hosted open-source AI control plane for BYOK credentials, model routing, spend
+            governance, and experimental sandbox job queues.
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
             <a
@@ -38,8 +38,8 @@ export function PlatformFooter() {
               <Layers className="h-3.5 w-3.5" /> MIT License
             </a>
             <span className="inline-flex items-center gap-1">
-              <Bot className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />{" "}
-              Built for AI Coding Agents
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />{" "}
+              BYOK &amp; PostgreSQL RLS
             </span>
           </div>
         </div>
@@ -47,15 +47,23 @@ export function PlatformFooter() {
         <div className="grid grid-cols-2 gap-8 text-xs sm:grid-cols-3 lg:col-span-7">
           <div className="space-y-2.5">
             <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Platform
+              ORP Cloud
             </div>
             <ul className="space-y-2 text-zinc-600 dark:text-zinc-400">
               <li>
                 <a
-                  href="#features"
+                  href="#capabilities"
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
-                  Features
+                  Capabilities
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#architecture"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
+                  Security &amp; Architecture
                 </a>
               </li>
               <li>
@@ -68,38 +76,18 @@ export function PlatformFooter() {
               </li>
               <li>
                 <a
-                  href="#security"
+                  href="#deploy"
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
-                  Security
+                  Deployment
                 </a>
               </li>
               <li>
                 <a
-                  href="#docs"
+                  href="#runner"
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
-                  Quickstart &amp; Docs
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
-                >
-                  Contributing
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
-                >
-                  Security Policy
+                  Cloud Runner (Experimental)
                 </a>
               </li>
             </ul>
@@ -107,17 +95,15 @@ export function PlatformFooter() {
 
           <div className="space-y-2.5">
             <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Editions
+              Documentation
             </div>
             <ul className="space-y-2 text-zinc-600 dark:text-zinc-400">
               <li>
                 <a
-                  href="https://github.com/CVSCharan/orp-gateway"
-                  target="_blank"
-                  rel="noreferrer"
+                  href="#docs"
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
-                  orp-gateway (Local)
+                  Quickstart
                 </a>
               </li>
               <li>
@@ -127,33 +113,9 @@ export function PlatformFooter() {
                   rel="noreferrer"
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
-                  orp-cloud (Cloud)
+                  GitHub Repository
                 </a>
               </li>
-              <li>
-                <a
-                  href="#compare-editions"
-                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
-                >
-                  Compare Editions
-                </a>
-              </li>
-              <li>
-                <a
-                  href="#roadmap"
-                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
-                >
-                  Roadmap
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              Open Source
-            </div>
-            <ul className="space-y-2 text-zinc-600 dark:text-zinc-400">
               <li>
                 <a
                   href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
@@ -172,6 +134,24 @@ export function PlatformFooter() {
                   className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
                 >
                   Contributing
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              ORP Ecosystem
+            </div>
+            <ul className="space-y-2 text-zinc-600 dark:text-zinc-400">
+              <li>
+                <a
+                  href="https://github.com/CVSCharan/orp-gateway"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="transition hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
+                  ORP Gateway (Local Edition)
                 </a>
               </li>
               <li>
@@ -189,27 +169,39 @@ export function PlatformFooter() {
         </div>
       </div>
 
-      {/* Antigravity-style oversized interactive wordmark */}
+      {/* Interactive Cursor-Lit Brand Wordmark */}
       <div
         onPointerMove={onPointerMove}
         onPointerLeave={() => setSpot((s) => ({ ...s, active: false }))}
-        className="relative mt-12 overflow-hidden pt-4 select-none sm:mt-16"
+        className="relative mt-10 select-none overflow-hidden py-4 text-center"
       >
         <div
           aria-hidden="true"
-          className="relative text-center text-[clamp(2.4rem,10.5vw,9.25rem)] font-bold tracking-tighter leading-[0.88] text-zinc-200 transition-colors duration-300 dark:text-zinc-900 [mask-image:linear-gradient(to_bottom,black_55%,transparent_100%)]"
+          className="font-sans text-[clamp(3.2rem,12vw,9rem)] font-black uppercase leading-none tracking-[-0.04em] text-zinc-900/[0.045] dark:text-zinc-100/[0.04]"
         >
-          ORP
-          <span
-            className="pointer-events-none absolute inset-0 bg-clip-text text-transparent transition-opacity duration-300"
-            style={{
-              opacity: spot.active ? 1 : 0.45,
-              backgroundImage: `radial-gradient(260px circle at ${spot.x}% ${spot.y}%, rgba(16,185,129,0.75), rgba(16,185,129,0.12) 45%, transparent 72%)`,
-            }}
-          >
-            ORP
-          </span>
+          ORP CLOUD
         </div>
+        <div
+          aria-hidden="true"
+          style={{
+            WebkitMaskImage: spot.active
+              ? `radial-gradient(240px circle at ${spot.x}% ${spot.y}%, black 0%, transparent 72%)`
+              : "radial-gradient(240px circle at 50% 50%, black 0%, transparent 0%)",
+            maskImage: spot.active
+              ? `radial-gradient(240px circle at ${spot.x}% ${spot.y}%, black 0%, transparent 72%)`
+              : "radial-gradient(240px circle at 50% 50%, black 0%, transparent 0%)",
+          }}
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-600 bg-clip-text font-sans text-[clamp(3.2rem,12vw,9rem)] font-black uppercase leading-none tracking-[-0.04em] text-transparent transition-opacity duration-300"
+        >
+          ORP CLOUD
+        </div>
+      </div>
+
+      <div className="flex flex-col items-center justify-between gap-2 border-t border-zinc-200/70 py-6 text-xs text-zinc-500 dark:border-zinc-800/70 dark:text-zinc-400 sm:flex-row">
+        <span>© {new Date().getFullYear()} ORP Cloud · Open Source (MIT)</span>
+        <span className="font-mono text-[11px]">
+          Self-Hosted AI Control Plane · Independent Open-Source Project
+        </span>
       </div>
     </footer>
   );

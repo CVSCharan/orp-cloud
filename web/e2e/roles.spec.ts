@@ -136,4 +136,27 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
   });
+
+  test("Cloud-first homepage renders cleanly across 375, 768, 1280, and 1440px without horizontal overflow", async ({
+    page,
+  }) => {
+    for (const width of [375, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: /One control plane for your AI models, keys, and usage/i,
+        }),
+      ).toBeVisible();
+      await expect(page.getByRole("link", { name: /Explore the Console/i })).toBeVisible();
+      await expect(page.getByRole("img", { name: /ORP Cloud v0\.2\.1 Dashboard/i })).toBeVisible();
+      await expect(page.getByRole("contentinfo")).toBeVisible();
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(overflow).toBe(false);
+    }
+  });
 });
