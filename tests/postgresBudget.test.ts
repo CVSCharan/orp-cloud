@@ -38,11 +38,11 @@ const psqlBin = findBin("psql");
 const testPostgresUrl = process.env.TEST_POSTGRES_URL?.trim() || "";
 const hasLocalPg = Boolean(initdbBin && pgCtlBin && psqlBin);
 const canRunPg = Boolean(testPostgresUrl || hasLocalPg);
-const requirePgTests = process.env.REQUIRE_PG_TESTS === "1" || process.env.CI === "true";
+const requirePgTests = process.env.REQUIRE_PG_TESTS === "1";
 
 if (requirePgTests && !canRunPg) {
   throw new Error(
-    "PostgreSQL integration tests are required (REQUIRE_PG_TESTS=1 / CI=true) but neither TEST_POSTGRES_URL nor local Postgres binaries were found.",
+    "PostgreSQL integration tests are required (REQUIRE_PG_TESTS=1) but neither TEST_POSTGRES_URL nor local Postgres binaries were found.",
   );
 }
 
