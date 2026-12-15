@@ -157,7 +157,12 @@ export interface CloudRepository {
     reservationId: string,
     reason?: string,
   ): Promise<void>;
-  releaseUserBudget(userId: string, reservationId: string, reason?: string): Promise<void>;
+  releaseUserBudget(
+    userId: string,
+    reservationId: string,
+    reason?: string,
+    opts?: { allowExpired?: boolean },
+  ): Promise<void>;
   resolveExpiredReservation(
     userId: string,
     reservationId: string,
@@ -577,14 +582,14 @@ export class PostgresRepository implements CloudRepository {
         .set({
           status: "reconciled",
           reservedUsd: safeActual.toFixed(6),
-          resolutionReason: "usage_reported",
+          resolutionReason: sql`CASE WHEN ${schema.budgetReservations.status} = 'expired' THEN 'usage_reported_after_expiry' ELSE 'usage_reported' END`,
           updatedAt: new Date(),
         })
         .where(
           and(
             eq(schema.budgetReservations.id, reservationId),
             eq(schema.budgetReservations.userId, userId),
-            eq(schema.budgetReservations.status, "active"),
+            sql`${schema.budgetReservations.status} IN ('active', 'expired')`,
           ),
         );
     });
@@ -607,7 +612,7 @@ export class PostgresRepository implements CloudRepository {
           and(
             eq(schema.budgetReservations.id, reservationId),
             eq(schema.budgetReservations.userId, userId),
-            eq(schema.budgetReservations.status, "active"),
+            sql`${schema.budgetReservations.status} IN ('active', 'expired')`,
           ),
         );
     });
@@ -617,7 +622,11 @@ export class PostgresRepository implements CloudRepository {
     userId: string,
     reservationId: string,
     reason = "upstream_failed",
+    opts?: { allowExpired?: boolean },
   ): Promise<void> {
+    const statusFilter = opts?.allowExpired
+      ? sql`${schema.budgetReservations.status} IN ('active', 'expired')`
+      : eq(schema.budgetReservations.status, "active");
     await this.withTenant(userId, async (tx) => {
       await tx
         .update(schema.budgetReservations)
@@ -630,7 +639,7 @@ export class PostgresRepository implements CloudRepository {
           and(
             eq(schema.budgetReservations.id, reservationId),
             eq(schema.budgetReservations.userId, userId),
-            eq(schema.budgetReservations.status, "active"),
+            statusFilter,
           ),
         );
     });
@@ -1187,10 +1196,11 @@ export class InMemoryRepository implements CloudRepository {
   ): Promise<void> {
     const safeActual = assertValidUsd(actualCostUsd, "actualCostUsd");
     const rec = this.reservations.get(reservationId);
-    if (rec && rec.userId === userId && rec.status === "active") {
+    if (rec && rec.userId === userId && (rec.status === "active" || rec.status === "expired")) {
+      rec.resolutionReason =
+        rec.status === "expired" ? "usage_reported_after_expiry" : "usage_reported";
       rec.status = "reconciled";
       rec.reservedUsd = safeActual;
-      rec.resolutionReason = "usage_reported";
       rec.updatedAt = Date.now();
     }
   }
@@ -1201,7 +1211,7 @@ export class InMemoryRepository implements CloudRepository {
     reason = "missing_usage_metadata",
   ): Promise<void> {
     const rec = this.reservations.get(reservationId);
-    if (rec && rec.userId === userId && rec.status === "active") {
+    if (rec && rec.userId === userId && (rec.status === "active" || rec.status === "expired")) {
       rec.status = "unknown_cost";
       rec.resolutionReason = reason;
       rec.updatedAt = Date.now();
@@ -1212,9 +1222,11 @@ export class InMemoryRepository implements CloudRepository {
     userId: string,
     reservationId: string,
     reason = "upstream_failed",
+    opts?: { allowExpired?: boolean },
   ): Promise<void> {
     const rec = this.reservations.get(reservationId);
-    if (rec && rec.userId === userId && rec.status === "active") {
+    if (!rec || rec.userId !== userId) return;
+    if (rec.status === "active" || (opts?.allowExpired && rec.status === "expired")) {
       rec.status = "released";
       rec.resolutionReason = reason;
       rec.updatedAt = Date.now();

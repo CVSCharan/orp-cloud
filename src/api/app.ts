@@ -8,7 +8,10 @@ import { handleMcpRequest } from "./mcp";
 import {
   estimateRequestCostUsd,
   parseUsageMetrics,
+  PricingPolicyError,
+  type CostEstimateResult,
   type ModelPricing,
+  type PricingPolicy,
 } from "./pricing";
 import type { AppConfig } from "../config";
 import type { CloudJobRecord, CloudRepository } from "../db/repository";
@@ -101,6 +104,7 @@ export function createApp(deps: {
     heartbeatIntervalMs?: number;
     upstreamTimeoutMs?: number;
     pricingCatalog?: Readonly<Record<string, ModelPricing>>;
+    pricingPolicy?: Partial<PricingPolicy>;
   };
 }) {
   const { repo, config } = deps;
@@ -507,14 +511,23 @@ export function createApp(deps: {
         config.orpMasterKey,
         memberUserId,
       );
-      const estimate = estimateRequestCostUsd({
-        model: payload.model,
-        models: payload.models,
-        messages: payload.messages,
-        maxTokens: payload.max_tokens,
-        isDemo: false,
-        catalog: deps.budgetOptions?.pricingCatalog,
-      });
+      let estimate: CostEstimateResult;
+      try {
+        estimate = estimateRequestCostUsd({
+          model: payload.model,
+          models: payload.models,
+          messages: payload.messages,
+          maxTokens: payload.max_tokens,
+          isDemo: false,
+          catalog: deps.budgetOptions?.pricingCatalog,
+          policy: deps.budgetOptions?.pricingPolicy,
+        });
+      } catch (err) {
+        if (err instanceof PricingPolicyError) {
+          return c.json({ detail: err.message }, 400);
+        }
+        throw err;
+      }
       const reservation = await repo.reserveUserBudget(
         memberUserId,
         estimate.estimatedUsd,
@@ -601,25 +614,33 @@ export function createApp(deps: {
       }
     };
 
-    const releaseBudgetReservation = async (reason = "upstream_failed") => {
+    const releaseBudgetReservation = async (
+      reason = "upstream_failed",
+      opts?: { allowExpired?: boolean },
+    ) => {
       if (!memberUserId || !budgetReservationId) return;
       const id = budgetReservationId;
       budgetReservationId = null;
-      await repo.releaseUserBudget(memberUserId, id, reason);
+      await repo.releaseUserBudget(memberUserId, id, reason, opts);
     };
 
     const reconcileBudgetReservation = async (actualCostUsd: number) => {
       if (!memberUserId || !budgetReservationId) return;
       const id = budgetReservationId;
       budgetReservationId = null;
-      await repo.reconcileUserBudget(memberUserId, id, actualCostUsd);
+      try {
+        await repo.reconcileUserBudget(memberUserId, id, actualCostUsd);
+      } catch {
+        // If reconciliation fails, preserve exposure rather than dropping or releasing it.
+        await repo.markUserBudgetUnknownCost(memberUserId, id, "reconcile_failed").catch(() => {});
+      }
     };
 
     const markBudgetUnknownCost = async (reason = "missing_usage_metadata") => {
       if (!memberUserId || !budgetReservationId) return;
       const id = budgetReservationId;
       budgetReservationId = null;
-      await repo.markUserBudgetUnknownCost(memberUserId, id, reason);
+      await repo.markUserBudgetUnknownCost(memberUserId, id, reason).catch(() => {});
     };
 
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
@@ -646,14 +667,25 @@ export function createApp(deps: {
         upstreamBody.model = requested[0];
       }
     }
-    const requestEstimate = estimateRequestCostUsd({
-      model: payload.model,
-      models: payload.models,
-      messages: cleanMessages,
-      maxTokens: payload.max_tokens,
-      isDemo: demoQuotaReserved,
-      catalog: deps.budgetOptions?.pricingCatalog,
-    });
+    let requestEstimate: CostEstimateResult;
+    try {
+      requestEstimate = estimateRequestCostUsd({
+        model: payload.model,
+        models: payload.models,
+        messages: cleanMessages,
+        maxTokens: payload.max_tokens,
+        isDemo: demoQuotaReserved,
+        catalog: deps.budgetOptions?.pricingCatalog,
+        policy: deps.budgetOptions?.pricingPolicy,
+      });
+    } catch (err) {
+      await rollbackDemoQuota();
+      await releaseBudgetReservation("pricing_policy_rejected");
+      if (err instanceof PricingPolicyError) {
+        return c.json({ detail: err.message }, 400);
+      }
+      throw err;
+    }
     upstreamBody.max_tokens = requestEstimate.maxOutputTokens;
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
     if (payload.stream) {
@@ -706,15 +738,28 @@ export function createApp(deps: {
       let costUsd = 0;
       let hasExplicitCost = false;
       let chunksReceived = 0;
+      let heartbeatFailures = 0;
+      let heartbeatInFlight = false;
       let logged = false;
 
       const heartbeatTimer =
         memberUserId && budgetReservationId && heartbeatIntervalMs > 0
           ? setInterval(() => {
-              if (!budgetReservationId || !memberUserId) return;
+              if (!budgetReservationId || !memberUserId || heartbeatInFlight) return;
+              heartbeatInFlight = true;
               void repo
                 .extendUserBudgetReservation(memberUserId, budgetReservationId, reservationTtlMs)
-                .catch(() => {});
+                .then((extended) => {
+                  if (!extended) {
+                    heartbeatFailures += 1;
+                  }
+                })
+                .catch(() => {
+                  heartbeatFailures += 1;
+                })
+                .finally(() => {
+                  heartbeatInFlight = false;
+                });
             }, heartbeatIntervalMs)
           : null;
 
@@ -778,11 +823,15 @@ export function createApp(deps: {
         if (hasExplicitCost) {
           await reconcileBudgetReservation(costUsd);
         } else if (status === "ok" || chunksReceived > 0) {
+          const baseReason =
+            status === "ok" ? "missing_usage_metadata" : `partial_stream_${status}`;
           await markBudgetUnknownCost(
-            status === "ok" ? "missing_usage_metadata" : `partial_stream_${status}`,
+            heartbeatFailures > 0 ? `${baseReason}_heartbeat_failed` : baseReason,
           );
         } else {
-          await releaseBudgetReservation(`stream_${status}_no_output`);
+          await releaseBudgetReservation(`stream_${status}_no_output`, {
+            allowExpired: heartbeatFailures > 0,
+          });
         }
       };
 

@@ -1725,7 +1725,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(fallbackBlocked.status).toBe(402);
 
-    // 3. Unknown model uses conservative fallback ($60/1M out * 4096 = ~$0.245 > $0.199 remaining)
+    // 3. Uncatalogued model fails closed (400) under default strict pricing policy
     const unknownModelBlocked = await app.request("/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -1734,7 +1734,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
         messages: [{ role: "user", content: "hi" }],
       }),
     });
-    expect(unknownModelBlocked.status).toBe(402);
+    expect(unknownModelBlocked.status).toBe(400);
 
     // 4. Free model still allowed even when remaining paid budget is tight
     const freeRes = await app.request("/v1/chat/completions", {
@@ -1957,5 +1957,227 @@ describe("ORP Cloud Control Plane & Worker", () => {
     const metrics = await repo.getBudgetReservationMetrics(userId);
     expect(metrics.reconciled).toBe(1);
     expect(metrics.expired).toBe(0);
+  });
+
+  it("P1-A: enforces UTF-8 byte upper bound for Unicode/large prompts, ceiling rejection, and dynamic catalog changes", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "eeee4444-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "p1a@example.com", "member");
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.1 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-p1atestkey1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+    const token = await createAccessToken({
+      userId,
+      email: "p1a@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    // Strict ceiling ($5/$20 per 1M): claude-opus-4 ($15/$75) must fail closed (400)
+    const strictApp = createApp({
+      config: cfg,
+      repo,
+      budgetOptions: {
+        pricingPolicy: {
+          maxCeilingPricing: { promptPer1MUsd: 5.0, completionPer1MUsd: 20.0 },
+          allowUncataloguedModels: false,
+        },
+      },
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            id: "gen-p1a",
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "ok" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )) as unknown as typeof fetch,
+    });
+
+    const opusRejected = await strictApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-opus-4",
+        max_tokens: 100,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(opusRejected.status).toBe(400);
+
+    // Fallback route with an uncatalogued candidate also fails closed (400)
+    const fallbackUncatalogued = await strictApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        models: ["openai/gpt-4o-mini", "vendor/unknown-model"],
+        route: "fallback",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(fallbackUncatalogued.status).toBe(400);
+
+    // Large multi-byte Unicode prompt (~40,000 UTF-8 bytes of emoji) on $10/1M input model reserves >= $0.40 > $0.10 cap -> 402
+    const unicodePrompt = "🚀".repeat(10_000);
+    const dynamicPriceApp = createApp({
+      config: cfg,
+      repo,
+      budgetOptions: {
+        pricingCatalog: {
+          "openai/gpt-4o-mini": { promptPer1MUsd: 10.0, completionPer1MUsd: 20.0 },
+        },
+      },
+      fetchImpl: (async () =>
+        new Response(
+          JSON.stringify({
+            id: "gen-uni",
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "ok" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.001 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )) as unknown as typeof fetch,
+    });
+
+    const unicodeBlocked = await dynamicPriceApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        max_tokens: 10,
+        messages: [{ role: "user", content: unicodePrompt }],
+      }),
+    });
+    expect(unicodeBlocked.status).toBe(402);
+  });
+
+  it("P1-B: reconciles expired reservations on heartbeat failure without double-counting and preserves exposure on missing usage or reconcile error", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "eeee5555-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "p1b@example.com", "member");
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.08 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-p1btestkey1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+    const token = await createAccessToken({
+      userId,
+      email: "p1b@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    // Simulate heartbeat extension failing while reservation expires mid-stream
+    repo.extendUserBudgetReservation = async () => {
+      throw new Error("Transient DB heartbeat error");
+    };
+
+    let sendUsage = true;
+    const app = createApp({
+      config: cfg,
+      repo,
+      budgetOptions: {
+        reservationTtlMs: 40,
+        heartbeatIntervalMs: 15,
+      },
+      fetchImpl: (async () => {
+        const stream = new ReadableStream<Uint8Array>({
+          async start(controller) {
+            const enc = new TextEncoder();
+            controller.enqueue(
+              enc.encode(
+                'data: {"id":"gen-p1b","model":"anthropic/claude-3.5-sonnet","choices":[{"delta":{"content":"hi"}}]}\n\n',
+              ),
+            );
+            // Wait past TTL (40ms) while heartbeat throws and another request triggers expiry transition
+            await new Promise((r) => setTimeout(r, 65));
+            if (sendUsage) {
+              controller.enqueue(
+                enc.encode(
+                  'data: {"id":"gen-p1b","model":"anthropic/claude-3.5-sonnet","usage":{"prompt_tokens":10,"completion_tokens":5,"cost":0.01}}\n\n',
+                ),
+              );
+            }
+            controller.enqueue(enc.encode("data: [DONE]\n\n"));
+            controller.close();
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }) as unknown as typeof fetch,
+    });
+
+    // 1. Heartbeat fails, reservation expires mid-stream, usage.cost arrives -> reconciled (no double-counting!)
+    const res1Promise = app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        stream: true,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+
+    await new Promise((r) => setTimeout(r, 50));
+    // Trigger expiry sweep while stream is still running
+    await repo.reserveUserBudget(userId, 0.05);
+
+    const res1 = await res1Promise;
+    expect(res1.status).toBe(200);
+    await res1.text();
+    const metrics1 = await repo.getBudgetReservationMetrics(userId);
+    expect(metrics1.expired).toBe(0);
+    expect(metrics1.reconciled).toBe(1);
+
+    // 2. Heartbeat fails + missing usage -> transitions to unknown_cost (preserving exposure)
+    sendUsage = false;
+    const res2 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        stream: true,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(res2.status).toBe(200);
+    await res2.text();
+    const metrics2 = await repo.getBudgetReservationMetrics(userId);
+    expect(metrics2.unknownCost).toBe(1);
+
+    // 3. Reconcile failure preserves exposure as unknown_cost
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.2 });
+    sendUsage = true;
+    repo.reconcileUserBudget = async () => {
+      throw new Error("Reconcile DB outage");
+    };
+    const res3 = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "anthropic/claude-3.5-sonnet",
+        max_tokens: 3000,
+        stream: true,
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    });
+    expect(res3.status).toBe(200);
+    await res3.text();
+    const metrics3 = await repo.getBudgetReservationMetrics(userId);
+    expect(metrics3.unknownCost).toBe(2);
   });
 });

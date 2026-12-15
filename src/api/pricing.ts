@@ -5,6 +5,26 @@ export interface ModelPricing {
   completionPer1MUsd: number;
 }
 
+export interface PricingPolicy {
+  /**
+   * Maximum permitted per-token pricing ceiling (USD per 1M tokens).
+   * Any catalogued model exceeding this ceiling is rejected (fail closed),
+   * and meta-routers such as `openrouter/auto` (or uncatalogued models when
+   * `allowUncataloguedModels` is enabled) are bounded at this ceiling.
+   */
+  maxCeilingPricing: ModelPricing;
+  /**
+   * Whether arbitrary uncatalogued models are permitted using `maxCeilingPricing`.
+   * Defaults to `false` (fail closed for unknown models).
+   */
+  allowUncataloguedModels: boolean;
+  /**
+   * Whether dynamic meta-router `openrouter/auto` is permitted using `maxCeilingPricing`.
+   * Defaults to `true` so default Playground/BYOK workflows remain functional under the ceiling.
+   */
+  allowMetaRouter: boolean;
+}
+
 /**
  * Default output token cap applied when a member/admin omits `max_tokens`.
  * Enforcing a concrete upper bound on the upstream request ensures the
@@ -13,17 +33,22 @@ export interface ModelPricing {
 export const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 
 /**
- * Conservative fallback pricing (USD per 1M tokens) used when a model is
- * uncatalogued or is a dynamic meta-router such as `openrouter/auto`.
+ * Default configurable maximum pricing ceiling (USD per 1M tokens).
+ * Exceeds flagship rates such as Claude Opus 4 ($15/$75) and GPT-4o ($2.5/$10).
  */
-export const CONSERVATIVE_FALLBACK_PRICING: ModelPricing = {
-  promptPer1MUsd: 15.0,
-  completionPer1MUsd: 60.0,
+export const DEFAULT_MAX_CEILING_PRICING: ModelPricing = {
+  promptPer1MUsd: 30.0,
+  completionPer1MUsd: 120.0,
+};
+
+export const DEFAULT_PRICING_POLICY: PricingPolicy = {
+  maxCeilingPricing: DEFAULT_MAX_CEILING_PRICING,
+  allowUncataloguedModels: false,
+  allowMetaRouter: true,
 };
 
 /**
  * Known OpenRouter model rates (USD per 1M tokens).
- * Kept deliberately conservative (at or slightly above published list rates).
  */
 export const MODEL_PRICING_CATALOG: Readonly<Record<string, ModelPricing>> = {
   "openai/gpt-4o-mini": { promptPer1MUsd: 0.15, completionPer1MUsd: 0.6 },
@@ -45,6 +70,13 @@ export const MODEL_PRICING_CATALOG: Readonly<Record<string, ModelPricing>> = {
   "meta-llama/llama-3.3-70b-instruct": { promptPer1MUsd: 0.12, completionPer1MUsd: 0.3 },
   "qwen/qwen-2.5-72b-instruct": { promptPer1MUsd: 0.35, completionPer1MUsd: 0.4 },
 };
+
+export class PricingPolicyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PricingPolicyError";
+  }
+}
 
 export function isFreeModel(modelId: string): boolean {
   const normalized = modelId.trim().toLowerCase();
@@ -73,33 +105,71 @@ export function resolveCandidateModels(opts: {
   return [opts.model];
 }
 
-export function getModelPricing(
+function assertValidPricing(pricing: ModelPricing, label: string): ModelPricing {
+  if (
+    !Number.isFinite(pricing.promptPer1MUsd) ||
+    pricing.promptPer1MUsd < 0 ||
+    !Number.isFinite(pricing.completionPer1MUsd) ||
+    pricing.completionPer1MUsd < 0
+  ) {
+    throw new PricingPolicyError(`Invalid pricing configuration for ${label}.`);
+  }
+  return pricing;
+}
+
+export function resolveModelPricing(
   modelId: string,
   catalog: Readonly<Record<string, ModelPricing>> = MODEL_PRICING_CATALOG,
-): { pricing: ModelPricing; isFallback: boolean } {
+  policy: PricingPolicy = DEFAULT_PRICING_POLICY,
+): { pricing: ModelPricing; source: "free" | "catalog" | "ceiling" } {
+  const ceiling = assertValidPricing(policy.maxCeilingPricing, "maxCeilingPricing");
+
   if (isFreeModel(modelId)) {
-    return { pricing: { promptPer1MUsd: 0, completionPer1MUsd: 0 }, isFallback: false };
+    return { pricing: { promptPer1MUsd: 0, completionPer1MUsd: 0 }, source: "free" };
   }
+
+  if (modelId === "openrouter/auto") {
+    if (!policy.allowMetaRouter) {
+      throw new PricingPolicyError(
+        "Dynamic meta-router 'openrouter/auto' is disabled by pricing policy; select a catalogued model.",
+      );
+    }
+    return { pricing: ceiling, source: "ceiling" };
+  }
+
   const entry = catalog[modelId];
-  if (
-    entry &&
-    Number.isFinite(entry.promptPer1MUsd) &&
-    entry.promptPer1MUsd >= 0 &&
-    Number.isFinite(entry.completionPer1MUsd) &&
-    entry.completionPer1MUsd >= 0
-  ) {
-    return { pricing: entry, isFallback: false };
+  if (entry) {
+    const valid = assertValidPricing(entry, modelId);
+    if (
+      valid.promptPer1MUsd > ceiling.promptPer1MUsd ||
+      valid.completionPer1MUsd > ceiling.completionPer1MUsd
+    ) {
+      throw new PricingPolicyError(
+        `Model '${modelId}' exceeds the configured maximum pricing ceiling ($${ceiling.promptPer1MUsd}/$${ceiling.completionPer1MUsd} per 1M tokens).`,
+      );
+    }
+    return { pricing: valid, source: "catalog" };
   }
-  return { pricing: CONSERVATIVE_FALLBACK_PRICING, isFallback: true };
+
+  if (!policy.allowUncataloguedModels) {
+    throw new PricingPolicyError(
+      `Model '${modelId}' is not in the verified pricing catalog and cannot be safely bounded under the monthly spend cap.`,
+    );
+  }
+
+  return { pricing: ceiling, source: "ceiling" };
 }
 
 /**
- * Conservative input token estimate using 3 bytes/token + per-message framing overhead.
+ * Worst-case byte-level BPE input token upper bound:
+ * 1 token per UTF-8 byte + per-message framing overhead.
+ * Multi-byte Unicode characters and dense symbols cannot exceed 1 token per UTF-8 byte
+ * in byte-level BPE tokenizers.
  */
-export function estimateInputTokens(messages: Array<Record<string, unknown>>): number {
+export function estimateInputTokensUpperBound(messages: Array<Record<string, unknown>>): number {
   const serialized = JSON.stringify(messages);
   const byteLen = new TextEncoder().encode(serialized).byteLength;
-  return Math.ceil(byteLen / 3) + messages.length * 4 + 8;
+  return byteLen + messages.length * 8 + 16;
 }
 
 export interface CostEstimateResult {
@@ -107,7 +177,7 @@ export interface CostEstimateResult {
   estimatedInputTokens: number;
   maxOutputTokens: number;
   candidateModels: string[];
-  usedFallbackPricing: boolean;
+  usedCeilingPricing: boolean;
 }
 
 export function estimateRequestCostUsd(opts: {
@@ -117,8 +187,15 @@ export function estimateRequestCostUsd(opts: {
   maxTokens?: number;
   isDemo?: boolean;
   catalog?: Readonly<Record<string, ModelPricing>>;
+  policy?: Partial<PricingPolicy>;
 }): CostEstimateResult {
   const isDemo = opts.isDemo ?? false;
+  const policy: PricingPolicy = {
+    maxCeilingPricing: opts.policy?.maxCeilingPricing ?? DEFAULT_PRICING_POLICY.maxCeilingPricing,
+    allowUncataloguedModels:
+      opts.policy?.allowUncataloguedModels ?? DEFAULT_PRICING_POLICY.allowUncataloguedModels,
+    allowMetaRouter: opts.policy?.allowMetaRouter ?? DEFAULT_PRICING_POLICY.allowMetaRouter,
+  };
   const candidateModels = resolveCandidateModels({
     model: opts.model,
     models: opts.models,
@@ -129,26 +206,26 @@ export function estimateRequestCostUsd(opts: {
     : (opts.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS);
 
   if (!Number.isFinite(maxOutputTokens) || maxOutputTokens < 0) {
-    throw new Error("Invalid max_tokens for budget estimation.");
+    throw new PricingPolicyError("Invalid max_tokens for budget estimation.");
   }
 
-  const estimatedInputTokens = estimateInputTokens(opts.messages);
+  const estimatedInputTokens = estimateInputTokensUpperBound(opts.messages);
   let maxCostUsd = 0;
-  let usedFallbackPricing = false;
+  let usedCeilingPricing = false;
   let anyPaidModel = false;
 
   for (const candidate of candidateModels) {
     if (!isFreeModel(candidate)) {
       anyPaidModel = true;
     }
-    const { pricing, isFallback } = getModelPricing(candidate, opts.catalog);
-    if (isFallback) usedFallbackPricing = true;
+    const { pricing, source } = resolveModelPricing(candidate, opts.catalog, policy);
+    if (source === "ceiling") usedCeilingPricing = true;
     const candidateCost =
       (estimatedInputTokens * pricing.promptPer1MUsd +
         maxOutputTokens * pricing.completionPer1MUsd) /
       1_000_000;
     if (!Number.isFinite(candidateCost) || candidateCost < 0) {
-      throw new Error(`Invalid computed cost for model ${candidate}.`);
+      throw new PricingPolicyError(`Invalid computed cost for model ${candidate}.`);
     }
     if (candidateCost > maxCostUsd) {
       maxCostUsd = candidateCost;
@@ -162,7 +239,7 @@ export function estimateRequestCostUsd(opts: {
   }
 
   if (!Number.isFinite(estimatedUsd) || estimatedUsd < 0) {
-    throw new Error("Computed reservation estimate is invalid.");
+    throw new PricingPolicyError("Computed reservation estimate is invalid.");
   }
 
   return {
@@ -170,7 +247,7 @@ export function estimateRequestCostUsd(opts: {
     estimatedInputTokens,
     maxOutputTokens,
     candidateModels,
-    usedFallbackPricing,
+    usedCeilingPricing,
   };
 }
 

@@ -35,11 +35,21 @@ async function getFreePort(): Promise<number> {
 const initdbBin = findBin("initdb");
 const pgCtlBin = findBin("pg_ctl");
 const psqlBin = findBin("psql");
+const testPostgresUrl = process.env.TEST_POSTGRES_URL?.trim() || "";
 const hasLocalPg = Boolean(initdbBin && pgCtlBin && psqlBin);
+const canRunPg = Boolean(testPostgresUrl || hasLocalPg);
+const requirePgTests = process.env.REQUIRE_PG_TESTS === "1" || process.env.CI === "true";
 
-describe.skipIf(!hasLocalPg)("PostgreSQL budget reservations, concurrency, and RLS", () => {
+if (requirePgTests && !canRunPg) {
+  throw new Error(
+    "PostgreSQL integration tests are required (REQUIRE_PG_TESTS=1 / CI=true) but neither TEST_POSTGRES_URL nor local Postgres binaries were found.",
+  );
+}
+
+describe.skipIf(!canRunPg)("PostgreSQL budget reservations, concurrency, and RLS", () => {
   let pgDir = "";
   let port = 0;
+  let usingExternalPg = false;
   let adminPool: Pool;
   let appPool: Pool;
   let repo: PostgresRepository;
@@ -48,22 +58,38 @@ describe.skipIf(!hasLocalPg)("PostgreSQL budget reservations, concurrency, and R
   const userB = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb";
 
   beforeAll(async () => {
-    pgDir = mkdtempSync(join(tmpdir(), "orp-pg-budget-"));
-    port = await getFreePort();
+    let adminUrl: string;
+    let appUrl: string;
 
-    execFileSync(initdbBin!, ["-D", pgDir, "-U", "postgres", "--auth=trust", "--no-locale"], {
-      stdio: "pipe",
-    });
-    execFileSync(
-      pgCtlBin!,
-      ["-D", pgDir, "-l", join(pgDir, "postgres.log"), "-o", `-p ${port} -k ${pgDir}`, "start"],
-      { stdio: "pipe" },
-    );
-    execFileSync(psqlBin!, ["-h", "127.0.0.1", "-p", String(port), "-U", "postgres", "-c", "CREATE DATABASE orp_test;"], {
-      stdio: "pipe",
-    });
+    if (testPostgresUrl) {
+      usingExternalPg = true;
+      adminUrl = testPostgresUrl;
+      const parsed = new URL(testPostgresUrl);
+      parsed.username = "orp_app";
+      parsed.password = "orp_test_pw";
+      appUrl = parsed.toString();
+    } else {
+      pgDir = mkdtempSync(join(tmpdir(), "orp-pg-budget-"));
+      port = await getFreePort();
 
-    const adminUrl = `postgres://postgres@127.0.0.1:${port}/orp_test`;
+      execFileSync(initdbBin!, ["-D", pgDir, "-U", "postgres", "--auth=trust", "--no-locale"], {
+        stdio: "pipe",
+      });
+      execFileSync(
+        pgCtlBin!,
+        ["-D", pgDir, "-l", join(pgDir, "postgres.log"), "-o", `-p ${port} -k ${pgDir}`, "start"],
+        { stdio: "pipe" },
+      );
+      execFileSync(
+        psqlBin!,
+        ["-h", "127.0.0.1", "-p", String(port), "-U", "postgres", "-c", "CREATE DATABASE orp_test;"],
+        { stdio: "pipe" },
+      );
+
+      adminUrl = `postgres://postgres@127.0.0.1:${port}/orp_test`;
+      appUrl = `postgres://orp_app:orp_test_pw@127.0.0.1:${port}/orp_test`;
+    }
+
     adminPool = new Pool({ connectionString: adminUrl });
 
     // Create restricted runtime role matching production Neon orp_app (NOBYPASSRLS)
@@ -94,7 +120,6 @@ describe.skipIf(!hasLocalPg)("PostgreSQL budget reservations, concurrency, and R
       GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO orp_app;
     `);
 
-    const appUrl = `postgres://orp_app:orp_test_pw@127.0.0.1:${port}/orp_test`;
     appPool = new Pool({ connectionString: appUrl, max: 10 });
     repo = new PostgresRepository(appUrl);
 
@@ -109,7 +134,7 @@ describe.skipIf(!hasLocalPg)("PostgreSQL budget reservations, concurrency, and R
     await repo?.close().catch(() => {});
     await appPool?.end().catch(() => {});
     await adminPool?.end().catch(() => {});
-    if (pgDir && pgCtlBin) {
+    if (!usingExternalPg && pgDir && pgCtlBin) {
       try {
         execFileSync(pgCtlBin, ["-D", pgDir, "stop", "-m", "immediate"], { stdio: "pipe" });
       } catch {
@@ -200,13 +225,52 @@ describe.skipIf(!hasLocalPg)("PostgreSQL budget reservations, concurrency, and R
     const noCtx = await appPool.query("SELECT id FROM budget_reservations");
     expect(noCtx.rows.length).toBe(0);
 
-    // Tenant B cannot reconcile/release Tenant A's unknown_cost/active reservations
+    // Transaction-level tenant context sees ONLY that tenant's rows
     const resB = await repo.reserveUserBudget(userB, 0.01);
     expect(resB.allowed).toBe(true);
+
+    const clientA = await appPool.connect();
+    try {
+      await clientA.query("BEGIN");
+      await clientA.query("SELECT set_config('app.current_user_id', $1, true)", [userA]);
+      const rowsA = await clientA.query<{ user_id: string }>(
+        "SELECT DISTINCT user_id FROM budget_reservations",
+      );
+      expect(rowsA.rows.map((r) => r.user_id)).toEqual([userA]);
+      await clientA.query("COMMIT");
+    } finally {
+      clientA.release();
+    }
+
+    const clientB = await appPool.connect();
+    try {
+      await clientB.query("BEGIN");
+      await clientB.query("SELECT set_config('app.current_user_id', $1, true)", [userB]);
+      const rowsB = await clientB.query<{ user_id: string }>(
+        "SELECT DISTINCT user_id FROM budget_reservations",
+      );
+      expect(rowsB.rows.map((r) => r.user_id)).toEqual([userB]);
+      await clientB.query("COMMIT");
+    } finally {
+      clientB.release();
+    }
+
+    // Tenant A cannot reconcile/release Tenant B's reservation
     await repo.reconcileUserBudget(userA, resB.reservationId!, 0.0);
     const metricsB = await repo.getBudgetReservationMetrics(userB);
     expect(metricsB.active).toBe(1);
     expect(metricsB.reconciled).toBe(0);
+
+    // Expired reservation can be reconciled directly to actual cost (preventing double counting)
+    const expRes = await repo.reserveUserBudget(userB, 0.01, 40);
+    expect(expRes.allowed).toBe(true);
+    await new Promise((r) => setTimeout(r, 70));
+    // Trigger expiry transition via reserveUserBudget
+    await repo.reserveUserBudget(userB, 0.005);
+    await repo.reconcileUserBudget(userB, expRes.reservationId!, 0.003);
+    const metricsBAfter = await repo.getBudgetReservationMetrics(userB);
+    expect(metricsBAfter.expired).toBe(0);
+    expect(metricsBAfter.reconciled).toBe(1);
 
     // 6. DB CHECK constraint rejects invalid status and negative reserved_usd
     await expect(
