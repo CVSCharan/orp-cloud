@@ -60,6 +60,13 @@ export interface CloudJobRecord {
   updatedAt: Date;
 }
 
+export interface BudgetReservationResult {
+  allowed: boolean;
+  reservationId: string | null;
+  availableUsd: number;
+  monthlyCapUsd: number;
+}
+
 export interface CloudRepository {
   ping(): Promise<boolean>;
   close?(): Promise<void>;
@@ -99,6 +106,17 @@ export interface CloudRepository {
 
   logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void>;
   getUserMonthlySpendUsd(userId: string): Promise<number>;
+  reserveUserBudget(
+    userId: string,
+    estimatedUsd: number,
+    ttlMs?: number,
+  ): Promise<BudgetReservationResult>;
+  reconcileUserBudget(
+    userId: string,
+    reservationId: string,
+    actualCostUsd: number,
+  ): Promise<void>;
+  releaseUserBudget(userId: string, reservationId: string): Promise<void>;
   listUserRequests(userId: string, limit?: number): Promise<RequestRecord[]>;
   listAllRequests(limit?: number): Promise<RequestRecord[]>;
 
@@ -397,6 +415,94 @@ export class PostgresRepository implements CloudRepository {
     });
   }
 
+  async reserveUserBudget(
+    userId: string,
+    estimatedUsd: number,
+    ttlMs = 120_000,
+  ): Promise<BudgetReservationResult> {
+    return this.withTenant(userId, async (tx) => {
+      const userRes = await tx.execute<{ monthly_cap_usd: string }>(
+        sql`SELECT monthly_cap_usd FROM users WHERE id = ${userId} FOR UPDATE`,
+      );
+      const cap =
+        userRes.rows[0]?.monthly_cap_usd !== undefined
+          ? Number(userRes.rows[0].monthly_cap_usd)
+          : 15.0;
+
+      const spendRes = await tx.execute<{ total: string }>(
+        sql`SELECT COALESCE(SUM(cost_usd), 0)::text AS total FROM requests WHERE user_id = ${userId} AND created_at >= date_trunc('month', now())`,
+      );
+      const monthSpend = Number(spendRes.rows[0]?.total ?? 0);
+
+      const resvRes = await tx.execute<{ total: string }>(
+        sql`SELECT COALESCE(SUM(reserved_usd), 0)::text AS total FROM budget_reservations WHERE user_id = ${userId} AND status = 'active' AND expires_at > now()`,
+      );
+      const activeReserved = Number(resvRes.rows[0]?.total ?? 0);
+      const remaining = Number((cap - (monthSpend + activeReserved)).toFixed(6));
+
+      if (remaining <= 0 || remaining < estimatedUsd) {
+        return {
+          allowed: false,
+          reservationId: null,
+          availableUsd: Math.max(0, Number(remaining.toFixed(6))),
+          monthlyCapUsd: cap,
+        };
+      }
+
+      const [inserted] = await tx
+        .insert(schema.budgetReservations)
+        .values({
+          userId,
+          reservedUsd: estimatedUsd.toFixed(6),
+          status: "active",
+          expiresAt: new Date(Date.now() + ttlMs),
+        })
+        .returning({ id: schema.budgetReservations.id });
+
+      return {
+        allowed: true,
+        reservationId: inserted.id,
+        availableUsd: Math.max(0, Number((remaining - estimatedUsd).toFixed(6))),
+        monthlyCapUsd: cap,
+      };
+    });
+  }
+
+  async reconcileUserBudget(
+    userId: string,
+    reservationId: string,
+    actualCostUsd: number,
+  ): Promise<void> {
+    await this.withTenant(userId, async (tx) => {
+      await tx
+        .update(schema.budgetReservations)
+        .set({
+          status: "reconciled",
+          reservedUsd: actualCostUsd.toFixed(6),
+        })
+        .where(
+          and(
+            eq(schema.budgetReservations.id, reservationId),
+            eq(schema.budgetReservations.userId, userId),
+          ),
+        );
+    });
+  }
+
+  async releaseUserBudget(userId: string, reservationId: string): Promise<void> {
+    await this.withTenant(userId, async (tx) => {
+      await tx
+        .update(schema.budgetReservations)
+        .set({ status: "released" })
+        .where(
+          and(
+            eq(schema.budgetReservations.id, reservationId),
+            eq(schema.budgetReservations.userId, userId),
+          ),
+        );
+    });
+  }
+
   async createJob(
     userId: string,
     repoUrl: string,
@@ -646,6 +752,10 @@ export class InMemoryRepository implements CloudRepository {
   requests: RequestRecord[] = [];
   jobs = new Map<string, CloudJobRecord>();
   private revoked = new Map<string, number>();
+  private reservations = new Map<
+    string,
+    { id: string; userId: string; reservedUsd: number; status: "active" | "reconciled" | "released"; expiresAt: number }
+  >();
 
   async ping(): Promise<boolean> {
     return true;
@@ -754,6 +864,65 @@ export class InMemoryRepository implements CloudRepository {
     return this.requests
       .filter((r) => r.userId === userId && r.createdAt.toISOString().slice(0, 7) === month)
       .reduce((sum, r) => sum + r.costUsd, 0);
+  }
+
+  async reserveUserBudget(
+    userId: string,
+    estimatedUsd: number,
+    ttlMs = 120_000,
+  ): Promise<BudgetReservationResult> {
+    const user = this.users.get(userId);
+    const cap = user?.monthlyCapUsd ?? 15.0;
+    const monthSpend = await this.getUserMonthlySpendUsd(userId);
+    const now = Date.now();
+    let activeReserved = 0;
+    for (const r of this.reservations.values()) {
+      if (r.userId === userId && r.status === "active" && r.expiresAt > now) {
+        activeReserved += r.reservedUsd;
+      }
+    }
+    const remaining = Number((cap - (monthSpend + activeReserved)).toFixed(6));
+    if (remaining <= 0 || remaining < estimatedUsd) {
+      return {
+        allowed: false,
+        reservationId: null,
+        availableUsd: Math.max(0, Number(remaining.toFixed(6))),
+        monthlyCapUsd: cap,
+      };
+    }
+    const id = randomUUID();
+    this.reservations.set(id, {
+      id,
+      userId,
+      reservedUsd: estimatedUsd,
+      status: "active",
+      expiresAt: now + ttlMs,
+    });
+    return {
+      allowed: true,
+      reservationId: id,
+      availableUsd: Math.max(0, Number((remaining - estimatedUsd).toFixed(6))),
+      monthlyCapUsd: cap,
+    };
+  }
+
+  async reconcileUserBudget(
+    userId: string,
+    reservationId: string,
+    actualCostUsd: number,
+  ): Promise<void> {
+    const rec = this.reservations.get(reservationId);
+    if (rec && rec.userId === userId) {
+      rec.status = "reconciled";
+      rec.reservedUsd = actualCostUsd;
+    }
+  }
+
+  async releaseUserBudget(userId: string, reservationId: string): Promise<void> {
+    const rec = this.reservations.get(reservationId);
+    if (rec && rec.userId === userId) {
+      rec.status = "released";
+    }
   }
 
   async listUserRequests(userId: string, limit = 50): Promise<RequestRecord[]> {

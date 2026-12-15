@@ -102,3 +102,20 @@ export const revokedTokens = pgTable("revoked_tokens", {
   tokenKey: text("token_key").primaryKey(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+export const budgetReservations = pgTable(
+  "budget_reservations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reservedUsd: numeric("reserved_usd", { precision: 12, scale: 6 }).notNull(),
+    status: text("status", { enum: ["active", "reconciled", "released"] })
+      .notNull()
+      .default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("idx_budget_reservations_user_status").on(t.userId, t.status, t.expiresAt)],
+);

@@ -87,6 +87,14 @@ function serializeJob(job: CloudJobRecord) {
   };
 }
 
+function estimateRequestCostUsd(payload: z.infer<typeof ChatCompletionSchema>): number {
+  const models = payload.models?.length ? payload.models : [payload.model];
+  const allFree = models.every((m) => m === "openrouter/free" || m.endsWith(":free"));
+  if (allFree) return 0;
+  if (payload.max_tokens !== undefined && payload.max_tokens <= 256) return 0.01;
+  return 0.05;
+}
+
 export function createApp(deps: {
   repo: CloudRepository;
   config: AppConfig;
@@ -476,9 +484,11 @@ export function createApp(deps: {
     const payload = c.req.valid("json");
     let upstreamKey: string;
     let demoQuotaReserved = false;
+    let budgetReservationId: string | null = null;
+    const memberUserId = requireAuth(actor) && !isDemoRole(actor) ? actor.userId : null;
 
-    if (requireAuth(actor) && !isDemoRole(actor)) {
-      const keyRec = await repo.getUserKey(actor.userId);
+    if (memberUserId) {
+      const keyRec = await repo.getUserKey(memberUserId);
       if (!keyRec) {
         return c.json(
           { detail: "No BYOK OpenRouter key configured. Add one in Settings -> API Keys." },
@@ -489,12 +499,16 @@ export function createApp(deps: {
         keyRec.nonce,
         keyRec.ciphertext,
         config.orpMasterKey,
-        actor.userId,
+        memberUserId,
       );
-      const user = await repo.getUser(actor.userId);
-      if (user && (await repo.getUserMonthlySpendUsd(actor.userId)) >= user.monthlyCapUsd) {
+      const reservation = await repo.reserveUserBudget(
+        memberUserId,
+        estimateRequestCostUsd(payload),
+      );
+      if (!reservation.allowed) {
         return c.json({ detail: "Monthly spend cap reached for your account." }, 402);
       }
+      budgetReservationId = reservation.reservationId;
     } else {
       const turnstileOk = await verifyTurnstileToken({
         secretKey: config.turnstileSecretKey,
@@ -572,6 +586,20 @@ export function createApp(deps: {
       }
     };
 
+    const releaseBudgetReservation = async () => {
+      if (!memberUserId || !budgetReservationId) return;
+      const id = budgetReservationId;
+      budgetReservationId = null;
+      await repo.releaseUserBudget(memberUserId, id);
+    };
+
+    const reconcileBudgetReservation = async (actualCostUsd: number) => {
+      if (!memberUserId || !budgetReservationId) return;
+      const id = budgetReservationId;
+      budgetReservationId = null;
+      await repo.reconcileUserBudget(memberUserId, id, actualCostUsd);
+    };
+
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
     const upstreamBody: Record<string, unknown> = {
       model:
@@ -621,6 +649,7 @@ export function createApp(deps: {
       });
     } catch (err) {
       await rollbackDemoQuota();
+      await releaseBudgetReservation();
       return c.json(
         { detail: err instanceof Error ? err.message : "Upstream request failed." },
         502,
@@ -630,6 +659,7 @@ export function createApp(deps: {
     if (payload.stream) {
       if (!upstreamRes.ok || !upstreamRes.body) {
         await rollbackDemoQuota();
+        await releaseBudgetReservation();
         const errText = await upstreamRes.text();
         return c.json({ detail: errText }, upstreamRes.status as 400);
       }
@@ -689,6 +719,11 @@ export function createApp(deps: {
           costUsd,
           status,
         });
+        if (status === "ok" || costUsd > 0) {
+          await reconcileBudgetReservation(costUsd);
+        } else {
+          await releaseBudgetReservation();
+        }
       };
 
       const reader = upstreamRes.body.getReader();
@@ -735,6 +770,7 @@ export function createApp(deps: {
 
     if (!upstreamRes.ok) {
       await rollbackDemoQuota();
+      await releaseBudgetReservation();
       const errText = await upstreamRes.text();
       return c.json({ detail: errText }, upstreamRes.status as 400);
     }
@@ -751,6 +787,7 @@ export function createApp(deps: {
     };
 
     const usage = data.usage ?? {};
+    const actualCostUsd = Number(usage.cost ?? 0);
     await repo.logRequest({
       userId: isDemoRole(actor) ? null : actor.userId,
       ipHash: actor.ipHash,
@@ -760,9 +797,10 @@ export function createApp(deps: {
       promptTokens: Number(usage.prompt_tokens ?? 0),
       completionTokens: Number(usage.completion_tokens ?? 0),
       cachedTokens: Number(usage.prompt_tokens_details?.cached_tokens ?? 0),
-      costUsd: Number(usage.cost ?? 0),
+      costUsd: actualCostUsd,
       status: "ok",
     });
+    await reconcileBudgetReservation(actualCostUsd);
 
     return c.json(data, 200, { "X-Orp-Redactions": String(redactions) });
   });

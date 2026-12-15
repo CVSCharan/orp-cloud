@@ -4,6 +4,7 @@ import { createApp } from "../src/api/app";
 import { loadConfig } from "../src/config";
 import { InMemoryRepository } from "../src/db/repository";
 import { createAccessToken } from "../src/security/auth";
+import { encryptApiKey } from "../src/security/crypto";
 import { processNextJob } from "../src/worker/runner";
 
 function makeConfig() {
@@ -1520,5 +1521,144 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(sseRes.status).toBe(200);
     expect(sseRes.headers.get("content-type")).toContain("text/event-stream");
     expect(sseRes.headers.get("cache-control")).toBe("no-store");
+
+    // 5. Chat streaming branch also sets Cache-Control: no-store, text/event-stream, and X-Orp-Redactions
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-testkeyforstreamingcache123456",
+      cfg.orpMasterKey,
+      memberId,
+    );
+    await repo.upsertUserKey(memberId, "sk-or-v1-...3456", nonce, ciphertext);
+    const sseApp = createApp({
+      config: cfg,
+      repo,
+      fetchImpl: (async () =>
+        new Response('data: {"id":"gen-1","choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n\n', {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        })) as unknown as typeof fetch,
+    });
+    const chatSseRes = await sseApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        stream: true,
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(chatSseRes.status).toBe(200);
+    expect(chatSseRes.headers.get("content-type")).toContain("text/event-stream");
+    expect(chatSseRes.headers.get("cache-control")).toBe("no-store");
+    expect(chatSseRes.headers.get("x-orp-redactions")).toBe("0");
+    await chatSseRes.text();
+  });
+
+  it("enforces atomic monthly budget reservations under concurrency, reconciles actual cost, and releases on failures", async () => {
+    const cfg = makeConfig();
+    const repo = new InMemoryRepository();
+    const userId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    await repo.upsertUser(userId, "budget@example.com", "member");
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.08 });
+    const { nonce, ciphertext } = encryptApiKey(
+      "sk-or-v1-budgettestkey1234567890",
+      cfg.orpMasterKey,
+      userId,
+    );
+    await repo.upsertUserKey(userId, "sk-or-v1-...7890", nonce, ciphertext);
+
+    const token = await createAccessToken({
+      userId,
+      email: "budget@example.com",
+      role: "member",
+      jwtSecret: cfg.jwtSecret,
+    });
+
+    // Hold upstream responses behind a barrier so 3 requests overlap concurrently
+    let releaseUpstream!: () => void;
+    const upstreamBarrier = new Promise<void>((resolve) => {
+      releaseUpstream = resolve;
+    });
+    let upstreamCalls = 0;
+
+    const concurrentApp = createApp({
+      config: cfg,
+      repo,
+      fetchImpl: (async () => {
+        upstreamCalls += 1;
+        await upstreamBarrier;
+        return new Response(
+          JSON.stringify({
+            id: "gen-conc",
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "ok" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.02 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    const reqInit = {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai/gpt-4o-mini",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    };
+
+    const p1 = concurrentApp.request("/v1/chat/completions", reqInit);
+    const p2 = concurrentApp.request("/v1/chat/completions", reqInit);
+    const p3 = concurrentApp.request("/v1/chat/completions", reqInit);
+
+    // Allow microtasks to enter upstream, then release
+    await new Promise((r) => setTimeout(r, 20));
+    releaseUpstream();
+    const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+    const statuses = [r1.status, r2.status, r3.status].sort();
+    expect(statuses).toEqual([200, 402, 402]);
+    expect(upstreamCalls).toBe(1);
+
+    // After reconciliation (actual cost $0.02 of $0.08 cap -> $0.06 remaining), next $0.05 reservation succeeds
+    const afterReconcile = await concurrentApp.request("/v1/chat/completions", reqInit);
+    expect(afterReconcile.status).toBe(200);
+    expect(await repo.getUserMonthlySpendUsd(userId)).toBeCloseTo(0.04, 6);
+
+    // Remaining is now $0.04 (< $0.05 default reservation), so next paid request is rejected with 402
+    const overCap = await concurrentApp.request("/v1/chat/completions", reqInit);
+    expect(overCap.status).toBe(402);
+
+    // Raise cap to $0.09 ($0.05 remaining), fail upstream 502 -> reservation must be released so retry succeeds
+    await repo.updateUserRoleAndCap(userId, { monthlyCapUsd: 0.09 });
+    let shouldFail = true;
+    const recoveryApp = createApp({
+      config: cfg,
+      repo,
+      fetchImpl: (async () => {
+        if (shouldFail) {
+          return new Response(JSON.stringify({ error: "Upstream down" }), { status: 502 });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "gen-rec",
+            model: "openai/gpt-4o-mini",
+            choices: [{ message: { content: "recovered" } }],
+            usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.01 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }) as unknown as typeof fetch,
+    });
+
+    const failedRes = await recoveryApp.request("/v1/chat/completions", reqInit);
+    expect(failedRes.status).toBe(502);
+
+    shouldFail = false;
+    const recoveredRes = await recoveryApp.request("/v1/chat/completions", reqInit);
+    expect(recoveredRes.status).toBe(200);
   });
 });
