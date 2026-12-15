@@ -36,6 +36,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Console Trust Refinements (`UsagePage.tsx`, `ByokPage.tsx`):**
   - Added explicit pre-request reservation & post-request `usage.cost` reconciliation contract copy to `UsagePage`.
   - Separated `Server-side · Encrypted` BYOK Vault from `Browser-local · Not synced` model routing preferences in `ByokPage`.
+- **Phase 2.1b Design Revision (`d9f0471`, Design Only):** Added [docs/phase-2.1b-design.md](./docs/phase-2.1b-design.md) for the atomic global demo daily cap. The accepted direction specifies IP-only quota identity, committed-admission accounting, a dedicated `app.demo_pool_access` RLS boundary, the global lock order, immutable original estimates, durable `not_dispatched` dispatch proof, exact decimal money handling, provider-generation idempotency, and trusted-proxy validation as a production activation gate. No `0004` migration, code, Neon, Render, or `main` changes; implementation remains on hold pending principal review.
 - **Remediation Tracking:** Added [docs/remediation-audit.md](./docs/remediation-audit.md) covering P1 backend security, atomic budget reservations, SEO architecture, and CI/CD hardening.
 
 ## [0.2.0] - 2026-12-14
