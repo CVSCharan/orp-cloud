@@ -1,6 +1,6 @@
 # ORP Engineering Standards & Remediation Audit
 
-> **Status:** `Phase 1 & Phase 2.1 DONE (f693396) · Homepage & Console Trust Complete (bc29f21, 7c7161e) · Phase 2.1b Design Revision Submitted (Awaiting Re-review; Implementation Hold)`  
+> **Status:** `Phase 1 & Phase 2.1 DONE (f693396) · Homepage & Console Trust Complete (bc29f21, 7c7161e) · Phase 2.1b Design Revision 3 Submitted (Awaiting Re-review; Implementation Hold)`  
 > **Scope:** Cross-ecosystem security, cost-governance, frontend reliability, public SEO, and CI/CD standards for **`orp-cloud`** (`feat/v0.2.1-console-and-identity`) and **`orp-gateway`** (`main`).  
 > **Note:** Does not modify `orp-cloud` `main` (`v0.2.0`) or `orp-gateway` `v0.6.1` until each ticket is implemented and verified. **`drizzle/0003_budget_reservations.sql` (and planned `0004_demo_daily_pool.sql`) have NOT been applied to Neon yet — do not deploy to Render until applied and RLS-verified with `orp_app`.**
 
@@ -14,7 +14,7 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
 | :--- | :--- | :--- | :--- |
 | **Phase 1 (1.1–1.4)** | Cloud authorization, fail-closed revocation, production config validation, `no-store` headers | **P1 (Blocker)** | `DONE` (`1137095`..`310dc0c`) |
 | **Phase 2.1** | Atomic per-user monthly budget reservations, conservative pricing, `auto-router` + `max_price`, heartbeat, PG RLS tests | **P1 (Blocker)** | `DONE` (`f693396`, CI `#49490465864` green) |
-| **Phase 2.1b** | Atomic global demo daily cap (`demo_daily_pool`, `actual_cost_usd`, `reserveDemoAdmission`) | **P0 (Blocker)** | `DESIGN REVISION SUBMITTED` (Awaiting Re-review; implementation on hold) |
+| **Phase 2.1b** | Atomic global demo daily cap (`demo_daily_pool`, `actual_cost_usd`, `reserveDemoAdmission`) | **P0 (Blocker)** | `DESIGN REVISION 3 SUBMITTED` (Awaiting Re-review; implementation on hold) |
 | **Phase 2.2** | Per-user & per-route rate limiting (`orp-cloud`) | **P1** | `NOT STARTED` |
 | **Phase 2.3** | Streamed request-body byte limits & `messages.length` cap (`orp-cloud`) | **P1** | `NOT STARTED` |
 | **Phase 2.4** | Trusted proxy (`X-Forwarded-For`) & Neon `0003`/`0004` migration/RLS verification (`feat/**` CI + frozen lockfile done in `f693396`) | **P1** | `PARTIAL` (CI done; proxy & Neon pending) |
@@ -63,15 +63,17 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
   - Streaming heartbeat (`extendUserBudgetReservation()`), heartbeat failure tracking, expired-reservation reconciliation, bounded non-streaming timeout (`90_000` ms), DB `CHECK` constraints, idempotent transitions, observability metrics, and retention cleanup.
   - Verified locally (`40/40` backend tests including disposable PostgreSQL `tests/postgresBudget.test.ts` with `REQUIRE_PG_TESTS=1` and `orp_app` `NOBYPASSRLS` role) and remotely on GitHub Actions CI (`ORP Cloud CI` run `49490465864`: `backend-and-web`, `secret-scan`, `postgres-integration`). **Deployment gate:** apply `0003` & verify RLS on live Neon before deploying.
 
-### 2.1b Atomic Global Demo Daily Cap (`orp-cloud` — `DESIGN REVISION SUBMITTED`, Awaiting Re-review)
+### 2.1b Atomic Global Demo Daily Cap (`orp-cloud` — `DESIGN REVISION 3 SUBMITTED`, Awaiting Re-review)
 - **Severity:** `P0 (High)`
 - **Affected Files (Planned):** `docs/phase-2.1b-design.md`, `drizzle/0004_demo_daily_pool.sql`, `src/db/schema.ts`, `src/db/repository.ts`, `src/api/app.ts`, `src/api/pricing.ts`, `src/worker/`, `web/src/features/usage/UsagePage.tsx`, `web/src/App.tsx`, `web/src/components/AdminPanel.tsx`, `tests/postgresBudget.test.ts`
 - **Issue:** `getDemoDailySpendUsd() >= config.demoDailyCapUsd` is a non-atomic pre-dispatch check; concurrent demo requests can race past the daily ceiling. The current quota path also overloads `demo_ip_quotas.ip_hash` with device hashes and releases quota independently of the pool.
-- **Design Revision 2 (P0/P1 corrections; implementation on hold):** The full revision is in [phase-2.1b-design.md](./phase-2.1b-design.md).
+- **Design Revision 3 (accepted architecture plus Round 2 corrections; implementation on hold):** The full revision is in [phase-2.1b-design.md](./phase-2.1b-design.md).
   1. **Quota identity/compensation:** IP-only using the existing `demo_ip_quotas`; device hashes are removed from the quota path and device quotas are deferred to a separate identity model. Quota counts committed admissions in the same transaction as the pool reservation; `consumeDemoQuota()` / `releaseDemoQuota()` are removed, with no dual admission path. Every demo reservation records the IP hash and chat/query kind that were consumed.
   2. **RLS boundary:** `demo_daily_pool` uses `FORCE RLS` and a dedicated transaction-local `app.demo_pool_access`; the generic `app.bypass_rls` alone does not grant pool access. Production `orp_app` role attributes are verified separately, and every existing system-bypass call site is inventoried in the design.
   3. **Reservation model:** `reserved_usd` remains immutable (enforced by trigger), with `actual_cost_usd`, demo quota identity, structured release evidence allowlist, `provider_generation_id` partial unique index, and owner-scope/demo evidence checks. Migration preflight refuses to rewrite incompatible rows.
   4. **Transactions/recovery/UI:** Documented lock order `users → demo_daily_pool → sorted demo_ip_quotas → budget_reservations`; exact SQL `NUMERIC` admission arithmetic; explicit finalizer state machine with terminal no-ops; status-only expiry sweep; unresolved-exposure and invariant monitoring; exact decimal money at the JS boundary; the required UsagePage disclaimer and separate settled/exposure/admission-capacity display.
+  5. **Dispatch proof and DB integrity:** The owner-scope CHECK now requires `demo_quota_kind IS NOT NULL`; `actual_cost_usd` has an explicit non-negative database CHECK; `not_dispatched` is backed by a durable reservation dispatch state (`not_dispatched` → `dispatch_started`) that must commit before the HTTP call and is verified by the finalizer against the locked row. The required acceptance matrix now has 16 cases.
+  6. **Production activation gate:** trusted-proxy client-IP resolution (Phase 2.4) must be completed and tested before enabling the IP-keyed demo pool. Current `hashClientIp()` trusts the first `X-Forwarded-For` entry, so activating the quota before that fix would allow identity manipulation.
 - **Not authorized:** `0004_demo_daily_pool.sql`, schema/repository/API/UI changes, Neon migrations, Render deployment, or merge until this revision passes principal review.
 
 ### 2.2 Per-User Rate Limits (`orp-cloud` — `NOT STARTED`)
@@ -88,9 +90,10 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
 - **Severity:** `P1`
 - **Affected Files:** `src/security/auth.ts`, `.github/workflows/ci.yml`, `drizzle/0003_budget_reservations.sql`
 - **Acceptance Criteria:**
-  1. Do not trust arbitrary client `X-Forwarded-For` headers without trusted-proxy validation.
+  1. Do not trust arbitrary client `X-Forwarded-For` headers without trusted-proxy validation; add trusted-hop configuration and tests for direct requests, malformed/missing headers, and the actual hosting proxy chain.
   2. Trigger `.github/workflows/ci.yml` on `feat/**` pushes with strict `bun install --frozen-lockfile`.
   3. Apply `0003_budget_reservations.sql` on Neon using `neondb_owner` and verify cross-tenant RLS isolation with `orp_app` (`rolbypassrls=false`).
+- **2.1b activation dependency:** trusted-proxy validation must be complete and tested before the IP-keyed demo pool is enabled in production.
 
 ### 2.5 Atomic Budget Reservations, Body Limits & Version Single-Source (`orp-gateway` — `PLANNED`)
 - **Severity:** `P1`
