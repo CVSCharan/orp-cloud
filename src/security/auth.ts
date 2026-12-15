@@ -132,51 +132,65 @@ export async function resolveActor(
     throw new AuthError("Authorization header must use Bearer scheme.");
   }
 
+  let payload: Record<string, unknown>;
+  const trimmed = token.trim();
   try {
     const secret = new TextEncoder().encode(opts.jwtSecret);
-    const trimmed = token.trim();
-    const { payload } = await jwtVerify(trimmed, secret);
-    pruneRevokedTokens();
-    const revocationKey =
-      typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
-    if (
-      revokedTokens.has(revocationKey) ||
-      revokedTokens.has(tokenDigest(trimmed)) ||
-      (opts.isRevoked && (await opts.isRevoked(revocationKey).catch(() => false)))
-    ) {
-      throw new AuthError("Access token has been revoked.");
-    }
-    const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
-    if (!sub) {
-      throw new AuthError("Token missing subject claim.");
-    }
-    const email = typeof payload.email === "string" ? payload.email : null;
-    const roleRaw = typeof payload.role === "string" ? payload.role : "member";
-    const jwtRole: RoleType =
-      roleRaw === "admin" || roleRaw === "member" || roleRaw === "demo" ? roleRaw : "member";
-    const role: RoleType =
-      jwtRole === "demo"
-        ? "demo"
-        : opts.resolveUserRole
-          ? await opts.resolveUserRole(sub, jwtRole)
-          : jwtRole;
-    return {
-      userId: sub,
-      email,
-      role,
-      ipHash,
-      deviceHash,
-      isAuthenticated: true,
-    };
-  } catch (err) {
-    if (err instanceof AuthError) throw err;
+    ({ payload } = await jwtVerify(trimmed, secret));
+  } catch {
     throw new AuthError("Invalid or expired access token.");
   }
+
+  pruneRevokedTokens();
+  const revocationKey =
+    typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
+  if (
+    revokedTokens.has(revocationKey) ||
+    revokedTokens.has(tokenDigest(trimmed)) ||
+    (opts.isRevoked && (await opts.isRevoked(revocationKey).catch(() => false)))
+  ) {
+    throw new AuthError("Access token has been revoked.");
+  }
+  const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
+  if (!sub) {
+    throw new AuthError("Token missing subject claim.");
+  }
+  const email = typeof payload.email === "string" ? payload.email : null;
+  const roleRaw = typeof payload.role === "string" ? payload.role : "member";
+  const jwtRole: RoleType =
+    roleRaw === "admin" || roleRaw === "member" || roleRaw === "demo" ? roleRaw : "member";
+
+  let role: RoleType = jwtRole;
+  if (jwtRole !== "demo" && opts.resolveUserRole) {
+    try {
+      role = await opts.resolveUserRole(sub, jwtRole);
+    } catch (err) {
+      throw new AuthServiceUnavailableError(
+        err instanceof Error ? err.message : "Unable to verify user role.",
+      );
+    }
+  }
+
+  return {
+    userId: sub,
+    email,
+    role,
+    ipHash,
+    deviceHash,
+    isAuthenticated: true,
+  };
 }
 
 export class AuthError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AuthError";
+  }
+}
+
+export class AuthServiceUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthServiceUnavailableError";
   }
 }

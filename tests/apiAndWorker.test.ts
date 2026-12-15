@@ -1242,4 +1242,100 @@ describe("ORP Cloud Control Plane & Worker", () => {
       ).status,
     ).toBe(403);
   });
+
+  it("keeps explicit admin demotion durable across GitHub OAuth re-login and returns 503 on DB outage during role check", async () => {
+    const repo = new InMemoryRepository();
+    const superAdminId = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+    await repo.upsertUser(superAdminId, "owner@example.com", "admin");
+
+    const cfg = {
+      ...makeConfig(),
+      githubClientId: "gh-client",
+      githubClientSecret: "gh-secret",
+      adminEmailList: ["allowlisted@example.com"],
+    };
+
+    const oauthFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("github.com/login/oauth/access_token")) {
+        return new Response(JSON.stringify({ access_token: "gho_test" }), { status: 200 });
+      }
+      if (url.endsWith("api.github.com/user")) {
+        return new Response(
+          JSON.stringify({ id: 424242, login: "allowlisted", email: "allowlisted@example.com" }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("api.github.com/user/emails")) {
+        return new Response(
+          JSON.stringify([{ email: "allowlisted@example.com", verified: true, primary: true }]),
+          { status: 200 },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+
+    const app = createApp({ config: cfg, repo, fetchImpl: oauthFetch });
+
+    // 1. First GitHub OAuth login bootstraps allowlisted user as admin
+    const start1 = await app.request("/api/auth/github");
+    const loc1 = new URL(start1.headers.get("location")!);
+    const state1 = loc1.searchParams.get("state")!;
+    const cookie1 = start1.headers.get("set-cookie")!.split(";")[0]!;
+    const cb1 = await app.request(
+      `/api/auth/github/callback?code=c1&state=${encodeURIComponent(state1)}`,
+      { headers: { cookie: cookie1 } },
+    );
+    expect(cb1.status).toBe(302);
+    const jwt1 = decodeURIComponent(new URL(cb1.headers.get("location")!).hash.slice("#token=".length));
+    const me1 = await (
+      await app.request("/api/auth/me", { headers: { Authorization: `Bearer ${jwt1}` } })
+    ).json();
+    expect(me1.role).toBe("admin");
+
+    // 2. Super-admin demotes allowlisted user to member
+    const superToken = await createAccessToken({
+      userId: superAdminId,
+      email: "owner@example.com",
+      role: "admin",
+      jwtSecret: cfg.jwtSecret,
+    });
+    const demoteRes = await app.request(`/api/admin/users/${me1.user_id}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ role: "member" }),
+    });
+    expect(demoteRes.status).toBe(200);
+
+    // 3. Re-authenticating via GitHub OAuth does NOT resurrect admin role
+    const start2 = await app.request("/api/auth/github");
+    const loc2 = new URL(start2.headers.get("location")!);
+    const state2 = loc2.searchParams.get("state")!;
+    const cookie2 = start2.headers.get("set-cookie")!.split(";")[0]!;
+    const cb2 = await app.request(
+      `/api/auth/github/callback?code=c2&state=${encodeURIComponent(state2)}`,
+      { headers: { cookie: cookie2 } },
+    );
+    expect(cb2.status).toBe(302);
+    const jwt2 = decodeURIComponent(new URL(cb2.headers.get("location")!).hash.slice("#token=".length));
+    const me2 = await (
+      await app.request("/api/auth/me", { headers: { Authorization: `Bearer ${jwt2}` } })
+    ).json();
+    expect(me2.role).toBe("member");
+    expect(
+      (await app.request("/api/admin/overview", { headers: { Authorization: `Bearer ${jwt2}` } }))
+        .status,
+    ).toBe(403);
+
+    // 4. Database outage during role resolution fails closed with 503 (not 401 or 200)
+    const failingRepo = new InMemoryRepository();
+    failingRepo.getUser = async () => {
+      throw new Error("Connection terminated");
+    };
+    const outageApp = createApp({ config: cfg, repo: failingRepo });
+    const outageRes = await outageApp.request("/api/admin/overview", {
+      headers: { Authorization: `Bearer ${jwt2}` },
+    });
+    expect(outageRes.status).toBe(503);
+  });
 });

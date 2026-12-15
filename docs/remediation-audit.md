@@ -28,7 +28,8 @@ With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepa
 - **Issue:** `resolveActor()` trusts the `role` claim inside a 24h JWT. Demoting an admin via `PATCH /api/admin/users/:userId` leaves their existing JWT valid with `role: "admin"`, and `/api/keys` / `/api/jobs` call `upsertUser(..., actor.role)` which can write the stale `admin` role back into Postgres.
 - **Acceptance Criteria:**
   1. Resolve authorization role from the authoritative DB record (or check a per-user `auth_version` / `role_updated_at`).
-  2. Split `ensureUserExists()` from `updateUserRole()`; member actions (`PUT /api/keys`, `POST /api/jobs`) never overwrite `users.role` from JWT claims.
+  2. Split `ensureUserExists()` from `updateUserRole()`; member actions (`PUT /api/keys`, `POST /api/jobs`) and subsequent GitHub OAuth logins (`ADMIN_EMAILS` bootstraps on creation only) never overwrite explicit `users.role` changes.
+  3. Return `503` (`AuthServiceUnavailableError`) on database failure during role lookup instead of misleading `401`.
 - **Regression Tests:** Demote an admin → verify stale JWT receives `403` on `/api/admin/*` and subsequent `PUT /api/keys` / `POST /api/jobs` never restore `role = "admin"`.
 
 ### 1.2 Fail-Closed Token Revocation

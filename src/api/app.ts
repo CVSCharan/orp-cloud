@@ -10,6 +10,7 @@ import type { CloudJobRecord, CloudRepository } from "../db/repository";
 import {
   type AuthenticatedActor,
   AuthError,
+  AuthServiceUnavailableError,
   createAccessToken,
   createOAuthStateToken,
   hashDeviceId,
@@ -140,6 +141,9 @@ export function createApp(deps: {
     } catch (err) {
       if (err instanceof AuthError) {
         return c.json({ detail: err.message }, 401);
+      }
+      if (err instanceof AuthServiceUnavailableError) {
+        return c.json({ detail: "Authentication service temporarily unavailable." }, 503);
       }
       throw err;
     }
@@ -328,15 +332,17 @@ export function createApp(deps: {
       ghUser.email ||
       `${ghUser.login || ghUser.id}@users.noreply.github.com`
     ).toLowerCase();
-    // Gate admin promotion strictly on positively verified email from GitHub's /user/emails endpoint
-    const role = verifiedEmail && config.adminEmailList.includes(verifiedEmail) ? "admin" : "member";
+    // Gate initial admin bootstrap strictly on positively verified email from GitHub's /user/emails endpoint;
+    // ensureUserExists preserves any explicit admin/member role changes made via PATCH /api/admin/users/:userId.
+    const bootstrapRole =
+      verifiedEmail && config.adminEmailList.includes(verifiedEmail) ? "admin" : "member";
     const userId = githubIdToUuid(ghUser.id);
-    await repo.upsertUser(userId, email, role);
+    const user = await repo.ensureUserExists(userId, email, bootstrapRole);
 
     const jwt = await createAccessToken({
       userId,
       email,
-      role,
+      role: user.role,
       jwtSecret: config.jwtSecret,
     });
     if (oauthState.cliPort) {
