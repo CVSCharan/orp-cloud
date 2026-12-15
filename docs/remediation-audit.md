@@ -1,8 +1,8 @@
 # ORP Engineering Standards & Remediation Audit
 
-> **Status:** `Active Remediation Plan (Pre-v0.2.1 Release Hardening)`  
+> **Status:** `Phase 1 DONE · Phase 2.1 Follow-Up Complete (974ed77, Review Pending) · Pre-v0.2.1 Hardening`  
 > **Scope:** Cross-ecosystem security, cost-governance, frontend reliability, public SEO, and CI/CD standards for **`orp-cloud`** (`feat/v0.2.1-console-and-identity`) and **`orp-gateway`** (`main`).  
-> **Note:** Does not modify `orp-cloud` `main` (`v0.2.0`) or `orp-gateway` `v0.6.1` until each ticket is implemented and verified.
+> **Note:** Does not modify `orp-cloud` `main` (`v0.2.0`) or `orp-gateway` `v0.6.1` until each ticket is implemented and verified. **`drizzle/0003_budget_reservations.sql` has NOT been applied to Neon yet — do not deploy to Render until `0003` is applied and RLS-verified with `orp_app`.**
 
 ---
 
@@ -10,74 +10,90 @@
 
 With the `v0.2.1` Cloud Console (`P0.1`–`P0.4` at `59c4501`) and public homepage positioning (`d4e7793`/`ed14d27`) complete, the highest-impact next step is **security and cost-governance hardening** before expanding features or cutting `v0.2.1`:
 
-| Phase | Focus | Priority |
-| :--- | :--- | :--- |
-| **Phase 1** | Cloud authorization, fail-closed revocation, production config validation, `no-store` headers | **P1 (Blocker)** |
-| **Phase 2** | Atomic budget reservations (Cloud + Gateway), rate limits, body-size limits, Gateway single-source version | **P1 (Blocker)** |
-| **Phase 3** | Browser session `HttpOnly` cookie assessment, CSP/security headers, route error boundaries, typed API client | **P2** |
-| **Phase 4** | Public SEO architecture (`/gateway`, `/cloud`, `/docs`, `/security`, `/architecture`, `/changelog`), pre-rendering, JSON-LD | **P2** |
-| **Phase 5** | CI branch coverage (`feat/**`), frozen-lockfile enforcement, Core Web Vitals (`LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`), Lighthouse/a11y CI | **Continuous** |
+| Phase | Focus | Priority | Status |
+| :--- | :--- | :--- | :--- |
+| **Phase 1 (1.1–1.4)** | Cloud authorization, fail-closed revocation, production config validation, `no-store` headers | **P1 (Blocker)** | `DONE` (`1137095`..`310dc0c`) |
+| **Phase 2.1** | Atomic per-user monthly budget reservations, conservative pricing, `unknown_cost`, heartbeat, PG RLS tests | **P1 (Blocker)** | `IMPLEMENTED` (`e45291a`, `974ed77` — Review Pending) |
+| **Phase 2.1b** | Atomic global demo daily cap (`DEMO_DAILY_CAP_USD`) | **P0 (Blocker)** | `NEXT` |
+| **Phase 2.2** | Per-user & per-route rate limiting (`orp-cloud`) | **P1** | `NOT STARTED` |
+| **Phase 2.3** | Streamed request-body byte limits & `messages.length` cap (`orp-cloud`) | **P1** | `NOT STARTED` |
+| **Phase 2.4** | Trusted proxy (`X-Forwarded-For`), feature-branch CI (`feat/**`), Neon `0003` migration/RLS verification | **P1** | `NOT STARTED` |
+| **Phase 2 (Gateway)** | Atomic SQLite reservations, streamed body limits, single-source version (`0.6.1`), `noindex` | **P1** | `PLANNED` (see `orp-gateway/docs/progress.md` Phase 13) |
+| **Phase 3** | Browser session `HttpOnly` cookie assessment, CSP/security headers, route error boundaries, typed API client | **P2** | `DEFERRED` |
+| **Phase 4** | Public SEO architecture (`/gateway`, `/cloud`, `/docs`, `/security`, `/architecture`, `/changelog`), pre-rendering, JSON-LD | **P2** | `DEFERRED` |
+| **Phase 5** | CI branch coverage (`feat/**`), frozen-lockfile enforcement, Core Web Vitals (`LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`), Lighthouse/a11y CI | **Continuous** | `OPEN` |
+
+> **Identity Sequencing Note:** `user_identities` + Google OAuth remain deferred until Phase 2 cost controls, DB/RLS assurance, and CI hardening are closed.
 
 ---
 
-## Phase 1 — Cloud Security Corrections (`orp-cloud`, P1)
+## Phase 1 — Cloud Security Corrections (`orp-cloud`, P1 — `DONE`)
 
-### 1.1 Stale JWT Admin Role & Role Resurrection
+### 1.1 Stale JWT Admin Role & Role Resurrection — `DONE` (`1137095`, `b1f958e`)
 - **Severity:** `P1 (High)`
-- **Affected Files:** `src/security/auth.ts`, `src/api/app.ts`, `src/db/repository.ts`
-- **Issue:** `resolveActor()` trusts the `role` claim inside a 24h JWT. Demoting an admin via `PATCH /api/admin/users/:userId` leaves their existing JWT valid with `role: "admin"`, and `/api/keys` / `/api/jobs` call `upsertUser(..., actor.role)` which can write the stale `admin` role back into Postgres.
-- **Acceptance Criteria:**
-  1. Resolve authorization role from the authoritative DB record (or check a per-user `auth_version` / `role_updated_at`).
-  2. Split `ensureUserExists()` from `updateUserRole()`; member actions (`PUT /api/keys`, `POST /api/jobs`) and subsequent GitHub OAuth logins (`ADMIN_EMAILS` bootstraps on creation only) never overwrite explicit `users.role` changes.
-  3. Return `503` (`AuthServiceUnavailableError`) on database failure during role lookup instead of misleading `401`.
-- **Regression Tests:** Demote an admin → verify stale JWT receives `403` on `/api/admin/*` and subsequent `PUT /api/keys` / `POST /api/jobs` never restore `role = "admin"`.
+- **Affected Files:** `src/security/auth.ts`, `src/api/app.ts`, `src/db/repository.ts`, `tests/apiAndWorker.test.ts`
+- **Resolution:** `resolveActor()` reads the authoritative role from Postgres (`503` `AuthServiceUnavailableError` on DB failure); `ensureUserExists()` never overwrites existing `users.role`; `ADMIN_EMAILS` bootstraps on initial account creation only.
 
-### 1.2 Fail-Closed Token Revocation
+### 1.2 Fail-Closed Token Revocation — `DONE` (`f463641`)
 - **Severity:** `P1 (High)`
-- **Affected Files:** `src/security/auth.ts`, `src/api/app.ts`
-- **Issue:** `resolveActor()` catches DB errors on revocation checks with `.catch(() => false)` (failing open), and `revokeAccessToken()` can report logout success even if persistence fails.
-- **Acceptance Criteria:**
-  1. Fail closed (`503` / `401`) when authoritative revocation status cannot be established.
-  2. `POST /api/auth/logout` returns an explicit error (`503`) if revocation persistence fails.
-- **Regression Tests:** Simulate DB error during `resolveActor()` revocation check and `POST /api/auth/logout`.
+- **Affected Files:** `src/security/auth.ts`, `src/api/app.ts`, `tests/apiAndWorker.test.ts`
+- **Resolution:** Persistent revocation lookup errors fail closed (`503`), and `POST /api/auth/logout` surfaces persistence failures as `503` rather than returning false success.
 
-### 1.3 Strict Production Configuration Validation
+### 1.3 Strict Production Configuration Validation — `DONE` (`dc14ee4`, `82ffe07`)
 - **Severity:** `P1 (High)`
-- **Affected Files:** `src/config.ts`, `src/security/crypto.ts`, `src/index.ts`
-- **Issue:** `src/config.ts` provides predictable development defaults for JWT secret and IP hash salt when env vars are omitted.
-- **Acceptance Criteria:**
-  1. In production (`NODE_ENV=production`), fail startup immediately if `JWT_SECRET`, `IP_HASH_SALT`, `BYOK_MASTER_KEY` (32-byte), `DATABASE_URL`, or `FRONTEND_URL` are missing, weak, or equal to dev defaults.
-- **Regression Tests:** Unit tests verifying startup throws in production with missing/default secrets.
+- **Affected Files:** `src/config.ts`, `tests/security.test.ts`
+- **Resolution:** Safe boolean parsing for `ENABLE_DEV_LOGIN`; production (`NODE_ENV=production`) startup rejects missing/default secrets, non-HTTPS/path/query CORS origins, and empty/loopback `DATABASE_URL` hosts.
 
-### 1.4 `Cache-Control: no-store` on Private API Responses
+### 1.4 `Cache-Control: no-store` on Private API Responses — `DONE` (`310dc0c`)
 - **Severity:** `P1 (Important)`
-- **Affected Files:** `src/api/app.ts`
-- **Issue:** `Cache-Control: no-store` is applied to auth and BYOK key routes, but not generally to private endpoints (`/api/spend`, `/api/jobs`, `/api/admin/overview`).
-- **Acceptance Criteria:** Apply `Cache-Control: no-store` by default on authenticated/private API responses, keeping explicit exceptions only for public endpoints (`/api/auth/providers`, `/openapi.json`, `/docs`).
+- **Affected Files:** `src/api/app.ts`, `tests/apiAndWorker.test.ts`
+- **Resolution:** Applies `Cache-Control: no-store` to private `/api/*`, `/v1/*`, and `/mcp` responses (including SSE streams and `401`/`403` errors), preserving `public, max-age=300` on `/api/auth/providers`.
 
 ---
 
 ## Phase 2 — Cost & API Protection (`orp-cloud` & `orp-gateway`, P1)
 
-### 2.1 Atomic Monthly Budget Reservations (`orp-cloud`)
+### 2.1 Atomic Monthly Budget Reservations (`orp-cloud` — `IMPLEMENTED` `e45291a`, `974ed77`, Review Pending)
 - **Severity:** `P1 (High)`
-- **Affected Files:** `src/api/app.ts`, `src/db/repository.ts`, `drizzle/`
-- **Issue:** Pre-request spend check + post-response logging allows concurrent requests to exceed `monthly_cap_usd`.
-- **Acceptance Criteria:** Atomically reserve estimated max cost before upstream dispatch, reconcile against actual usage on completion, and release on upstream/client failure or cancellation.
-- **Regression Tests:** Concurrent `POST /v1/chat/completions` burst test proving `monthly_cap_usd` cannot be bypassed.
+- **Affected Files:** `src/api/app.ts`, `src/api/pricing.ts`, `src/db/repository.ts`, `src/db/schema.ts`, `drizzle/0003_budget_reservations.sql`, `tests/apiAndWorker.test.ts`, `tests/postgresBudget.test.ts`
+- **Resolution:**
+  - Conservative pre-dispatch estimation (`estimateRequestCostUsd()`) using model pricing, input token estimate, `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`) bound when omitted, worst-case fallback route pricing, and `$15/$60` per 1M conservative fallback for unknown/meta-router models.
+  - `unknown_cost` reservation & request status when JSON/SSE `usage.cost` is absent or invalid (never silently reconciled to `$0`).
+  - Streaming heartbeat (`extendUserBudgetReservation()`), bounded non-streaming timeout (`90_000` ms), `expired` state recovery (`resolveExpiredReservation()`), DB `CHECK` constraints, idempotent transitions, observability metrics, and retention cleanup.
+  - Verified locally (`37/37` backend tests including disposable PostgreSQL `tests/postgresBudget.test.ts` with `orp_app` `NOBYPASSRLS` role). **Pending:** reviewer sign-off + Neon `0003` migration/RLS verification before deployment.
 
-### 2.2 Per-User Rate Limits & Global Payload Size Limits (`orp-cloud`)
+### 2.1b Atomic Global Demo Daily Cap (`orp-cloud` — `NEXT`, `P0`)
+- **Severity:** `P0 (High)`
+- **Affected Files:** `src/api/app.ts`, `src/db/repository.ts`
+- **Issue:** `getDemoDailySpendUsd() >= config.demoDailyCapUsd` is a non-atomic pre-dispatch check; concurrent demo requests can race past the daily ceiling.
+- **Acceptance Criteria:** Atomically reserve estimated demo spend before upstream dispatch and reconcile/release on completion or failure, proven with a concurrency test.
+
+### 2.2 Per-User Rate Limits (`orp-cloud` — `NOT STARTED`)
 - **Severity:** `P1`
 - **Affected Files:** `src/api/app.ts`
-- **Acceptance Criteria:** Add per-user rate limiting on authenticated endpoints and bound `messages` array length + total payload size in `ChatCompletionSchema`.
+- **Acceptance Criteria:** Add per-user and per-route sliding-window/token-bucket rate limiting (`429` + `Retry-After`) on authenticated `/v1/chat/completions`, `/api/jobs`, and `/api/keys`, with appropriate demo IP/device controls.
 
-### 2.3 Atomic Budget Reservations, Body Limits & Version Single-Source (`orp-gateway`)
+### 2.3 Streamed Request-Body & Payload Limits (`orp-cloud` — `NOT STARTED`)
 - **Severity:** `P1`
-- **Affected Files:** `src/gateway.py`, `src/db.py`, `src/cli.py`, `pyproject.toml`
+- **Affected Files:** `src/api/app.ts`
+- **Acceptance Criteria:** Enforce actual streamed request-body byte limits (`413` even when `Content-Length` is omitted) and bound `messages.length` in `ChatCompletionSchema`.
+
+### 2.4 Trusted Proxy, Feature-Branch CI & Neon Migration Verification (`orp-cloud` — `NOT STARTED`)
+- **Severity:** `P1`
+- **Affected Files:** `src/security/auth.ts`, `.github/workflows/ci.yml`, `drizzle/0003_budget_reservations.sql`
+- **Acceptance Criteria:**
+  1. Do not trust arbitrary client `X-Forwarded-For` headers without trusted-proxy validation.
+  2. Trigger `.github/workflows/ci.yml` on `feat/**` pushes with strict `bun install --frozen-lockfile`.
+  3. Apply `0003_budget_reservations.sql` on Neon using `neondb_owner` and verify cross-tenant RLS isolation with `orp_app` (`rolbypassrls=false`).
+
+### 2.5 Atomic Budget Reservations, Body Limits & Version Single-Source (`orp-gateway` — `PLANNED`)
+- **Severity:** `P1`
+- **Affected Files:** `src/gateway.py`, `src/db.py`, `src/cli.py`, `pyproject.toml`, `web/index.html`
 - **Acceptance Criteria:**
   1. Replace pre-request budget check with atomic SQLite reservation/reconciliation for concurrent in-flight requests.
   2. Enforce streamed request-body byte limits even when `Content-Length` is absent, and apply RPM/rate limits across `/v1/messages`, `/v1/responses`, model comparisons, and smoke tests.
-  3. Derive FastAPI `version`, `/health`, CLI `--version`, and package version from one authoritative source (`importlib.metadata` / `pyproject.toml`, resolving `0.5.2` vs `0.6.1` drift).
+  3. Derive FastAPI `version` (`0.5.2` drift), `/health`, CLI `--version`, and package version from `pyproject.toml` (`0.6.1`).
+  4. Add `<meta name="robots" content="noindex, nofollow">` to `web/index.html`.
 
 ---
 

@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+- **Phase 1.1 — DB-Authoritative RBAC (`1137095`, `b1f958e`):** `resolveActor()` reads authoritative user roles from Postgres (`503` on DB failure); `ensureUserExists()` never overwrites existing roles; `ADMIN_EMAILS` acts as first-login bootstrap only.
+- **Phase 1.2 — Fail-Closed Token Revocation (`f463641`):** Persistent revocation lookup errors return `503` instead of failing open, and `POST /api/auth/logout` surfaces persistence failures.
+- **Phase 1.3 — Strict Production Config Validation (`dc14ee4`, `82ffe07`):** Safe boolean parsing for `ENABLE_DEV_LOGIN`; production startup rejects missing/default secrets, non-HTTPS/path/query CORS origins, and empty/loopback `DATABASE_URL` hosts.
+- **Phase 1.4 — Private API `no-store` (`310dc0c`):** Enforced `Cache-Control: no-store` on private `/api/*`, `/v1/*`, `/mcp`, and SSE responses while preserving `public, max-age=300` on `/api/auth/providers`.
+- **Phase 2.1 — Atomic Monthly Budget Reservations (`e45291a`, `974ed77`):**
+  - Added `budget_reservations` table (`drizzle/0003_budget_reservations.sql`) with `FORCE ROW LEVEL SECURITY`, `CHECK` constraints, `SELECT ... FOR UPDATE` row locking, and `orp_app` grants.
+  - Added conservative model-pricing & `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`) reservation estimation (`src/api/pricing.ts`), `unknown_cost` exposure preservation for missing JSON/SSE usage metadata, streaming heartbeat extension, bounded non-streaming timeouts, `expired` reservation recovery, and disposable PostgreSQL integration tests (`tests/postgresBudget.test.ts`).
+
 ### Added
 - **Console AppShell & Focused Routes (`v0.2.1` P0.1–P0.4):**
   - Persistent `240px` desktop sidebar, mobile slide-over drawer (`Escape`, `Tab` focus trap, background scroll lock, focus restoration), sticky topbar (`API Connected` / `Offline` + `Refreshing…`), and `tokens.css` design tokens.
