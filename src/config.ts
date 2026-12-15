@@ -35,13 +35,34 @@ export type AppConfig = z.infer<typeof ConfigSchema> & {
   adminEmailList: string[];
 };
 
-function isValidHttpUrl(value: string): URL | null {
+function isLocalOrLoopbackHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host) return true;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "0.0.0.0" ||
+    host === "::" ||
+    host === "::1" ||
+    host.startsWith("127.") ||
+    host.startsWith("::ffff:127.")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isExactHttpsOrigin(value: string): boolean {
   try {
     const url = new URL(value);
-    if (url.protocol === "http:" || url.protocol === "https:") return url;
-    return null;
+    if (url.protocol !== "https:") return false;
+    if (url.username || url.password) return false;
+    if (url.search || url.hash) return false;
+    if (url.pathname !== "/" || url.origin !== value) return false;
+    if (isLocalOrLoopbackHost(url.hostname)) return false;
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -94,8 +115,8 @@ function validateProductionConfig(
       if (dbUrl.protocol !== "postgres:" && dbUrl.protocol !== "postgresql:") {
         errors.push("DATABASE_URL must use postgres:// or postgresql:// in production.");
       }
-      if (dbUrl.hostname === "localhost" || dbUrl.hostname === "127.0.0.1") {
-        errors.push("DATABASE_URL must not point to localhost/127.0.0.1 in production.");
+      if (!dbUrl.hostname || isLocalOrLoopbackHost(dbUrl.hostname)) {
+        errors.push("DATABASE_URL must have a non-local, non-loopback hostname in production.");
       }
     } catch {
       errors.push("DATABASE_URL must be a valid Postgres connection URL in production.");
@@ -103,15 +124,8 @@ function validateProductionConfig(
   }
 
   const rawFrontend = env.FRONTEND_URL?.trim() ?? "";
-  const frontendParsed = isValidHttpUrl(rawFrontend);
-  if (!rawFrontend || !frontendParsed) {
-    errors.push("FRONTEND_URL must be a valid URL in production.");
-  } else if (
-    frontendParsed.protocol !== "https:" ||
-    frontendParsed.hostname === "localhost" ||
-    frontendParsed.hostname === "127.0.0.1"
-  ) {
-    errors.push("FRONTEND_URL must be a non-localhost https:// URL in production.");
+  if (!rawFrontend || !isExactHttpsOrigin(rawFrontend)) {
+    errors.push("FRONTEND_URL must be a non-localhost https:// origin URL in production.");
   }
 
   if (config.corsOriginList.length === 0) {
@@ -120,8 +134,10 @@ function validateProductionConfig(
     for (const origin of config.corsOriginList) {
       if (origin === "*") {
         errors.push("CORS_ORIGINS must not contain wildcard '*' in production.");
-      } else if (!isValidHttpUrl(origin)) {
-        errors.push(`CORS_ORIGINS contains an invalid origin URL: ${origin}`);
+      } else if (!isExactHttpsOrigin(origin)) {
+        errors.push(
+          `CORS_ORIGINS entries must be exact non-local https:// origins (no paths, queries, fragments, or credentials): ${origin}`,
+        );
       }
     }
   }

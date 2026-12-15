@@ -35,28 +35,40 @@ describe("Security primitives", () => {
     expect(JSON.stringify(messages[1].content)).toContain("[REDACTED:GITHUB_TOKEN]");
   });
 
-  it("preserves convenient dev defaults outside production and validates production config strictly", () => {
+  it("preserves convenient dev defaults outside production and parses ENABLE_DEV_LOGIN safely", () => {
     const devCfg = loadConfig({ NODE_ENV: "development" });
     expect(devCfg.frontendUrl).toBe("http://localhost:5173");
     expect(devCfg.jwtSecret).toContain("dev-insecure");
+    expect(devCfg.enableDevLogin).toBe(false);
 
-    const validProdEnv = {
-      NODE_ENV: "production",
-      DATABASE_URL: "postgresql://orp_app:strongpass@ep-cool-db.us-east-2.aws.neon.tech/neondb?sslmode=verify-full",
-      JWT_SECRET: "prod-super-secret-jwt-key-at-least-32-chars",
-      IP_HASH_SALT: "prod-unique-ip-salt-16+",
-      ORP_MASTER_KEY: randomBytes(32).toString("base64url"),
-      FRONTEND_URL: "https://orp.charan-cvs.dev",
-      CORS_ORIGINS: "https://orp.charan-cvs.dev",
-      GITHUB_CLIENT_ID: "gh-id",
-      GITHUB_CLIENT_SECRET: "gh-secret",
-      ENABLE_DEV_LOGIN: "false",
-    };
+    expect(loadConfig({ ENABLE_DEV_LOGIN: "false" }).enableDevLogin).toBe(false);
+    expect(loadConfig({ ENABLE_DEV_LOGIN: "FALSE" }).enableDevLogin).toBe(false);
+    expect(loadConfig({ ENABLE_DEV_LOGIN: "  false  " }).enableDevLogin).toBe(false);
+    expect(loadConfig({ ENABLE_DEV_LOGIN: "true" }).enableDevLogin).toBe(true);
+    expect(loadConfig({ ENABLE_DEV_LOGIN: "  TRUE  " }).enableDevLogin).toBe(true);
+  });
 
+  const validProdEnv = {
+    NODE_ENV: "production",
+    DATABASE_URL:
+      "postgresql://orp_app:strongpass@ep-cool-db.us-east-2.aws.neon.tech/neondb?sslmode=verify-full",
+    JWT_SECRET: "prod-super-secret-jwt-key-at-least-32-chars",
+    IP_HASH_SALT: "prod-unique-ip-salt-16+",
+    ORP_MASTER_KEY: randomBytes(32).toString("base64url"),
+    FRONTEND_URL: "https://orp.charan-cvs.dev",
+    CORS_ORIGINS: "https://orp.charan-cvs.dev",
+    GITHUB_CLIENT_ID: "gh-id",
+    GITHUB_CLIENT_SECRET: "gh-secret",
+    ENABLE_DEV_LOGIN: "false",
+  };
+
+  it("accepts a complete, valid production configuration", () => {
     const prodCfg = loadConfig(validProdEnv);
     expect(prodCfg.frontendUrl).toBe("https://orp.charan-cvs.dev");
+    expect(prodCfg.corsOriginList).toEqual(["https://orp.charan-cvs.dev"]);
+  });
 
-    // Reject missing/dev/short JWT_SECRET without echoing secret value
+  it("rejects missing, default, or weak secrets in production", () => {
     expect(() => loadConfig({ ...validProdEnv, JWT_SECRET: "" })).toThrow(/JWT_SECRET/);
     expect(() =>
       loadConfig({ ...validProdEnv, JWT_SECRET: "dev-insecure-jwt-secret-change-me-32-bytes" }),
@@ -65,23 +77,74 @@ describe("Security primitives", () => {
       /at least 32 characters/,
     );
 
-    // Reject missing/dev/short IP_HASH_SALT and invalid ORP_MASTER_KEY
     expect(() => loadConfig({ ...validProdEnv, IP_HASH_SALT: "" })).toThrow(/IP_HASH_SALT/);
     expect(() =>
       loadConfig({ ...validProdEnv, IP_HASH_SALT: "orp-cloud-dev-ip-salt" }),
     ).toThrow(/development default/);
+    expect(() => loadConfig({ ...validProdEnv, IP_HASH_SALT: "short-salt" })).toThrow(
+      /at least 16 characters/,
+    );
+
+    expect(() => loadConfig({ ...validProdEnv, ORP_MASTER_KEY: "" })).toThrow(/ORP_MASTER_KEY/);
     expect(() => loadConfig({ ...validProdEnv, ORP_MASTER_KEY: "too-short" })).toThrow(
       /ORP_MASTER_KEY/,
     );
+  });
 
-    // Reject localhost DATABASE_URL, non-https FRONTEND_URL, wildcard CORS, partial OAuth, and ENABLE_DEV_LOGIN
+  it("rejects missing DATABASE_URL, empty DB hostnames, and IPv4/IPv6 loopback DB hosts in production", () => {
+    expect(() => loadConfig({ ...validProdEnv, DATABASE_URL: "" })).toThrow(/DATABASE_URL/);
     expect(() =>
-      loadConfig({ ...validProdEnv, DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/db" }),
-    ).toThrow(/localhost/);
+      loadConfig({ ...validProdEnv, DATABASE_URL: "postgresql:///neondb" }),
+    ).toThrow(/non-local, non-loopback hostname/);
+    expect(() =>
+      loadConfig({
+        ...validProdEnv,
+        DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/db",
+      }),
+    ).toThrow(/non-loopback/);
+    expect(() =>
+      loadConfig({
+        ...validProdEnv,
+        DATABASE_URL: "postgresql://postgres:postgres@127.0.1.1:5432/db",
+      }),
+    ).toThrow(/non-loopback/);
+    expect(() =>
+      loadConfig({
+        ...validProdEnv,
+        DATABASE_URL: "postgresql://postgres:postgres@[::1]:5432/db",
+      }),
+    ).toThrow(/non-loopback/);
+    expect(() =>
+      loadConfig({
+        ...validProdEnv,
+        DATABASE_URL: "postgresql://postgres:postgres@0.0.0.0:5432/db",
+      }),
+    ).toThrow(/non-loopback/);
+  });
+
+  it("rejects invalid FRONTEND_URL, non-HTTPS/path/query CORS origins, partial OAuth, and ENABLE_DEV_LOGIN in production", () => {
+    expect(() => loadConfig({ ...validProdEnv, FRONTEND_URL: "" })).toThrow(/FRONTEND_URL/);
     expect(() =>
       loadConfig({ ...validProdEnv, FRONTEND_URL: "http://orp.charan-cvs.dev" }),
     ).toThrow(/https:\/\//);
+
     expect(() => loadConfig({ ...validProdEnv, CORS_ORIGINS: "*" })).toThrow(/wildcard/);
+    expect(() => loadConfig({ ...validProdEnv, CORS_ORIGINS: "not-a-url" })).toThrow(
+      /CORS_ORIGINS/,
+    );
+    expect(() =>
+      loadConfig({ ...validProdEnv, CORS_ORIGINS: "http://orp.charan-cvs.dev" }),
+    ).toThrow(/CORS_ORIGINS/);
+    expect(() =>
+      loadConfig({ ...validProdEnv, CORS_ORIGINS: "https://orp.charan-cvs.dev/unexpected-path" }),
+    ).toThrow(/CORS_ORIGINS/);
+    expect(() =>
+      loadConfig({ ...validProdEnv, CORS_ORIGINS: "https://orp.charan-cvs.dev?query=value" }),
+    ).toThrow(/CORS_ORIGINS/);
+    expect(() =>
+      loadConfig({ ...validProdEnv, CORS_ORIGINS: "https://user:pass@orp.charan-cvs.dev" }),
+    ).toThrow(/CORS_ORIGINS/);
+
     expect(() => loadConfig({ ...validProdEnv, GITHUB_CLIENT_SECRET: "" })).toThrow(
       /GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET/,
     );
