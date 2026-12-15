@@ -59,7 +59,7 @@ export function UsagePage({
             <>
               ${spendUsd.toFixed(4)}{" "}
               <span className="text-sm font-normal text-zinc-500 dark:text-zinc-400">
-                / ${capUsd.toFixed(2)} limit
+                / ${capUsd.toFixed(2)} monthly cap
               </span>
             </>
           ) : (
@@ -71,6 +71,13 @@ export function UsagePage({
             <DottedMeter percent={pct} />
           </div>
         )}
+        <p className="mt-3 rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-2 text-xs leading-relaxed text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-400">
+          ORP reserves an estimated amount before a request and reconciles against the
+          provider-reported <code className="font-mono">usage.cost</code> afterward (retaining{" "}
+          <code className="font-mono">unknown_cost</code> exposure when usage metadata is absent).
+          Estimates are conservative operational controls, not a guarantee that actual spend cannot
+          exceed the configured budget.
+        </p>
       </div>
 
       <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">

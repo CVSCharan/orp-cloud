@@ -4,6 +4,7 @@ import { ByokPage } from "../features/byok/ByokPage";
 import { ConnectionsPage } from "../features/connections/ConnectionsPage";
 import { PlaygroundPage } from "../features/playground/PlaygroundPage";
 import { RunnerPage } from "../features/runner/RunnerPage";
+import { UsagePage } from "../features/usage/UsagePage";
 import type { AuthMeState } from "../types";
 
 const BASE_USER: AuthMeState = {
@@ -151,5 +152,45 @@ describe("Dedicated Console Route Pages", () => {
     expect(screen.getByText("Inspect auth tests")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Mark Reviewed/i }));
     expect(approveJob).toHaveBeenCalledWith("job-1");
+  });
+
+  it("ByokPage distinguishes server-side encrypted BYOK from browser-local routing and UsagePage explains reservation contract", () => {
+    render(
+      <ByokPage
+        authMe={{
+          authenticated: true,
+          user_id: "u1",
+          email: "dev@orp.cloud",
+          role: "member",
+          has_byok_key: true,
+          key_prefix: "sk-or-v1-...9f2a",
+        }}
+        byokInput=""
+        setByokInput={vi.fn()}
+        saveByokKey={vi.fn(async () => {})}
+        deleteByokKey={vi.fn(async () => {})}
+        pendingAction={null}
+      />,
+    );
+
+    expect(screen.getByText("Server-side · Encrypted")).toBeInTheDocument();
+    expect(screen.getByText("Browser-local · Not synced")).toBeInTheDocument();
+    expect(screen.getByText(/not synchronized across devices or the CLI/i)).toBeInTheDocument();
+
+    render(
+      <UsagePage
+        spendUsd={4.82}
+        capUsd={25}
+        spendStatus="ready"
+        recentRequests={[]}
+        onRefresh={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/\$25\.00 monthly cap/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Estimates are conservative operational controls, not a guarantee/i),
+    ).toBeInTheDocument();
   });
 });

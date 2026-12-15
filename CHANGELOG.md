@@ -31,8 +31,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Independent Resource States & Checked Mutations (`web/src/App.tsx`, `UsagePage.tsx`, `DashboardPage.tsx`):**
   - Isolated `/api/spend` and `/api/jobs` via `Promise.allSettled` with independent `loading | ready | error` states and `Retry` recovery; guarded `UsagePage` empty state on `spendStatus === "ready"`.
   - Checked `res.ok` + network failures before confirming mutations (fixing `deleteByokKey()` and all console actions).
-- **Homepage Accuracy (`web/src/components/LandingSections.tsx`, `PlatformFooter.tsx`):**
-  - Repositioned ORP as an open-source AI control plane (`orp-gateway` local vs. `orp-cloud` self-hosted), marked Cloud Runner `Experimental`, marked Master Brain preview `Illustrative preview`, moved shipped `Remote MCP` out of Roadmap, and removed overclaimed PR/always-on copy.
+- **Homepage Accuracy & Cloud-First Redesign (`bc29f21`, `LandingSections.tsx`, `PlatformFooter.tsx`, `web/public/screenshots/`):**
+  - Rebuilt the public homepage around ORP Cloud with genuine `v0.2.1` console screenshots, Cloud-first hero/navigation/footer (ORP Gateway as secondary edition), 3-stage onboarding, deployment comparison, and isolated Experimental Cloud Runner section.
+- **Console Trust Refinements (`UsagePage.tsx`, `ByokPage.tsx`):**
+  - Added explicit pre-request reservation & post-request `usage.cost` reconciliation contract copy to `UsagePage`.
+  - Separated `Server-side · Encrypted` BYOK Vault from `Browser-local · Not synced` model routing preferences in `ByokPage`.
 - **Remediation Tracking:** Added [docs/remediation-audit.md](./docs/remediation-audit.md) covering P1 backend security, atomic budget reservations, SEO architecture, and CI/CD hardening.
 
 ## [0.2.0] - 2026-12-14

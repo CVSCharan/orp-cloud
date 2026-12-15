@@ -59,11 +59,16 @@ export function ByokPage({
             <KeyRound className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             BYOK Vault (AES-256-GCM)
           </h2>
-          {authMe.has_byok_key && (
-            <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-xs text-emerald-700 dark:text-emerald-300">
-              {authMe.key_prefix}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
+              Server-side · Encrypted
             </span>
-          )}
+            {authMe.has_byok_key && (
+              <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                {authMe.key_prefix}
+              </span>
+            )}
+          </div>
         </div>
         <p className="text-xs text-zinc-600 dark:text-zinc-400">
           Encrypted with tenant-bound <code className="font-mono">AAD</code>. Plaintext keys are
@@ -131,10 +136,15 @@ export function ByokPage({
             <Route className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             Model Routing (Primary → Fallback)
           </h2>
-          <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
-            {routingSaved ? "Saved in this browser ✓" : "Saved in this browser"}
+          <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] text-amber-700 dark:text-amber-300">
+            {routingSaved ? "Saved in this browser ✓" : "Browser-local · Not synced"}
           </span>
         </div>
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          Routing preferences are stored in this browser&apos;s{" "}
+          <code className="font-mono">localStorage</code> for AI Playground requests and are not
+          synchronized across devices or the CLI.
+        </p>
         <div className="grid gap-2.5 sm:grid-cols-3">
           <div>
             <label
