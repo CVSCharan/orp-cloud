@@ -1,21 +1,20 @@
 # ORP Cloud Phase 2.1b — Atomic Global Demo Daily Cap
 
-## Design Revision 3 — P0/P1 Corrections (Round 2)
+## Design Revision 4 — P0/P1 Corrections (Trigger & Transition Contract)
 
-> **Status:** `DESIGN ONLY — REVISION SUBMITTED, AWAITING PRINCIPAL RE-REVIEW`
+> **Status:** `DESIGN ONLY — REVISION 4 SUBMITTED, AWAITING PRINCIPAL RE-REVIEW`
 >
 > **Implementation remains on hold.** This document does not authorize
 > `drizzle/0004_demo_daily_pool.sql`, Drizzle schema changes, repository or API
 > changes, UI implementation, Neon migrations, Render deployment, or merge to
 > `main`. The only change accompanying this revision is documentation.
 
-This revision retains the architecture accepted in the previous review and
-resolves the remaining P1 corrections: the owner-scope `demo_quota_kind`
-nullability hole, the missing non-negative actual-cost constraint, and a
-durable proof mechanism for `not_dispatched` evidence. It also records the
-trusted-proxy IP identity work as a production activation gate instead of a
-deferred implementation detail. It is grounded in the feature-branch
-implementation of `src/db/repository.ts`, `src/db/schema.ts`,
+This revision retains the architecture accepted in Revision 3 and closes the
+remaining specification gap: it defines the exact PL/pgSQL trigger function
+`budget_reservations_immutable_fields()`, the complete permitted `OLD -> NEW`
+transition contract, terminal-row immutability (including `actual_cost_usd` and
+settlement evidence), and the required PostgreSQL trigger tests. It is grounded
+in the feature-branch implementation of `src/db/repository.ts`, `src/db/schema.ts`,
 `drizzle/0002_force_rls.sql`, `drizzle/0003_budget_reservations.sql`,
 `src/api/app.ts`, `src/api/pricing.ts`, and the console/demo UI.
 
@@ -349,22 +348,119 @@ treats the reservation's own status transition as the primary idempotency
 guarantee; a unique-index violation must roll back and surface an invariant
 alert rather than merge two reservations.
 
-Immutability trigger:
+Immutability and transition trigger:
 
 ```sql
--- Reject changes to the original estimate, ownership, quota identity,
--- creation time, or an already-set provider generation id. Also enforce the
--- one-way not_dispatched -> dispatch_started transition.
+-- Enforce terminal-row immutability, immutable admission/ownership/quota
+-- fields, one-time provider_generation_id population, and permitted
+-- status and demo_dispatch_state transitions.
+CREATE OR REPLACE FUNCTION budget_reservations_immutable_fields()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- 1. Terminal rows are completely immutable.
+  -- Idempotent repository calls must return a no-op before issuing UPDATE.
+  IF OLD.status IN ('reconciled', 'released') THEN
+    RAISE EXCEPTION
+      'budget_reservations terminal row (%) is immutable (status=%)',
+      OLD.id, OLD.status
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- 2. Admission, ownership, quota identity, pool date, and timestamps
+  -- cannot be modified after insert.
+  IF NEW.id IS DISTINCT FROM OLD.id THEN
+    RAISE EXCEPTION 'budget_reservations.id is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+    RAISE EXCEPTION 'budget_reservations.user_id is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.reserved_usd IS DISTINCT FROM OLD.reserved_usd THEN
+    RAISE EXCEPTION 'budget_reservations.reserved_usd is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'budget_reservations.created_at is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+    RAISE EXCEPTION 'budget_reservations.expires_at is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.demo_pool_date IS DISTINCT FROM OLD.demo_pool_date THEN
+    RAISE EXCEPTION 'budget_reservations.demo_pool_date is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.demo_ip_hash IS DISTINCT FROM OLD.demo_ip_hash THEN
+    RAISE EXCEPTION 'budget_reservations.demo_ip_hash is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.demo_quota_kind IS DISTINCT FROM OLD.demo_quota_kind THEN
+    RAISE EXCEPTION 'budget_reservations.demo_quota_kind is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- 3. provider_generation_id may be populated once (NULL -> value), then is immutable.
+  IF OLD.provider_generation_id IS NOT NULL
+     AND NEW.provider_generation_id IS DISTINCT FROM OLD.provider_generation_id THEN
+    RAISE EXCEPTION 'budget_reservations.provider_generation_id is immutable once set'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- 4. Permitted OLD.status -> NEW.status transitions.
+  IF NOT (
+    (OLD.status = 'active' AND NEW.status IN ('active', 'expired', 'unknown_cost', 'reconciled', 'released'))
+    OR (OLD.status = 'expired' AND NEW.status IN ('unknown_cost', 'reconciled', 'released'))
+    OR (OLD.status = 'unknown_cost' AND NEW.status IN ('unknown_cost', 'reconciled', 'released'))
+  ) THEN
+    RAISE EXCEPTION
+      'invalid budget_reservations.status transition: % -> %',
+      OLD.status, NEW.status
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- 5. Demo dispatch-state transitions are strictly one-way on active rows.
+  IF NEW.demo_dispatch_state IS DISTINCT FROM OLD.demo_dispatch_state THEN
+    IF NOT (
+      OLD.user_id IS NULL
+      AND OLD.status = 'active'
+      AND NEW.status = 'active'
+      AND OLD.demo_dispatch_state = 'not_dispatched'
+      AND NEW.demo_dispatch_state = 'dispatch_started'
+      AND NEW.demo_dispatch_started_at IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION
+        'invalid demo_dispatch_state transition: % -> % (status % -> %)',
+        OLD.demo_dispatch_state, NEW.demo_dispatch_state, OLD.status, NEW.status
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF NEW.demo_dispatch_started_at IS DISTINCT FROM OLD.demo_dispatch_started_at THEN
+    RAISE EXCEPTION 'budget_reservations.demo_dispatch_started_at cannot change without valid dispatch transition'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
 CREATE TRIGGER budget_reservations_immutable_fields
 BEFORE UPDATE ON budget_reservations
 FOR EACH ROW EXECUTE FUNCTION budget_reservations_immutable_fields();
 ```
 
-The trigger allows status, resolution fields, `actual_cost_usd`,
-`updated_at`, and a first population of `provider_generation_id` only. It also
-allows exactly one dispatch transition, `not_dispatched` → `dispatch_started`,
-and forbids reverting `dispatch_started` or changing the recorded start time.
-Member rows never acquire dispatch-state values.
+Permitted `OLD -> NEW` field transitions:
+
+| Column / Scope | Permitted `OLD -> NEW` | Rejected by trigger |
+| :--- | :--- | :--- |
+| Terminal rows (`OLD.status IN ('reconciled', 'released')`) | None (read-only; repository returns no-op without `UPDATE`) | Any `UPDATE` to any column, including `actual_cost_usd`, `resolution_evidence_type`, `resolution_evidence_reference`, `resolved_at`, `provider_generation_id`, `status`, `resolution_reason`, `updated_at` |
+| `id`, `user_id`, `reserved_usd`, `created_at`, `expires_at`, `demo_pool_date`, `demo_ip_hash`, `demo_quota_kind` | Unchanged only (`NEW IS NOT DISTINCT FROM OLD`) | Any modification |
+| `provider_generation_id` | `NULL -> non-null` once, or unchanged | Changing or clearing an already-populated `provider_generation_id` |
+| `status` | `active -> active \| expired \| unknown_cost \| reconciled \| released`; `expired -> unknown_cost \| reconciled \| released`; `unknown_cost -> unknown_cost \| reconciled \| released` | Any backward transition (`expired -> active`, `unknown_cost -> active \| expired`, any transition out of `reconciled \| released`) |
+| `demo_dispatch_state` & `demo_dispatch_started_at` | Unchanged, or demo-only `not_dispatched -> dispatch_started` while `status` remains `active` with non-null `demo_dispatch_started_at` | Reverting `dispatch_started -> not_dispatched`, changing `demo_dispatch_started_at` independently, transitioning on non-`active` rows, or setting on member rows |
+| `actual_cost_usd`, `resolution_evidence_*`, `resolved_at` | `NULL` while non-terminal; populated once upon transition to `reconciled` or `released` (subject to Section 2.2 CHECKs), then immutable | Any post-settlement modification (blocked by terminal-row rule) |
 
 ### 2.3 Status transition contract
 
@@ -1109,7 +1205,7 @@ trustworthy.
 | **Lock hierarchy** | Global order documented and implemented by repository helpers; admission pool→quota→reservation; finalization pool→reservation; dispatch-start marker locks only the reservation and commits before fetch; conflicting consume path removed. |
 | **UsagePage** | Exact disclaimer included; settled spend, reserved exposure, unresolved rows, and server-computed admission capacity shown separately; no `cap - spent` availability label. |
 | **Money precision** | Exact decimal strings and BigInt/string conversion; DB admission arithmetic; immutable original estimate; `actual_cost_usd` non-negative database CHECK; lossless provider cost literal parsing; no authoritative JS float math. |
-| **Settlement idempotency** | Provider generation ID required for reconciliation and uniquely indexed; unknown-cost transition table defines no-op/metadata-only behavior; terminal rows are no-ops. |
+| **Settlement idempotency** | Provider generation ID required for reconciliation and uniquely indexed; unknown-cost transition table defines no-op/metadata-only behavior; terminal rows are immutable at the DB trigger level (`reconciled`/`released` reject all `UPDATE`s) and repository calls are no-ops. |
 | **Dispatch proof** | `not_dispatched` requires the locked reservation's durable state and an internal `reservation:<id>` reference; marker commits before fetch; provider evidence requires `dispatch_started`; references are never client-supplied. |
 | **Trusted proxy / IP identity** | Production activation blocked until trusted-proxy resolution ignores untrusted `X-Forwarded-For`, uses configured trusted hops, fails safely, and is tested against the actual hosting configuration. |
 | **Recovery and monitoring** | Status-only expiry sweep; unresolved exposure metrics; stale-age and invariant alerts; no silent cleanup of unresolved rows; underflow and missing-pool paths roll back and alert; dispatch-proof violations alert. |
@@ -1151,6 +1247,14 @@ The following cases are part of the approval condition, not optional coverage:
     ordinary `JSON.parse` conversion. A cost with more precision than a
     JavaScript number can carry is converted with the documented exact rule,
     not silently changed by a lossy parse.
+17. Database trigger `budget_reservations_immutable_fields()` rejects prohibited
+    `UPDATE`s: mutating `reserved_usd`, `user_id`, `demo_pool_date`,
+    `demo_ip_hash`, `demo_quota_kind`, `created_at`, `expires_at`, or an
+    already-populated `provider_generation_id`; invalid `status` transitions
+    (such as `expired -> active` or `unknown_cost -> active`); and any `UPDATE`
+    to a `reconciled` or `released` terminal row, including attempts to modify
+    `actual_cost_usd`, `resolution_evidence_type`,
+    `resolution_evidence_reference`, or `resolved_at`.
 
 ## 11. Post-approval implementation sequence
 
@@ -1208,23 +1312,21 @@ Not started until this revision passes review:
 
 ## 13. Review note
 
-This revision retains the accepted architecture and adds the three requested
-integrity corrections:
+This revision retains the accepted Revision 3 architecture and closes the
+trigger-specification gap:
 
-1. The demo owner-scope CHECK now requires `demo_quota_kind IS NOT NULL` (and a
-   durable dispatch state), so a `NULL` kind cannot pass a PostgreSQL CHECK.
-2. `actual_cost_usd` has an explicit non-negative database CHECK, independent
-   of application validation.
-3. `not_dispatched` is now backed by durable reservation dispatch state:
-   admission writes `not_dispatched`, a separate committed marker changes it to
-   `dispatch_started` before the HTTP call, and finalization verifies the locked
-   state rather than trusting a reference string. The trigger makes the
-   transition one-way.
-
-The acceptance section now includes the required 16-case matrix, and the
-trusted-proxy requirement is recorded as a production activation gate. The
-quota identity, compensation, RLS, lock-order, UI, money, settlement, and
-recovery decisions from Revision 2 are unchanged.
+1. Section 2.2 now includes the exact PL/pgSQL
+   `budget_reservations_immutable_fields()` trigger function and `CREATE TRIGGER`
+   definition.
+2. Section 2.2 now includes the complete permitted `OLD -> NEW` transition table,
+   explicitly protecting `id`, `user_id`, `reserved_usd`, `created_at`,
+   `expires_at`, `demo_pool_date`, `demo_ip_hash`, `demo_quota_kind`, and an
+   already-populated `provider_generation_id`, and enforcing terminal-row
+   immutability (`reconciled` and `released` reject all `UPDATE`s, including
+   `actual_cost_usd` and settlement evidence).
+3. Section 10.1 adds acceptance test #17 requiring PostgreSQL tests proving
+   prohibited updates fail alongside the existing dispatch-state transition
+   tests.
 
 No migration 0004, schema change, repository method, API change, UI change,
 Neon operation, or deployment is authorized by this revision.
