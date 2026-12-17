@@ -1,22 +1,35 @@
 # ORP Cloud Phase 2.1b — Atomic Global Demo Daily Cap
 
-## Design Revision 4 — P0/P1 Corrections (Trigger & Transition Contract)
+## Design Revision 5 — P0/P1 Corrections (Trigger, Heartbeat & Evidence Alignment)
 
-> **Status:** `DESIGN ONLY — REVISION 4 SUBMITTED, AWAITING PRINCIPAL RE-REVIEW`
+> **Status:** `DESIGN ONLY — REVISION 5 SUBMITTED, AWAITING PRINCIPAL RE-REVIEW`
 >
 > **Implementation remains on hold.** This document does not authorize
 > `drizzle/0004_demo_daily_pool.sql`, Drizzle schema changes, repository or API
 > changes, UI implementation, Neon migrations, Render deployment, or merge to
 > `main`. The only change accompanying this revision is documentation.
 
-This revision retains the architecture accepted in Revision 3 and closes the
-remaining specification gap: it defines the exact PL/pgSQL trigger function
-`budget_reservations_immutable_fields()`, the complete permitted `OLD -> NEW`
-transition contract, terminal-row immutability (including `actual_cost_usd` and
-settlement evidence), and the required PostgreSQL trigger tests. It is grounded
-in the feature-branch implementation of `src/db/repository.ts`, `src/db/schema.ts`,
-`drizzle/0002_force_rls.sql`, `drizzle/0003_budget_reservations.sql`,
-`src/api/app.ts`, `src/api/pricing.ts`, and the console/demo UI.
+This revision retains the architecture accepted in Revision 3 and resolves the
+three specification conflicts identified in the Revision 4 review:
+
+1. **Member heartbeat compatibility (`expires_at`):** Permits strictly
+   forward-only `expires_at` extensions on unexpired `active` member
+   reservations while keeping `expires_at` immutable for demo reservations and
+   all other states.
+2. **Dispatch marker vs. trigger alignment:** Restricts
+   `markDemoDispatchStarted()` to `status = 'active'` and documents the
+   no-dispatch + `not_dispatched`-evidence release path when expiry wins the
+   race.
+3. **Non-terminal evidence nullability for all rows:** Removes the
+   `user_id IS NOT NULL` exemption from the non-terminal resolution-metadata
+   `CHECK`, preventing premature `resolved_at` or `resolution_evidence_*` on
+   non-terminal member and demo rows while keeping terminal member evidence
+   optional.
+
+It is grounded in the feature-branch implementation of `src/db/repository.ts`,
+`src/db/schema.ts`, `drizzle/0002_force_rls.sql`,
+`drizzle/0003_budget_reservations.sql`, `src/api/app.ts`, `src/api/pricing.ts`,
+and the console/demo UI.
 
 ## Decisions at a glance
 
@@ -287,11 +300,14 @@ CHECK (
   OR resolution_evidence_reference = 'reservation:' || id::TEXT
 )
 
--- Demo unresolved rows carry no terminal-resolution fields.
+-- Non-terminal rows (both member and demo) carry no terminal-resolution metadata.
 CHECK (
-  user_id IS NOT NULL
-  OR status IN ('reconciled', 'released')
-  OR (resolved_at IS NULL AND resolution_evidence_type IS NULL)
+  status IN ('reconciled', 'released')
+  OR (
+    resolved_at IS NULL
+    AND resolution_evidence_type IS NULL
+    AND resolution_evidence_reference IS NULL
+  )
 )
 
 -- Demo terminal rows must be evidence-backed. Member evidence stays optional
@@ -368,7 +384,7 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  -- 2. Admission, ownership, quota identity, pool date, and timestamps
+  -- 2. Admission, ownership, quota identity, pool date, and created_at
   -- cannot be modified after insert.
   IF NEW.id IS DISTINCT FROM OLD.id THEN
     RAISE EXCEPTION 'budget_reservations.id is immutable'
@@ -386,10 +402,6 @@ BEGIN
     RAISE EXCEPTION 'budget_reservations.created_at is immutable'
       USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
-    RAISE EXCEPTION 'budget_reservations.expires_at is immutable'
-      USING ERRCODE = 'check_violation';
-  END IF;
   IF NEW.demo_pool_date IS DISTINCT FROM OLD.demo_pool_date THEN
     RAISE EXCEPTION 'budget_reservations.demo_pool_date is immutable'
       USING ERRCODE = 'check_violation';
@@ -401,6 +413,21 @@ BEGIN
   IF NEW.demo_quota_kind IS DISTINCT FROM OLD.demo_quota_kind THEN
     RAISE EXCEPTION 'budget_reservations.demo_quota_kind is immutable'
       USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- 2b. expires_at is immutable for demo rows; active unexpired member rows
+  -- permit strictly forward-only heartbeat extensions (extendUserBudgetReservation).
+  IF NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
+    IF NOT (
+      OLD.user_id IS NOT NULL
+      AND OLD.status = 'active'
+      AND NEW.status = 'active'
+      AND OLD.expires_at > NOW()
+      AND NEW.expires_at > OLD.expires_at
+    ) THEN
+      RAISE EXCEPTION 'budget_reservations.expires_at may only be extended monotonically on unexpired active member rows'
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
 
   -- 3. provider_generation_id may be populated once (NULL -> value), then is immutable.
@@ -456,7 +483,8 @@ Permitted `OLD -> NEW` field transitions:
 | Column / Scope | Permitted `OLD -> NEW` | Rejected by trigger |
 | :--- | :--- | :--- |
 | Terminal rows (`OLD.status IN ('reconciled', 'released')`) | None (read-only; repository returns no-op without `UPDATE`) | Any `UPDATE` to any column, including `actual_cost_usd`, `resolution_evidence_type`, `resolution_evidence_reference`, `resolved_at`, `provider_generation_id`, `status`, `resolution_reason`, `updated_at` |
-| `id`, `user_id`, `reserved_usd`, `created_at`, `expires_at`, `demo_pool_date`, `demo_ip_hash`, `demo_quota_kind` | Unchanged only (`NEW IS NOT DISTINCT FROM OLD`) | Any modification |
+| `id`, `user_id`, `reserved_usd`, `created_at`, `demo_pool_date`, `demo_ip_hash`, `demo_quota_kind` | Unchanged only (`NEW IS NOT DISTINCT FROM OLD`) | Any modification |
+| `expires_at` | Unchanged for demo rows; for member rows, unchanged or strictly forward (`NEW.expires_at > OLD.expires_at`) while `OLD.status = 'active'`, `NEW.status = 'active'`, and `OLD.expires_at > NOW()` | Any change on demo rows; backward/equal `expires_at`, already-expired rows (`OLD.expires_at <= NOW()`), or non-active/terminal rows on member rows |
 | `provider_generation_id` | `NULL -> non-null` once, or unchanged | Changing or clearing an already-populated `provider_generation_id` |
 | `status` | `active -> active \| expired \| unknown_cost \| reconciled \| released`; `expired -> unknown_cost \| reconciled \| released`; `unknown_cost -> unknown_cost \| reconciled \| released` | Any backward transition (`expired -> active`, `unknown_cost -> active \| expired`, any transition out of `reconciled \| released`) |
 | `demo_dispatch_state` & `demo_dispatch_started_at` | Unchanged, or demo-only `not_dispatched -> dispatch_started` while `status` remains `active` with non-null `demo_dispatch_started_at` | Reverting `dispatch_started -> not_dispatched`, changing `demo_dispatch_started_at` independently, transitioning on non-`active` rows, or setting on member rows |
@@ -629,7 +657,7 @@ SET demo_dispatch_state = 'dispatch_started',
     updated_at = NOW()
 WHERE id = $id
   AND user_id IS NULL
-  AND status IN ('active', 'expired')
+  AND status = 'active'
   AND demo_dispatch_state = 'not_dispatched'
 RETURNING id;
 ```
@@ -639,6 +667,11 @@ Rules:
 - The marker transaction must commit successfully **before** `fetchFn` is
   called. If the update returns zero rows, or its commit outcome is
   indeterminate, the handler must not dispatch.
+- If the expiry sweep marks the reservation `expired` before the marker runs,
+  the `status = 'active'` predicate returns zero rows: the handler must **not**
+  dispatch upstream, and instead calls `finalizeDemoReservation()` to release
+  the `expired` reservation using its `not_dispatched` durable proof
+  (`reservation:<id>`).
 - The handler treats the marker result as a precondition, not advisory output.
   There is no "best effort" path that dispatches without a successful marker.
 - The marker acquires only the reservation row. It never acquires the pool or
@@ -1249,12 +1282,25 @@ The following cases are part of the approval condition, not optional coverage:
     not silently changed by a lossy parse.
 17. Database trigger `budget_reservations_immutable_fields()` rejects prohibited
     `UPDATE`s: mutating `reserved_usd`, `user_id`, `demo_pool_date`,
-    `demo_ip_hash`, `demo_quota_kind`, `created_at`, `expires_at`, or an
-    already-populated `provider_generation_id`; invalid `status` transitions
-    (such as `expired -> active` or `unknown_cost -> active`); and any `UPDATE`
-    to a `reconciled` or `released` terminal row, including attempts to modify
-    `actual_cost_usd`, `resolution_evidence_type`,
+    `demo_ip_hash`, `demo_quota_kind`, `created_at`, `expires_at` (on demo rows),
+    or an already-populated `provider_generation_id`; invalid `status`
+    transitions (such as `expired -> active` or `unknown_cost -> active`); and
+    any `UPDATE` to a `reconciled` or `released` terminal row, including attempts
+    to modify `actual_cost_usd`, `resolution_evidence_type`,
     `resolution_evidence_reference`, or `resolved_at`.
+18. Member heartbeat (`extendUserBudgetReservation`) succeeds for strictly
+    monotonic `expires_at` extensions on unexpired `active` member rows, and the
+    trigger rejects backward/equal `expires_at` updates, already-expired rows,
+    and non-active/terminal rows.
+19. Demo dispatch marker (`markDemoDispatchStarted`) is restricted to
+    `status = 'active'`: if a reservation is marked `expired` before dispatch,
+    the marker returns zero rows, upstream dispatch does not occur, and the
+    handler releases the `expired` reservation via `not_dispatched` evidence
+    (`reservation:<id>`).
+20. Non-terminal rows (both member and demo) cannot persist `resolved_at`,
+    `resolution_evidence_type`, or `resolution_evidence_reference` (`CHECK`
+    constraint rejects premature resolution metadata on `active`, `expired`, and
+    `unknown_cost` rows).
 
 ## 11. Post-approval implementation sequence
 
@@ -1312,21 +1358,25 @@ Not started until this revision passes review:
 
 ## 13. Review note
 
-This revision retains the accepted Revision 3 architecture and closes the
-trigger-specification gap:
+This revision retains the accepted Revision 3 architecture and resolves the
+three specification conflicts from the Revision 4 review:
 
-1. Section 2.2 now includes the exact PL/pgSQL
-   `budget_reservations_immutable_fields()` trigger function and `CREATE TRIGGER`
-   definition.
-2. Section 2.2 now includes the complete permitted `OLD -> NEW` transition table,
-   explicitly protecting `id`, `user_id`, `reserved_usd`, `created_at`,
-   `expires_at`, `demo_pool_date`, `demo_ip_hash`, `demo_quota_kind`, and an
-   already-populated `provider_generation_id`, and enforcing terminal-row
-   immutability (`reconciled` and `released` reject all `UPDATE`s, including
-   `actual_cost_usd` and settlement evidence).
-3. Section 10.1 adds acceptance test #17 requiring PostgreSQL tests proving
-   prohibited updates fail alongside the existing dispatch-state transition
-   tests.
+1. **Member heartbeat (`expires_at`):** `budget_reservations_immutable_fields()`
+   now permits strictly monotonic (`NEW.expires_at > OLD.expires_at`)
+   extensions on unexpired (`OLD.expires_at > NOW()`) `active` member
+   reservations while rejecting demo `expires_at` changes and backward,
+   already-expired, or non-active/terminal extensions.
+2. **Dispatch marker vs. trigger alignment:** `markDemoDispatchStarted()` in
+   Section 3.3 is restricted to `status = 'active'`, matching the trigger. When
+   expiry wins the race, the handler does not dispatch and releases the
+   `expired` reservation using `not_dispatched` evidence (`reservation:<id>`).
+3. **Non-terminal evidence nullability:** Section 2.2 now enforces
+   `resolved_at IS NULL AND resolution_evidence_type IS NULL AND resolution_evidence_reference IS NULL`
+   on all non-terminal rows (both member and demo), while keeping terminal
+   member evidence optional.
+4. **Acceptance tests #17–#20:** Cover terminal/immutable-field trigger
+   rejections, monotonic member heartbeat vs. rejected extensions, active-only
+   dispatch marker race recovery, and non-terminal evidence nullability.
 
 No migration 0004, schema change, repository method, API change, UI change,
 Neon operation, or deployment is authorized by this revision.
