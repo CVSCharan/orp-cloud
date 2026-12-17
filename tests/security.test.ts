@@ -35,6 +35,34 @@ describe("Security primitives", () => {
     expect(JSON.stringify(messages[1].content)).toContain("[REDACTED:GITHUB_TOKEN]");
   });
 
+  it("redacts full ~520-char stateless ghs_ installation tokens (dots, hyphens, underscores) without redacting ordinary text", () => {
+    const header = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9";
+    const payload = `eyJpc3MiOiJnaXRodWIiLCJzdWIiOiJhYmNfMTIzLV94eXoifQ${"aB_1-9".repeat(55)}`;
+    const signature = `sig_${"XyZ-09_".repeat(16)}`;
+    const statelessGhs = `ghs_${header}.${payload}.${signature}`;
+    expect(statelessGhs.length).toBeGreaterThanOrEqual(480);
+
+    const { messages, redactions } = redactMessages([
+      {
+        role: "user",
+        content: `Install token ${statelessGhs} and legacy ghp_abcdefghijklmnopqrstuvwxyz123456`,
+      },
+      {
+        role: "user",
+        content: "Ordinary prose with dots.and-hyphens_and_underscores should remain intact.",
+      },
+    ]);
+
+    expect(redactions).toBe(2);
+    const first = String(messages[0].content);
+    expect(first).toBe("Install token [REDACTED:GITHUB_TOKEN] and legacy [REDACTED:GITHUB_TOKEN]");
+    expect(first).not.toContain(payload);
+    expect(first).not.toContain(signature);
+    expect(String(messages[1].content)).toBe(
+      "Ordinary prose with dots.and-hyphens_and_underscores should remain intact.",
+    );
+  });
+
   it("preserves convenient dev defaults outside production and parses ENABLE_DEV_LOGIN safely", () => {
     const devCfg = loadConfig({ NODE_ENV: "development" });
     expect(devCfg.frontendUrl).toBe("http://localhost:5173");

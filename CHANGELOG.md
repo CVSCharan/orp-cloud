@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Security
+- **Stateless `ghs_` GitHub Token Redaction (`src/security/secretGuard.ts`):** Updated `GITHUB_TOKEN` pattern to `(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9._-]{20,}` so ~520-character JWT-structured `ghs_` installation tokens (dots, underscores, hyphens) are redacted in full.
 - **Phase 1.1 — DB-Authoritative RBAC (`1137095`, `b1f958e`):** `resolveActor()` reads authoritative user roles from Postgres (`503` on DB failure); `ensureUserExists()` never overwrites existing roles; `ADMIN_EMAILS` acts as first-login bootstrap only.
 - **Phase 1.2 — Fail-Closed Token Revocation (`f463641`):** Persistent revocation lookup errors return `503` instead of failing open, and `POST /api/auth/logout` surfaces persistence failures.
 - **Phase 1.3 — Strict Production Config Validation (`dc14ee4`, `82ffe07`):** Safe boolean parsing for `ENABLE_DEV_LOGIN`; production startup rejects missing/default secrets, non-HTTPS/path/query CORS origins, and empty/loopback `DATABASE_URL` hosts.
