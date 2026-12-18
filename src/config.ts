@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeUsd6, type Usd6 } from "./api/money";
 
 const DEV_JWT_SECRET = "dev-insecure-jwt-secret-change-me-32-bytes";
 const DEV_IP_HASH_SALT = "orp-cloud-dev-ip-salt";
@@ -11,7 +12,22 @@ const ConfigSchema = z.object({
   ipHashSalt: z.string().default(DEV_IP_HASH_SALT),
   openrouterBaseUrl: z.string().default("https://openrouter.ai/api/v1"),
   demoOpenrouterApiKey: z.string().default(""),
-  demoDailyCapUsd: z.coerce.number().min(0).default(1.0),
+  demoDailyCapUsd: z
+    .preprocess(
+      (v) => (v === undefined || v === null || v === "" ? "1.000000" : String(v)),
+      z.string().transform((val, ctx) => {
+        try {
+          return normalizeUsd6(val, "DEMO_DAILY_CAP_USD");
+        } catch (err) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: err instanceof Error ? err.message : "Invalid DEMO_DAILY_CAP_USD",
+          });
+          return z.NEVER;
+        }
+      }),
+    )
+    .default("1.000000"),
   demoMaxChatsPerIp: z.coerce.number().int().min(1).default(1),
   demoMaxQueriesPerIp: z.coerce.number().int().min(1).default(1),
   turnstileSecretKey: z.string().default(""),

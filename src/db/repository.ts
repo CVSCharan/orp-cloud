@@ -581,8 +581,9 @@ export class PostgresRepository implements CloudRepository {
         .update(schema.budgetReservations)
         .set({
           status: "reconciled",
-          reservedUsd: safeActual.toFixed(6),
+          actualCostUsd: safeActual.toFixed(6),
           resolutionReason: sql`CASE WHEN ${schema.budgetReservations.status} = 'expired' THEN 'usage_reported_after_expiry' ELSE 'usage_reported' END`,
+          resolvedAt: new Date(),
           updatedAt: new Date(),
         })
         .where(
@@ -661,8 +662,9 @@ export class PostgresRepository implements CloudRepository {
         .update(schema.budgetReservations)
         .set({
           status: nextStatus,
-          ...(safeActual !== undefined ? { reservedUsd: safeActual.toFixed(6) } : {}),
+          ...(safeActual !== undefined ? { actualCostUsd: safeActual.toFixed(6) } : {}),
           resolutionReason: reason,
+          resolvedAt: new Date(),
           updatedAt: new Date(),
         })
         .where(

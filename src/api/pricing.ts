@@ -1,8 +1,20 @@
+import {
+  ceilDiv,
+  compareUsd6,
+  formatMicros,
+  MAX_USD6_MICROS,
+  MoneyValidationError,
+  normalizeUsd6,
+  parseProviderCostLiteral,
+  parseUsdToMicros,
+  type Usd6,
+} from "./money";
+
 export interface ModelPricing {
-  /** USD per 1,000,000 prompt (input) tokens. */
-  promptPer1MUsd: number;
-  /** USD per 1,000,000 completion (output) tokens. */
-  completionPer1MUsd: number;
+  /** USD per 1,000,000 prompt (input) tokens (canonical 6-decimal string). */
+  promptPer1MUsd: Usd6;
+  /** USD per 1,000,000 completion (output) tokens (canonical 6-decimal string). */
+  completionPer1MUsd: Usd6;
 }
 
 export interface PricingPolicy {
@@ -37,8 +49,8 @@ export const DEFAULT_MAX_OUTPUT_TOKENS = 4096;
  * Exceeds flagship rates such as Claude Opus 4 ($15/$75) and GPT-4o ($2.5/$10).
  */
 export const DEFAULT_MAX_CEILING_PRICING: ModelPricing = {
-  promptPer1MUsd: 30.0,
-  completionPer1MUsd: 120.0,
+  promptPer1MUsd: "30.000000",
+  completionPer1MUsd: "120.000000",
 };
 
 export const DEFAULT_PRICING_POLICY: PricingPolicy = {
@@ -48,27 +60,27 @@ export const DEFAULT_PRICING_POLICY: PricingPolicy = {
 };
 
 /**
- * Known OpenRouter model rates (USD per 1M tokens).
+ * Known OpenRouter model rates (USD per 1M tokens, exact decimal strings).
  */
 export const MODEL_PRICING_CATALOG: Readonly<Record<string, ModelPricing>> = {
-  "openai/gpt-4o-mini": { promptPer1MUsd: 0.15, completionPer1MUsd: 0.6 },
-  "openai/gpt-4o": { promptPer1MUsd: 2.5, completionPer1MUsd: 10.0 },
-  "openai/gpt-4.1-mini": { promptPer1MUsd: 0.4, completionPer1MUsd: 1.6 },
-  "openai/gpt-4.1": { promptPer1MUsd: 2.0, completionPer1MUsd: 8.0 },
-  "openai/o3-mini": { promptPer1MUsd: 1.1, completionPer1MUsd: 4.4 },
-  "anthropic/claude-3-haiku": { promptPer1MUsd: 0.25, completionPer1MUsd: 1.25 },
-  "anthropic/claude-3.5-haiku": { promptPer1MUsd: 0.8, completionPer1MUsd: 4.0 },
-  "anthropic/claude-3.5-sonnet": { promptPer1MUsd: 3.0, completionPer1MUsd: 15.0 },
-  "anthropic/claude-3.7-sonnet": { promptPer1MUsd: 3.0, completionPer1MUsd: 15.0 },
-  "anthropic/claude-sonnet-4": { promptPer1MUsd: 3.0, completionPer1MUsd: 15.0 },
-  "anthropic/claude-opus-4": { promptPer1MUsd: 15.0, completionPer1MUsd: 75.0 },
-  "google/gemini-2.0-flash-001": { promptPer1MUsd: 0.1, completionPer1MUsd: 0.4 },
-  "google/gemini-2.5-flash": { promptPer1MUsd: 0.15, completionPer1MUsd: 0.6 },
-  "google/gemini-2.5-pro": { promptPer1MUsd: 1.25, completionPer1MUsd: 10.0 },
-  "deepseek/deepseek-chat": { promptPer1MUsd: 0.27, completionPer1MUsd: 1.1 },
-  "deepseek/deepseek-r1": { promptPer1MUsd: 0.55, completionPer1MUsd: 2.19 },
-  "meta-llama/llama-3.3-70b-instruct": { promptPer1MUsd: 0.12, completionPer1MUsd: 0.3 },
-  "qwen/qwen-2.5-72b-instruct": { promptPer1MUsd: 0.35, completionPer1MUsd: 0.4 },
+  "openai/gpt-4o-mini": { promptPer1MUsd: "0.150000", completionPer1MUsd: "0.600000" },
+  "openai/gpt-4o": { promptPer1MUsd: "2.500000", completionPer1MUsd: "10.000000" },
+  "openai/gpt-4.1-mini": { promptPer1MUsd: "0.400000", completionPer1MUsd: "1.600000" },
+  "openai/gpt-4.1": { promptPer1MUsd: "2.000000", completionPer1MUsd: "8.000000" },
+  "openai/o3-mini": { promptPer1MUsd: "1.100000", completionPer1MUsd: "4.400000" },
+  "anthropic/claude-3-haiku": { promptPer1MUsd: "0.250000", completionPer1MUsd: "1.250000" },
+  "anthropic/claude-3.5-haiku": { promptPer1MUsd: "0.800000", completionPer1MUsd: "4.000000" },
+  "anthropic/claude-3.5-sonnet": { promptPer1MUsd: "3.000000", completionPer1MUsd: "15.000000" },
+  "anthropic/claude-3.7-sonnet": { promptPer1MUsd: "3.000000", completionPer1MUsd: "15.000000" },
+  "anthropic/claude-sonnet-4": { promptPer1MUsd: "3.000000", completionPer1MUsd: "15.000000" },
+  "anthropic/claude-opus-4": { promptPer1MUsd: "15.000000", completionPer1MUsd: "75.000000" },
+  "google/gemini-2.0-flash-001": { promptPer1MUsd: "0.100000", completionPer1MUsd: "0.400000" },
+  "google/gemini-2.5-flash": { promptPer1MUsd: "0.150000", completionPer1MUsd: "0.600000" },
+  "google/gemini-2.5-pro": { promptPer1MUsd: "1.250000", completionPer1MUsd: "10.000000" },
+  "deepseek/deepseek-chat": { promptPer1MUsd: "0.270000", completionPer1MUsd: "1.100000" },
+  "deepseek/deepseek-r1": { promptPer1MUsd: "0.550000", completionPer1MUsd: "2.190000" },
+  "meta-llama/llama-3.3-70b-instruct": { promptPer1MUsd: "0.120000", completionPer1MUsd: "0.300000" },
+  "qwen/qwen-2.5-72b-instruct": { promptPer1MUsd: "0.350000", completionPer1MUsd: "0.400000" },
 };
 
 export class PricingPolicyError extends Error {
@@ -106,15 +118,18 @@ export function resolveCandidateModels(opts: {
 }
 
 function assertValidPricing(pricing: ModelPricing, label: string): ModelPricing {
-  if (
-    !Number.isFinite(pricing.promptPer1MUsd) ||
-    pricing.promptPer1MUsd < 0 ||
-    !Number.isFinite(pricing.completionPer1MUsd) ||
-    pricing.completionPer1MUsd < 0
-  ) {
-    throw new PricingPolicyError(`Invalid pricing configuration for ${label}.`);
+  try {
+    return {
+      promptPer1MUsd: normalizeUsd6(pricing.promptPer1MUsd, `${label}.promptPer1MUsd`),
+      completionPer1MUsd: normalizeUsd6(pricing.completionPer1MUsd, `${label}.completionPer1MUsd`),
+    };
+  } catch (err) {
+    throw new PricingPolicyError(
+      err instanceof MoneyValidationError
+        ? `Invalid pricing configuration for ${label}: ${err.message}`
+        : `Invalid pricing configuration for ${label}.`,
+    );
   }
-  return pricing;
 }
 
 export function getApprovedAutoRouterModels(
@@ -126,8 +141,8 @@ export function getApprovedAutoRouterModels(
     .filter(([, p]) => {
       const valid = assertValidPricing(p, "catalog");
       return (
-        valid.promptPer1MUsd <= ceiling.promptPer1MUsd &&
-        valid.completionPer1MUsd <= ceiling.completionPer1MUsd
+        compareUsd6(valid.promptPer1MUsd, ceiling.promptPer1MUsd) <= 0 &&
+        compareUsd6(valid.completionPer1MUsd, ceiling.completionPer1MUsd) <= 0
       );
     })
     .map(([modelId]) => modelId);
@@ -141,7 +156,7 @@ export function resolveModelPricing(
   const ceiling = assertValidPricing(policy.maxCeilingPricing, "maxCeilingPricing");
 
   if (isFreeModel(modelId)) {
-    return { pricing: { promptPer1MUsd: 0, completionPer1MUsd: 0 }, source: "free" };
+    return { pricing: { promptPer1MUsd: "0.000000", completionPer1MUsd: "0.000000" }, source: "free" };
   }
 
   if (modelId === "openrouter/auto") {
@@ -156,12 +171,14 @@ export function resolveModelPricing(
         "No catalogued models satisfy the configured pricing ceiling for 'openrouter/auto'.",
       );
     }
-    let worstPrompt = 0;
-    let worstCompletion = 0;
+    let worstPrompt: Usd6 = "0.000000";
+    let worstCompletion: Usd6 = "0.000000";
     for (const id of allowedModels) {
-      const p = catalog[id];
-      if (p.promptPer1MUsd > worstPrompt) worstPrompt = p.promptPer1MUsd;
-      if (p.completionPer1MUsd > worstCompletion) worstCompletion = p.completionPer1MUsd;
+      const p = assertValidPricing(catalog[id], id);
+      if (compareUsd6(p.promptPer1MUsd, worstPrompt) > 0) worstPrompt = p.promptPer1MUsd;
+      if (compareUsd6(p.completionPer1MUsd, worstCompletion) > 0) {
+        worstCompletion = p.completionPer1MUsd;
+      }
     }
     return {
       pricing: { promptPer1MUsd: worstPrompt, completionPer1MUsd: worstCompletion },
@@ -174,8 +191,8 @@ export function resolveModelPricing(
   if (entry) {
     const valid = assertValidPricing(entry, modelId);
     if (
-      valid.promptPer1MUsd > ceiling.promptPer1MUsd ||
-      valid.completionPer1MUsd > ceiling.completionPer1MUsd
+      compareUsd6(valid.promptPer1MUsd, ceiling.promptPer1MUsd) > 0 ||
+      compareUsd6(valid.completionPer1MUsd, ceiling.completionPer1MUsd) > 0
     ) {
       throw new PricingPolicyError(
         `Model '${modelId}' exceeds the configured maximum pricing ceiling ($${ceiling.promptPer1MUsd}/$${ceiling.completionPer1MUsd} per 1M tokens).`,
@@ -210,14 +227,14 @@ export function estimateInputTokensConservative(
 }
 
 export interface CostEstimateResult {
-  estimatedUsd: number;
+  estimatedUsd: Usd6;
   estimatedInputTokens: number;
   maxOutputTokens: number;
   candidateModels: string[];
   usedCeilingPricing: boolean;
   anyPaidModel: boolean;
-  maxPromptPer1MUsd: number;
-  maxCompletionPer1MUsd: number;
+  maxPromptPer1MUsd: Usd6;
+  maxCompletionPer1MUsd: Usd6;
   autoRouterAllowedModels: string[] | null;
 }
 
@@ -246,14 +263,17 @@ export function estimateRequestCostUsd(opts: {
     ? Math.min(opts.maxTokens ?? 512, 512)
     : (opts.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS);
 
-  if (!Number.isFinite(maxOutputTokens) || maxOutputTokens < 0) {
+  if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 0) {
     throw new PricingPolicyError("Invalid max_tokens for budget estimation.");
   }
 
   const estimatedInputTokens = estimateInputTokensConservative(opts.messages);
-  let maxCostUsd = 0;
-  let maxPromptPer1MUsd = 0;
-  let maxCompletionPer1MUsd = 0;
+  const inputTokensBig = BigInt(estimatedInputTokens);
+  const outputTokensBig = BigInt(maxOutputTokens);
+
+  let maxCostMicros = 0n;
+  let maxPromptPer1MUsd: Usd6 = "0.000000";
+  let maxCompletionPer1MUsd: Usd6 = "0.000000";
   let usedCeilingPricing = false;
   let anyPaidModel = false;
   let autoRouterAllowedModels: string[] | null = null;
@@ -267,36 +287,31 @@ export function estimateRequestCostUsd(opts: {
     if (allowedModels) {
       autoRouterAllowedModels = allowedModels;
     }
-    if (pricing.promptPer1MUsd > maxPromptPer1MUsd) {
+    if (compareUsd6(pricing.promptPer1MUsd, maxPromptPer1MUsd) > 0) {
       maxPromptPer1MUsd = pricing.promptPer1MUsd;
     }
-    if (pricing.completionPer1MUsd > maxCompletionPer1MUsd) {
+    if (compareUsd6(pricing.completionPer1MUsd, maxCompletionPer1MUsd) > 0) {
       maxCompletionPer1MUsd = pricing.completionPer1MUsd;
     }
-    const candidateCost =
-      (estimatedInputTokens * pricing.promptPer1MUsd +
-        maxOutputTokens * pricing.completionPer1MUsd) /
-      1_000_000;
-    if (!Number.isFinite(candidateCost) || candidateCost < 0) {
-      throw new PricingPolicyError(`Invalid computed cost for model ${candidate}.`);
+
+    const promptMicrosPer1M = parseUsdToMicros(pricing.promptPer1MUsd);
+    const completionMicrosPer1M = parseUsdToMicros(pricing.completionPer1MUsd);
+    const numerator = inputTokensBig * promptMicrosPer1M + outputTokensBig * completionMicrosPer1M;
+    const candidateMicros = ceilDiv(numerator, 1_000_000n);
+    if (candidateMicros > MAX_USD6_MICROS) {
+      throw new PricingPolicyError(`Computed cost for model ${candidate} exceeds NUMERIC(12,6) range.`);
     }
-    if (candidateCost > maxCostUsd) {
-      maxCostUsd = candidateCost;
+    if (candidateMicros > maxCostMicros) {
+      maxCostMicros = candidateMicros;
     }
   }
 
-  // Round up to 6 decimal places (micro-dollars) so truncation never under-reserves.
-  let estimatedUsd = Math.ceil(maxCostUsd * 1_000_000) / 1_000_000;
-  if (anyPaidModel && estimatedUsd <= 0) {
-    estimatedUsd = 0.000001;
-  }
-
-  if (!Number.isFinite(estimatedUsd) || estimatedUsd < 0) {
-    throw new PricingPolicyError("Computed reservation estimate is invalid.");
+  if (anyPaidModel && maxCostMicros <= 0n) {
+    maxCostMicros = 1n;
   }
 
   return {
-    estimatedUsd,
+    estimatedUsd: formatMicros(maxCostMicros),
     estimatedInputTokens,
     maxOutputTokens,
     candidateModels,
@@ -352,6 +367,42 @@ export function parseUsageMetrics(
     completionTokens,
     cachedTokens,
     hasExplicitCost,
+    costUsd,
+  };
+}
+
+export interface ExactUsageMetrics {
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  hasExplicitCost: boolean;
+  costUsd: Usd6 | null;
+}
+
+/**
+ * Parse usage metrics with lossless raw-JSON `usage.cost` extraction.
+ * Preserves the raw JSON numeric literal before any `JSON.parse` number conversion.
+ */
+export function parseUsageMetricsExact(
+  usage:
+    | {
+        prompt_tokens?: unknown;
+        completion_tokens?: unknown;
+        prompt_tokens_details?: { cached_tokens?: unknown };
+      }
+    | undefined,
+  rawCostLiteral: string | null,
+): ExactUsageMetrics {
+  const promptTokens = toNonNegativeInt(usage?.prompt_tokens, 0);
+  const completionTokens = toNonNegativeInt(usage?.completion_tokens, 0);
+  const cachedTokens = toNonNegativeInt(usage?.prompt_tokens_details?.cached_tokens, 0);
+  const costUsd = parseProviderCostLiteral(rawCostLiteral);
+
+  return {
+    promptTokens,
+    completionTokens,
+    cachedTokens,
+    hasExplicitCost: costUsd !== null,
     costUsd,
   };
 }

@@ -1984,7 +1984,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
       repo,
       budgetOptions: {
         pricingPolicy: {
-          maxCeilingPricing: { promptPer1MUsd: 5.0, completionPer1MUsd: 20.0 },
+          maxCeilingPricing: { promptPer1MUsd: "5.000000", completionPer1MUsd: "20.000000" },
           allowUncataloguedModels: false,
         },
       },
@@ -2031,7 +2031,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
       repo,
       budgetOptions: {
         pricingCatalog: {
-          "openai/gpt-4o-mini": { promptPer1MUsd: 10.0, completionPer1MUsd: 20.0 },
+          "openai/gpt-4o-mini": { promptPer1MUsd: "10.000000", completionPer1MUsd: "20.000000" },
         },
       },
       fetchImpl: (async () =>
@@ -2206,7 +2206,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
       repo,
       budgetOptions: {
         pricingPolicy: {
-          maxCeilingPricing: { promptPer1MUsd: 10.0, completionPer1MUsd: 40.0 },
+          maxCeilingPricing: { promptPer1MUsd: "10.000000", completionPer1MUsd: "40.000000" },
           allowMetaRouter: true,
         },
       },

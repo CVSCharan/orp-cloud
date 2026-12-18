@@ -530,7 +530,7 @@ export function createApp(deps: {
       }
       const reservation = await repo.reserveUserBudget(
         memberUserId,
-        estimate.estimatedUsd,
+        Number(estimate.estimatedUsd),
         reservationTtlMs,
       );
       if (!reservation.allowed) {
@@ -549,7 +549,7 @@ export function createApp(deps: {
       if (!config.demoOpenrouterApiKey) {
         return c.json({ detail: "Demo pool key is not configured on this server." }, 503);
       }
-      if ((await repo.getDemoDailySpendUsd()) >= config.demoDailyCapUsd) {
+      if ((await repo.getDemoDailySpendUsd()) >= Number(config.demoDailyCapUsd)) {
         return c.json(
           { detail: "Global daily demo budget exhausted. Sign in with BYOK to continue." },
           429,
@@ -690,8 +690,8 @@ export function createApp(deps: {
     if (!demoQuotaReserved && requestEstimate.anyPaidModel) {
       upstreamBody.provider = {
         max_price: {
-          prompt: requestEstimate.maxPromptPer1MUsd,
-          completion: requestEstimate.maxCompletionPer1MUsd,
+          prompt: Number(requestEstimate.maxPromptPer1MUsd),
+          completion: Number(requestEstimate.maxCompletionPer1MUsd),
         },
       };
       if (requestEstimate.autoRouterAllowedModels?.length) {
@@ -1061,7 +1061,7 @@ export function createApp(deps: {
       queries_used: Math.max(ipQuota?.queryCount ?? 0, devQuota?.queryCount ?? 0),
       queries_max: config.demoMaxQueriesPerIp,
       daily_demo_spend_usd: Number(dailySpend.toFixed(6)),
-      daily_demo_cap_usd: config.demoDailyCapUsd,
+      daily_demo_cap_usd: Number(config.demoDailyCapUsd),
     });
   });
 
@@ -1082,7 +1082,7 @@ export function createApp(deps: {
     ]);
     return c.json({
       demo_daily_spend_usd: Number(demoDailySpendUsd.toFixed(6)),
-      demo_daily_cap_usd: config.demoDailyCapUsd,
+      demo_daily_cap_usd: Number(config.demoDailyCapUsd),
       demo_quotas: demoQuotas.map((q) => ({
         ip_hash: q.ipHash,
         chat_count: q.chatCount,

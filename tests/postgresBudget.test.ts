@@ -102,13 +102,14 @@ describe.skipIf(!canRunPg)("PostgreSQL budget reservations, concurrency, and RLS
       END $$;
     `);
 
-    // Apply all Drizzle migrations in order (0000 -> 0003)
+    // Apply all Drizzle migrations in order (0000 -> 0004)
     const drizzleDir = resolve(import.meta.dir, "../drizzle");
     for (const file of [
       "0000_initial.sql",
       "0001_revoked_tokens.sql",
       "0002_force_rls.sql",
       "0003_budget_reservations.sql",
+      "0004_demo_daily_pool.sql",
     ]) {
       const sqlText = readFileSync(join(drizzleDir, file), "utf-8");
       await adminPool.query(sqlText);
@@ -180,6 +181,19 @@ describe.skipIf(!canRunPg)("PostgreSQL budget reservations, concurrency, and RLS
       status: "ok",
     });
     await repo.reconcileUserBudget(userA, firstId, 0.005);
+    // Original estimate (reserved_usd) must remain immutable while actual_cost_usd records settlement
+    const reconciledRow = await adminPool.query<{
+      reserved_usd: string;
+      actual_cost_usd: string | null;
+      status: string;
+    }>("SELECT reserved_usd::text, actual_cost_usd::text, status FROM budget_reservations WHERE id = $1", [
+      firstId,
+    ]);
+    expect(reconciledRow.rows[0]).toEqual({
+      reserved_usd: "0.020000",
+      actual_cost_usd: "0.005000",
+      status: "reconciled",
+    });
     // Duplicate reconcile/release on already reconciled row must be idempotent no-op
     await repo.releaseUserBudget(userA, firstId, "duplicate_noop");
     const third = await repo.reserveUserBudget(userA, 0.02);
@@ -268,6 +282,18 @@ describe.skipIf(!canRunPg)("PostgreSQL budget reservations, concurrency, and RLS
     // Trigger expiry transition via reserveUserBudget
     await repo.reserveUserBudget(userB, 0.005);
     await repo.reconcileUserBudget(userB, expRes.reservationId!, 0.003);
+    const expReconciledRow = await adminPool.query<{
+      reserved_usd: string;
+      actual_cost_usd: string | null;
+      status: string;
+    }>("SELECT reserved_usd::text, actual_cost_usd::text, status FROM budget_reservations WHERE id = $1", [
+      expRes.reservationId!,
+    ]);
+    expect(expReconciledRow.rows[0]).toEqual({
+      reserved_usd: "0.010000",
+      actual_cost_usd: "0.003000",
+      status: "reconciled",
+    });
     const metricsBAfter = await repo.getBudgetReservationMetrics(userB);
     expect(metricsBAfter.expired).toBe(0);
     expect(metricsBAfter.reconciled).toBe(1);
