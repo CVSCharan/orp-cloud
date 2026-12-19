@@ -871,65 +871,62 @@ export function App() {
       >
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <a href="#top" className="group flex items-center gap-2.5">
-            <OrpLogo className="h-8 w-8 transition-transform duration-200 group-hover:scale-105" />
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-tight text-zinc-900 transition-colors group-hover:text-emerald-600 dark:text-zinc-100 dark:group-hover:text-emerald-400">
-                ORP Cloud
-              </span>
-              <span className="hidden rounded border border-emerald-600/25 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:border-emerald-500/30 dark:text-emerald-300 sm:inline-block">
-                BYOK &amp; Runner
-              </span>
-            </div>
+            <OrpLogo className="h-7 w-7 transition-transform duration-200 group-hover:scale-105" />
+            <span className="text-sm font-semibold tracking-tight text-zinc-900 transition-colors group-hover:text-emerald-600 dark:text-zinc-100 dark:group-hover:text-emerald-400">
+              ORP Cloud
+            </span>
           </a>
 
           {!authMe?.authenticated && (
             <nav
               aria-label="Primary navigation"
-              className="hidden items-center gap-1 rounded-full border border-zinc-200/80 bg-zinc-100/70 p-1 text-xs font-medium dark:border-zinc-800/80 dark:bg-zinc-900/60 md:flex"
+              className="hidden items-center gap-6 text-[13px] font-medium md:flex"
             >
               {[
                 { id: "capabilities", label: "Capabilities" },
                 { id: "architecture", label: "Architecture" },
                 { id: "live-demo", label: "Live Demo" },
                 { id: "deploy", label: "Deploy" },
+                { id: "faq", label: "FAQ" },
               ].map((item) => {
                 const isActive = activeSection === item.id;
                 return (
                   <a
                     key={item.id}
                     href={`#${item.id}`}
-                    className={`relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 transition-all duration-200 ${
+                    className={`relative py-1 transition-colors duration-150 ${
                       isActive
-                        ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-100"
-                        : "text-zinc-600 hover:bg-white/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
+                        ? "text-zinc-950 dark:text-white"
+                        : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
                     }`}
                   >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full bg-emerald-500 transition-all duration-200 ${
-                        isActive ? "scale-100 opacity-100" : "w-0 scale-0 opacity-0"
-                      }`}
-                    />
                     {item.label}
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 -bottom-0.5 h-px bg-emerald-500"
+                      />
+                    )}
                   </a>
                 );
               })}
             </nav>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
               aria-label="Toggle theme"
               title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-700 transition-all duration-200 hover:scale-105 hover:bg-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 transition-colors duration-150 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
             >
-              {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             {!authMe?.authenticated && (
               <a
                 href="#live-demo"
-                className="hidden h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 shadow-xs transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:shadow-none dark:hover:border-zinc-700 dark:hover:bg-zinc-800 sm:inline-flex"
+                className="hidden px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white sm:inline-flex"
               >
                 Try Demo
               </a>
@@ -937,7 +934,7 @@ export function App() {
             {providers.github_enabled && !authMe?.authenticated && (
               <a
                 href={`${API_BASE}/api/auth/github`}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 text-xs font-medium text-white transition hover:bg-emerald-500 sm:px-3"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-500 active:scale-[0.98] dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400"
               >
                 <span className="sm:hidden">Sign in</span>
                 <span className="hidden sm:inline">Sign in with GitHub</span>
