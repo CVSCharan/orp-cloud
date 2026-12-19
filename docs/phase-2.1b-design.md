@@ -2,12 +2,15 @@
 
 ## Design Revision 5 — P0/P1 Corrections (Trigger, Heartbeat & Evidence Alignment)
 
-> **Status:** `DESIGN ONLY — REVISION 5 SUBMITTED, AWAITING PRINCIPAL RE-REVIEW`
+> **Status:** `IMPLEMENTED & MERGED ON main (2222fa8) — Revision 5 Design Baseline`
 >
-> **Implementation remains on hold.** This document does not authorize
-> `drizzle/0004_demo_daily_pool.sql`, Drizzle schema changes, repository or API
-> changes, UI implementation, Neon migrations, Render deployment, or merge to
-> `main`. The only change accompanying this revision is documentation.
+> Revision 5 (`a531d5d`) was approved and implemented across Stages 1–4
+> (`d767052`..`691bb16`), merged to `main` at `2222fa8` with `ORP Cloud CI`
+> [`50513781297`](https://github.com/CVSCharan/orp-cloud/actions/runs/50513781297)
+> 3/3 green, and `0003_budget_reservations.sql` + `0004_demo_daily_pool.sql`
+> verified and applied on Neon (`orp_app` `NOSUPERUSER NOBYPASSRLS`). Set
+> `TRUSTED_PROXY_HOPS=1` (or `2` behind Cloudflare) in Render before enabling
+> production demo traffic.
 
 This revision retains the architecture accepted in Revision 3 and resolves the
 three specification conflicts identified in the Revision 4 review:

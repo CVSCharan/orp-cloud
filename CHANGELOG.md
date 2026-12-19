@@ -6,7 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [Unreleased]
+## [0.2.1] - 2026-12-19
+
+*(Merged to `main` at `2222fa8`; post-merge `ORP Cloud CI` run [`50513781297`](https://github.com/CVSCharan/orp-cloud/actions/runs/50513781297) 3/3 green; Neon migrations `0003` & `0004` applied.)*
+
+### Phase 2.1b, 2.4 & Homepage Polish
+- **Phase 2.1b — Atomic Global Demo Daily Cap (`d767052`, `67430fe`, `fa3a6f4`, `2222fa8`):** Implemented [docs/phase-2.1b-design.md](./docs/phase-2.1b-design.md) Revision 5 (`a531d5d`): `drizzle/0004_demo_daily_pool.sql` (`demo_daily_pool`, `budget_reservations` columns, constraints, `idx_budget_reservations_provider_generation`, `budget_reservations_immutable_fields()` trigger, and `app.demo_pool_access` RLS), exact decimal `Usd6` helpers + lossless raw-JSON `usage.cost` extraction (`src/api/money.ts`), atomic `reserveDemoAdmission()`, committed `markDemoDispatchStarted()`, evidence-based `finalizeDemoReservation()`, worker `runDemoPoolMaintenance()` expiry sweep, and IP-only demo quota / pool exposure UI.
+- **Phase 2.4 — Trusted-Proxy Client IP Resolution (`691bb16`):** Added `TRUSTED_PROXY_HOPS` and `TRUSTED_PROXY_IPS` config (`src/config.ts`), right-to-left `resolveClientIp()` (`src/security/auth.ts`), and `server.requestIP` wiring (`src/index.ts`) so untrusted peers cannot spoof `X-Forwarded-For` to bypass IP quotas.
+- **Homepage Polish & Humanizer Copy (`01ce7b3`):** Updated `LandingSections.tsx` and `PlatformFooter.tsx` with plain-English developer copy, `py-20 sm:py-24` rhythm, 2-tab quickstart (`ORP Cloud` / `ORP Gateway`), and an accessible `#faq` accordion.
 
 ### Security
 - **Stateless `ghs_` GitHub Token Redaction (`src/security/secretGuard.ts`):** Updated `GITHUB_TOKEN` pattern to `(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9._-]{20,}` so ~520-character JWT-structured `ghs_` installation tokens (dots, underscores, hyphens) are redacted in full.
