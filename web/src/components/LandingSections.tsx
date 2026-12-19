@@ -392,21 +392,10 @@ export function LandingTopSections() {
               OpenAI-compatible endpoint across your web console, CLI, and MCP tools.
             </p>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-              {["Self-hostable", "BYOK", "Open source"].map((item) => (
-                <span
-                  key={item}
-                  className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[11px] dark:border-zinc-800 dark:bg-zinc-900/80"
-                >
-                  {item}
-                </span>
-              ))}
-            </div>
-
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <a
                 href="#live-demo"
-                className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-500"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-500 active:scale-[0.98] dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400"
               >
                 <Play className="h-4 w-4" />
                 Explore the Console
@@ -416,7 +405,7 @@ export function LandingTopSections() {
                 href="https://github.com/CVSCharan/orp-cloud"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-11 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-800 transition hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-800 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-700/80 dark:bg-zinc-900/80 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-900"
               >
                 View on GitHub
                 <ExternalLink className="h-4 w-4" />
@@ -764,7 +753,7 @@ export function LandingBottomSections() {
                   href="https://github.com/CVSCharan/orp-cloud#readme"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white transition hover:bg-emerald-500 sm:text-sm"
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-emerald-600 px-5 text-xs font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-500 active:scale-[0.98] dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400 sm:text-sm"
                 >
                   <BookOpen className="h-4 w-4" />
                   Read Quickstart
@@ -773,7 +762,7 @@ export function LandingBottomSections() {
                   href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 transition hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 sm:text-sm"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-700/80 dark:bg-zinc-900/80 dark:text-zinc-200 dark:hover:border-zinc-600 sm:text-sm"
                 >
                   Security Policy
                 </a>
@@ -781,7 +770,7 @@ export function LandingBottomSections() {
                   href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 transition hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 sm:text-sm"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-700/80 dark:bg-zinc-900/80 dark:text-zinc-200 dark:hover:border-zinc-600 sm:text-sm"
                 >
                   Contributing
                 </a>
