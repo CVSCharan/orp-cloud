@@ -16,6 +16,7 @@ function makeConfig() {
     DEMO_DAILY_CAP_USD: "1.0",
     DEMO_MAX_CHATS_PER_IP: "1",
     DEMO_MAX_QUERIES_PER_IP: "1",
+    TRUSTED_PROXY_HOPS: "1",
   });
 }
 
@@ -634,6 +635,41 @@ describe("ORP Cloud Control Plane & Worker", () => {
       }),
     });
     expect(q2.status).toBe(429);
+
+    // Direct client with forged rotating X-Forwarded-For (TRUSTED_PROXY_HOPS=0) cannot bypass IP quota
+    const directRepo = new InMemoryRepository();
+    const directApp = createApp({
+      repo: directRepo,
+      config: loadConfig({
+        JWT_SECRET: "test-jwt-secret-with-at-least-32-bytes",
+        ORP_MASTER_KEY: randomBytes(32).toString("base64url"),
+        IP_HASH_SALT: "test-salt",
+        DEMO_OPENROUTER_API_KEY: "sk-or-v1-demopoolkey1234567890",
+        TRUSTED_PROXY_HOPS: "0",
+      }),
+      getPeerIp: () => "198.51.100.77",
+      fetchImpl: makeMockFetch([]),
+    });
+    const d1 = await directApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "1.1.1.1" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "First" }],
+      }),
+    });
+    expect(d1.status).toBe(200);
+    const d2 = await directApp.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Forwarded-For": "2.2.2.2" },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        kind: "query",
+        messages: [{ role: "user", content: "Spoofed XFF bypass" }],
+      }),
+    });
+    expect(d2.status).toBe(429);
   });
 
   it("serves branded API landing at /, OpenAPI 3.1 at /openapi.json, and Scalar UI at /docs", async () => {

@@ -146,7 +146,7 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
       await expect(
         page.getByRole("heading", {
           level: 1,
-          name: /One control plane for your AI models, keys, and usage/i,
+          name: /One control plane for your AI keys, routes, and spend/i,
         }),
       ).toBeVisible();
       await expect(page.getByRole("link", { name: /Explore the Console/i })).toBeVisible();

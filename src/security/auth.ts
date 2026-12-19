@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import { jwtVerify, SignJWT } from "jose";
 import type { RoleType } from "../db/repository";
 
@@ -91,9 +92,80 @@ export interface AuthenticatedActor {
   isAuthenticated: boolean;
 }
 
-export function hashClientIp(headers: Headers, salt: string, fallbackIp = "unknown"): string {
-  const forwarded = headers.get("x-forwarded-for") ?? "";
-  const clientIp = forwarded.split(",")[0]?.trim() || fallbackIp;
+function normalizeIpAddress(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let candidate = raw.trim();
+  if (!candidate) return null;
+  // Strip bracketed IPv6 with optional port: [::1]:1234 -> ::1
+  if (candidate.startsWith("[")) {
+    const closeIdx = candidate.indexOf("]");
+    if (closeIdx === -1) return null;
+    candidate = candidate.slice(1, closeIdx);
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(candidate)) {
+    // Strip IPv4:port
+    candidate = candidate.slice(0, candidate.lastIndexOf(":"));
+  }
+  if (candidate.toLowerCase().startsWith("::ffff:")) {
+    const mapped = candidate.slice(7);
+    if (isIP(mapped) === 4) {
+      candidate = mapped;
+    }
+  }
+  return isIP(candidate) !== 0 ? candidate.toLowerCase() : null;
+}
+
+export interface ClientIpOptions {
+  peerIp?: string | null;
+  trustedProxyHops?: number;
+  trustedProxyIps?: readonly string[];
+  fallbackIp?: string;
+}
+
+/**
+ * Resolve the client IP address using verified peer IP and configured trusted
+ * proxy hops (right-to-left). Untrusted peers or malformed headers never allow
+ * a client to choose its own quota identity via X-Forwarded-For.
+ */
+export function resolveClientIp(headers: Headers, opts: ClientIpOptions = {}): string {
+  const peerIp = normalizeIpAddress(opts.peerIp);
+  const hops = Math.max(0, Math.floor(opts.trustedProxyHops ?? 0));
+  const trustedIps = opts.trustedProxyIps ?? [];
+  const fallback = opts.fallbackIp ?? "unknown";
+
+  const peerIsTrusted =
+    hops > 0 &&
+    (trustedIps.length === 0 ||
+      (peerIp !== null && trustedIps.some((t) => normalizeIpAddress(t) === peerIp)));
+
+  if (peerIp !== null && !peerIsTrusted) {
+    return peerIp;
+  }
+
+  if (hops > 0 && (peerIp === null || peerIsTrusted)) {
+    const rawXff = headers.get("x-forwarded-for") ?? "";
+    const parts = rawXff
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= hops) {
+      const target = normalizeIpAddress(parts[parts.length - hops]);
+      if (target !== null) {
+        return target;
+      }
+    }
+  }
+
+  return peerIp ?? fallback;
+}
+
+export function hashClientIp(
+  headers: Headers,
+  salt: string,
+  optsOrFallback: ClientIpOptions | string = "unknown",
+): string {
+  const opts: ClientIpOptions =
+    typeof optsOrFallback === "string" ? { fallbackIp: optsOrFallback } : optsOrFallback;
+  const clientIp = resolveClientIp(headers, opts);
   return createHash("sha256").update(`${salt}:${clientIp}`, "utf8").digest("hex");
 }
 
@@ -125,11 +197,18 @@ export async function resolveActor(
   opts: {
     jwtSecret: string;
     ipHashSalt: string;
+    peerIp?: string | null;
+    trustedProxyHops?: number;
+    trustedProxyIps?: readonly string[];
     isRevoked?: (tokenKey: string) => Promise<boolean>;
     resolveUserRole?: (userId: string, jwtRole: RoleType) => Promise<RoleType>;
   },
 ): Promise<AuthenticatedActor> {
-  const ipHash = hashClientIp(headers, opts.ipHashSalt);
+  const ipHash = hashClientIp(headers, opts.ipHashSalt, {
+    peerIp: opts.peerIp,
+    trustedProxyHops: opts.trustedProxyHops,
+    trustedProxyIps: opts.trustedProxyIps,
+  });
   const deviceHash = hashDeviceId(headers, opts.ipHashSalt);
   const authHeader = headers.get("authorization") ?? "";
   if (!authHeader) {

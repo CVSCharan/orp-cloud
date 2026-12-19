@@ -42,6 +42,8 @@ const ConfigSchema = z.object({
     )
     .default(false),
   corsOrigins: z.string().default("http://localhost:5173,https://orp-cloud.vercel.app"),
+  trustedProxyHops: z.coerce.number().int().min(0).max(10).default(0),
+  trustedProxyIps: z.string().default(""),
   alertWebhookUrl: z.string().default(""),
   port: z.coerce.number().int().min(1).max(65535).default(8080),
 });
@@ -49,6 +51,7 @@ const ConfigSchema = z.object({
 export type AppConfig = z.infer<typeof ConfigSchema> & {
   corsOriginList: string[];
   adminEmailList: string[];
+  trustedProxyIpList: string[];
 };
 
 function isLocalOrLoopbackHost(hostname: string): boolean {
@@ -194,6 +197,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminEmails: env.ADMIN_EMAILS,
     enableDevLogin: env.ENABLE_DEV_LOGIN,
     corsOrigins: env.CORS_ORIGINS,
+    trustedProxyHops: env.TRUSTED_PROXY_HOPS,
+    trustedProxyIps: env.TRUSTED_PROXY_IPS,
     alertWebhookUrl: env.ORP_ALERT_WEBHOOK_URL,
     port: env.PORT,
   });
@@ -207,6 +212,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminEmailList: parsed.adminEmails
       .split(",")
       .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    trustedProxyIpList: parsed.trustedProxyIps
+      .split(",")
+      .map((s) => s.trim())
       .filter(Boolean),
   };
 

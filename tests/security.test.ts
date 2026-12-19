@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { randomBytes } from "node:crypto";
 import { loadConfig } from "../src/config";
+import { hashClientIp, resolveClientIp } from "../src/security/auth";
 import { decryptApiKey, encryptApiKey, maskKeyPrefix } from "../src/security/crypto";
 import { redactMessages } from "../src/security/secretGuard";
 
@@ -179,5 +180,67 @@ describe("Security primitives", () => {
     expect(() => loadConfig({ ...validProdEnv, ENABLE_DEV_LOGIN: "true" })).toThrow(
       /ENABLE_DEV_LOGIN/,
     );
+  });
+
+  it("Acceptance #12: resolves client IP safely across direct, 1-hop Render, multi-hop CDN+Render, and malformed headers", () => {
+    // 1. Direct connection (trustedProxyHops = 0): ignores forged X-Forwarded-For and uses peerIp
+    expect(
+      resolveClientIp(new Headers({ "x-forwarded-for": "9.9.9.9" }), {
+        peerIp: "198.51.100.42",
+        trustedProxyHops: 0,
+      }),
+    ).toBe("198.51.100.42");
+
+    // 2. Untrusted peer sending forged XFF even when trustedProxyHops = 1 and trustedProxyIps is configured
+    expect(
+      resolveClientIp(new Headers({ "x-forwarded-for": "9.9.9.9" }), {
+        peerIp: "198.51.100.99",
+        trustedProxyHops: 1,
+        trustedProxyIps: ["10.0.0.1"],
+      }),
+    ).toBe("198.51.100.99");
+
+    // 3. 1 trusted proxy hop (Render): client spoofs 9.9.9.9, Render appends real IP 198.51.100.42
+    expect(
+      resolveClientIp(new Headers({ "x-forwarded-for": "9.9.9.9, 198.51.100.42" }), {
+        peerIp: "10.0.0.1",
+        trustedProxyHops: 1,
+        trustedProxyIps: ["10.0.0.1"],
+      }),
+    ).toBe("198.51.100.42");
+
+    // 4. 2 trusted proxy hops (CDN + Render): client spoofs 9.9.9.9, CDN appends 198.51.100.42, Render appends 172.64.0.1
+    expect(
+      resolveClientIp(new Headers({ "x-forwarded-for": "9.9.9.9, 198.51.100.42, 172.64.0.1" }), {
+        peerIp: "10.0.0.1",
+        trustedProxyHops: 2,
+        trustedProxyIps: ["10.0.0.1"],
+      }),
+    ).toBe("198.51.100.42");
+
+    // 5. Missing or malformed X-Forwarded-For falls back safely to verified peerIp (never lets clients share 'unknown')
+    expect(
+      resolveClientIp(new Headers({ "x-forwarded-for": "not-an-ip" }), {
+        peerIp: "198.51.100.42",
+        trustedProxyHops: 1,
+      }),
+    ).toBe("198.51.100.42");
+    expect(
+      resolveClientIp(new Headers(), {
+        peerIp: "::ffff:198.51.100.42",
+        trustedProxyHops: 1,
+      }),
+    ).toBe("198.51.100.42");
+
+    // 6. hashClientIp produces identical hashes for spoofed XFF when peer is direct
+    const h1 = hashClientIp(new Headers({ "x-forwarded-for": "1.1.1.1" }), "salt", {
+      peerIp: "198.51.100.42",
+      trustedProxyHops: 0,
+    });
+    const h2 = hashClientIp(new Headers({ "x-forwarded-for": "2.2.2.2" }), "salt", {
+      peerIp: "198.51.100.42",
+      trustedProxyHops: 0,
+    });
+    expect(h1).toBe(h2);
   });
 });

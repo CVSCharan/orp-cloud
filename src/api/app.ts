@@ -108,6 +108,7 @@ export function createApp(deps: {
   repo: CloudRepository;
   config: AppConfig;
   fetchImpl?: typeof fetch;
+  getPeerIp?: (req: Request) => string | null | undefined;
   budgetOptions?: {
     reservationTtlMs?: number;
     heartbeatIntervalMs?: number;
@@ -160,6 +161,9 @@ export function createApp(deps: {
       const actor = await resolveActor(c.req.raw.headers, {
         jwtSecret: config.jwtSecret,
         ipHashSalt: config.ipHashSalt,
+        peerIp: deps.getPeerIp?.(c.req.raw) ?? null,
+        trustedProxyHops: config.trustedProxyHops,
+        trustedProxyIps: config.trustedProxyIpList,
         isRevoked: (key) => repo.isTokenRevoked(key),
         resolveUserRole: async (userId, jwtRole) => {
           if (jwtRole === "demo") return "demo";
