@@ -550,7 +550,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(afterLogout.status).toBe(401);
   });
 
-  it("issues role=demo JWT via /api/auth/demo-login, enforces view-only 403s, and blocks device+IP bypass", async () => {
+  it("issues role=demo JWT via /api/auth/demo-login, enforces view-only 403s, and enforces IP-only demo quota", async () => {
     const repo = new InMemoryRepository();
     const cfg = makeConfig();
     const mockFetch = (async () =>
@@ -618,19 +618,19 @@ describe("ORP Cloud Control Plane & Worker", () => {
     });
     expect(q1.status).toBe(200);
 
-    // 2nd query from a DIFFERENT IP but SAME deviceId is still blocked (429)
+    // 2nd query from the SAME IP is blocked (429) under IP-only Phase 2.1b quota
     const q2 = await app.request("/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${loginBody.token}`,
         "Content-Type": "application/json",
-        "X-Forwarded-For": "203.0.113.99",
+        "X-Forwarded-For": "203.0.113.10",
         "X-Device-Id": deviceId,
       },
       body: JSON.stringify({
         model: "openrouter/auto",
         kind: "query",
-        messages: [{ role: "user", content: "Bypass attempt" }],
+        messages: [{ role: "user", content: "Second query same IP" }],
       }),
     });
     expect(q2.status).toBe(429);
@@ -1047,7 +1047,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     expect(statuses).toContain("aborted");
   });
 
-  it("preserves demo quota on 503 missing key and rolls back on upstream failures", async () => {
+  it("preserves demo quota on 503 missing key and retains admitted quota on upstream 502 failure", async () => {
     const repo = new InMemoryRepository();
     const noKeyCfg = { ...makeConfig(), demoOpenrouterApiKey: "" };
     const appNoKey = createApp({ repo, config: noKeyCfg });
@@ -1073,7 +1073,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     ).json();
     expect(qAfter503.queries_used).toBe(0);
 
-    // Upstream 502 error rolls back reserved demo quota
+    // Upstream 502 after committed admission retains IP quota (committed-admission contract, no quota rollback)
     const cfgWithKey = makeConfig();
     const failFetch = (async () =>
       new Response("upstream error", { status: 502 })) as unknown as typeof fetch;
@@ -1098,7 +1098,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
         headers: { "x-forwarded-for": "203.0.113.56", "X-Device-Id": "dev-rollback-test-2" },
       })
     ).json();
-    expect(qAfter502.queries_used).toBe(0);
+    expect(qAfter502.queries_used).toBe(1);
   });
 
   it("revokes stale admin JWT immediately on demotion and prevents BYOK/Runner role resurrection", async () => {

@@ -1130,7 +1130,7 @@ export function App() {
                   </div>
                   <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Free Demo Queries (IP + Device)
+                      Free Demo Queries (IP)
                     </div>
                     <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
                       {demoQuota ? `${demoQuota.queries_used} / ${demoQuota.queries_max}` : "0 / 1"}
@@ -1141,16 +1141,28 @@ export function App() {
                       Global Demo Pool Today
                     </div>
                     <div className="mt-1 font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400">
-                      ${demoQuota?.daily_demo_spend_usd.toFixed(4) ?? "0.0000"} / $
-                      {demoQuota?.daily_demo_cap_usd.toFixed(2) ?? "1.00"}
+                      ${Number(demoQuota?.daily_demo_spend_usd ?? 0).toFixed(4)} / $
+                      {Number(demoQuota?.daily_demo_cap_usd ?? 1).toFixed(2)}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <span>Reserved: ${demoQuota?.daily_demo_reserved_usd ?? "0.000000"}</span>
+                      <span>Unresolved: ${demoQuota?.daily_demo_unresolved_usd ?? "0.000000"}</span>
+                      <span>
+                        Remaining admission capacity: $
+                        {demoQuota?.daily_demo_admission_capacity_usd ?? "1.000000"}
+                      </span>
                     </div>
                   </div>
                 </div>
+                <p className="rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-400">
+                  Estimates are conservative operational controls, not a guarantee that actual spend
+                  cannot exceed the configured budget.
+                </p>
 
                 <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60 dark:shadow-none">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      Demo Sandbox (1 Free Query per IP / Device)
+                      Demo Sandbox (1 Free Query per IP)
                     </h2>
                     <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                       role: demo · read-only

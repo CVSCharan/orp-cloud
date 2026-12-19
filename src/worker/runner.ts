@@ -81,12 +81,48 @@ export async function processNextJob(
   }
 }
 
+export async function runDemoPoolMaintenance(
+  repo: CloudRepository,
+  opts: { staleThresholdSeconds?: number; webhookUrl?: string; fetchImpl?: typeof fetch } = {},
+): Promise<{ expiredCount: number; staleNotDispatchedCount: number; oldestUnresolvedAgeSeconds: number | null }> {
+  const expiredCount = await repo.expireDemoReservations();
+  const diagnostics = await repo.getDemoPoolDiagnostics(opts.staleThresholdSeconds ?? 300);
+  if (diagnostics.staleNotDispatchedCount > 0) {
+    console.warn(
+      `[orp-cloud] Demo pool alert: ${diagnostics.staleNotDispatchedCount} stale not_dispatched reservations (oldest=${diagnostics.oldestUnresolvedAgeSeconds ?? 0}s)`,
+    );
+  }
+  return {
+    expiredCount,
+    staleNotDispatchedCount: diagnostics.staleNotDispatchedCount,
+    oldestUnresolvedAgeSeconds: diagnostics.oldestUnresolvedAgeSeconds,
+  };
+}
+
 export async function runWorkerLoop(
   repo: CloudRepository,
-  opts: { pollIntervalMs?: number; executor?: SandboxExecutor; webhookUrl?: string } = {},
+  opts: {
+    pollIntervalMs?: number;
+    maintenanceIntervalMs?: number;
+    executor?: SandboxExecutor;
+    webhookUrl?: string;
+  } = {},
 ): Promise<never> {
   const pollMs = opts.pollIntervalMs ?? 2000;
+  const maintenanceMs = opts.maintenanceIntervalMs ?? 30_000;
+  let lastMaintenanceAt = 0;
+
   for (;;) {
+    const now = Date.now();
+    if (now - lastMaintenanceAt >= maintenanceMs) {
+      lastMaintenanceAt = now;
+      await runDemoPoolMaintenance(repo, { webhookUrl: opts.webhookUrl }).catch((err) => {
+        console.warn(
+          "[orp-cloud] Demo pool maintenance sweep failed:",
+          err instanceof Error ? err.message : String(err),
+        );
+      });
+    }
     const processed = await processNextJob(repo, opts.executor, {
       webhookUrl: opts.webhookUrl,
     });

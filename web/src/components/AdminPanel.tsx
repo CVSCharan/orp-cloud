@@ -26,13 +26,17 @@ export function AdminPanel({ adminOverview, resetDemoIp, patchAdminUser }: Admin
                 <Shield className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> Demo Pool Spend
               </div>
               <div className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-100">
-                ${adminOverview.demo_daily_spend_usd.toFixed(4)} / $
-                {adminOverview.demo_daily_cap_usd.toFixed(2)}
+                ${Number(adminOverview.demo_daily_spend_usd).toFixed(4)} / $
+                {Number(adminOverview.demo_daily_cap_usd).toFixed(2)}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                <span>Res: ${adminOverview.demo_daily_reserved_usd ?? "0.000000"}</span>
+                <span>Cap: ${adminOverview.demo_daily_admission_capacity_usd ?? "1.000000"}</span>
               </div>
             </div>
             <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
               <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Tracked Demo Quotas (IP / Device)
+                Tracked Demo Quotas (IP)
               </div>
               <div className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-100">
                 {adminOverview.demo_quotas.length}

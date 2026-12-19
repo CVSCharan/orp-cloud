@@ -194,15 +194,9 @@ export interface CloudRepository {
   getUserKey(userId: string): Promise<EncryptedKeyRecord | null>;
   deleteUserKey(userId: string): Promise<boolean>;
 
-  consumeDemoQuota(
-    ipHash: string,
-    opts: { isChat: boolean; maxChats: number; maxQueries: number },
-  ): Promise<{ allowed: boolean; quota: DemoQuotaRecord }>;
-  releaseDemoQuota(ipHash: string, opts: { isChat: boolean }): Promise<void>;
   getDemoQuota(ipHash: string): Promise<DemoQuotaRecord | null>;
   listDemoQuotas(limit?: number): Promise<DemoQuotaRecord[]>;
   resetDemoQuota(ipHash: string): Promise<boolean>;
-  getDemoDailySpendUsd(): Promise<number>;
 
   reserveDemoAdmission(opts: {
     ipHash: string;

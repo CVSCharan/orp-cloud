@@ -91,7 +91,7 @@ export function buildOpenApiSpec(serverUrl: string) {
       },
       "/api/demo/quota": {
         get: {
-          summary: "Get IP + Device demo quota and daily pool spend",
+          summary: "Get IP demo quota and global daily pool status",
           tags: ["Demo"],
           responses: { "200": { description: "Current demo quota counts and pool spend" } },
         },
