@@ -8,6 +8,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+- **Stateless `ghs_` GitHub Token Redaction (`src/security/secretGuard.ts`):** Updated `GITHUB_TOKEN` pattern to `(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9._-]{20,}` so ~520-character JWT-structured `ghs_` installation tokens (dots, underscores, hyphens) are redacted in full.
+- **Phase 1.1 — DB-Authoritative RBAC (`1137095`, `b1f958e`):** `resolveActor()` reads authoritative user roles from Postgres (`503` on DB failure); `ensureUserExists()` never overwrites existing roles; `ADMIN_EMAILS` acts as first-login bootstrap only.
+- **Phase 1.2 — Fail-Closed Token Revocation (`f463641`):** Persistent revocation lookup errors return `503` instead of failing open, and `POST /api/auth/logout` surfaces persistence failures.
+- **Phase 1.3 — Strict Production Config Validation (`dc14ee4`, `82ffe07`):** Safe boolean parsing for `ENABLE_DEV_LOGIN`; production startup rejects missing/default secrets, non-HTTPS/path/query CORS origins, and empty/loopback `DATABASE_URL` hosts.
+- **Phase 1.4 — Private API `no-store` (`310dc0c`):** Enforced `Cache-Control: no-store` on private `/api/*`, `/v1/*`, `/mcp`, and SSE responses while preserving `public, max-age=300` on `/api/auth/providers`.
+- **Phase 2.1 — Atomic Monthly Budget Reservations (`e45291a`..`f693396`):**
+  - Added `budget_reservations` table (`drizzle/0003_budget_reservations.sql`) with `FORCE ROW LEVEL SECURITY`, `CHECK` constraints, `SELECT ... FOR UPDATE` row locking, and `orp_app` grants.
+  - Added conservative model-pricing & `DEFAULT_MAX_OUTPUT_TOKENS` (`4096`) estimation (`src/api/pricing.ts`), fail-closed policy for uncatalogued/over-ceiling models, `auto-router` `allowed_models` + `provider.max_price` upstream constraints, `unknown_cost` exposure preservation for missing JSON/SSE usage metadata, streaming heartbeat extension + expired-reservation reconciliation, and CI `postgres-integration` job (`REQUIRE_PG_TESTS=1`).
+
+### Added
+- **Console AppShell & Focused Routes (`v0.2.1` P0.1–P0.4):**
+  - Persistent `240px` desktop sidebar, mobile slide-over drawer (`Escape`, `Tab` focus trap, background scroll lock, focus restoration), sticky topbar (`API Connected` / `Offline` + `Refreshing…`), and `tokens.css` design tokens.
+  - Dedicated lazy-loaded route modules: `DashboardPage` (`#/dashboard`), `PlaygroundPage` (`#/playground`), `UsagePage` (`#/usage`), `ByokPage` (`#/byok`), `ConnectionsPage` (`#/connections`), `RunnerPage` (`#/runner`), and admin-only `AdminPanel` (`#/admin`).
+  - Layout-preserving `Skeleton` / `SessionRestoreScreen`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `Toast`, `MetricCard`, and `StatusIndicator` primitives.
+  - Public homepage SEO (`og:image` `1200×630`, `robots.txt`, `sitemap.xml`, canonical URL) and open-source trust section (`orp-gateway` / `orp-cloud`, `MIT`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`).
+
+### Changed & Fixed
+- **Auth State Machine & RBAC Scoping (`web/src/App.tsx`):**
+  - Explicit `initializing -> authenticated | unauthenticated | offline` state machine prevents landing-page flash on token restore and handles `401` expiry and offline recovery cleanly.
+  - Gated `GET /api/admin/overview` strictly behind `me.role === "admin"`, fixed `#/admin` deep-link restoration after auth hydration, and eliminated a `refreshState` dependency loop using `authMeRef`.
+- **Independent Resource States & Checked Mutations (`web/src/App.tsx`, `UsagePage.tsx`, `DashboardPage.tsx`):**
+  - Isolated `/api/spend` and `/api/jobs` via `Promise.allSettled` with independent `loading | ready | error` states and `Retry` recovery; guarded `UsagePage` empty state on `spendStatus === "ready"`.
+  - Checked `res.ok` + network failures before confirming mutations (fixing `deleteByokKey()` and all console actions).
+- **Homepage Accuracy & Cloud-First Redesign (`bc29f21`, `LandingSections.tsx`, `PlatformFooter.tsx`, `web/public/screenshots/`):**
+  - Rebuilt the public homepage around ORP Cloud with genuine `v0.2.1` console screenshots, Cloud-first hero/navigation/footer (ORP Gateway as secondary edition), 3-stage onboarding, deployment comparison, and isolated Experimental Cloud Runner section.
+- **Console Trust Refinements (`UsagePage.tsx`, `ByokPage.tsx`):**
+  - Added explicit pre-request reservation & post-request `usage.cost` reconciliation contract copy to `UsagePage`.
+  - Separated `Server-side · Encrypted` BYOK Vault from `Browser-local · Not synced` model routing preferences in `ByokPage`.
+- **Phase 2.1b Design Revision (`d9f0471`, Design Only):** Added [docs/phase-2.1b-design.md](./docs/phase-2.1b-design.md) for the atomic global demo daily cap. The accepted direction specifies IP-only quota identity, committed-admission accounting, a dedicated `app.demo_pool_access` RLS boundary, the global lock order, immutable original estimates, durable `not_dispatched` dispatch proof, exact decimal money handling, provider-generation idempotency, and trusted-proxy validation as a production activation gate. No `0004` migration, code, Neon, Render, or `main` changes; implementation remains on hold pending principal review.
+- **Remediation Tracking:** Added [docs/remediation-audit.md](./docs/remediation-audit.md) covering P1 backend security, atomic budget reservations, SEO architecture, and CI/CD hardening.
+
 ## [0.2.0] - 2026-12-14
 
 ### Security

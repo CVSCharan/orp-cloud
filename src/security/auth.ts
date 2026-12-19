@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import { jwtVerify, SignJWT } from "jose";
 import type { RoleType } from "../db/repository";
 
@@ -57,20 +58,29 @@ export async function revokeAccessToken(
   jwtSecret: string,
   persistRevoke?: (tokenKey: string, expiresAt: Date) => Promise<void>,
 ): Promise<boolean> {
+  let payload: Record<string, unknown>;
+  const trimmed = token.trim();
   try {
     const secret = new TextEncoder().encode(jwtSecret);
-    const { payload } = await jwtVerify(token.trim(), secret);
-    const key = typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(token.trim());
-    const expMs = typeof payload.exp === "number" ? payload.exp * 1000 : Date.now() + 24 * 3600 * 1000;
-    pruneRevokedTokens();
-    revokedTokens.set(key, expMs);
-    if (persistRevoke) {
-      await persistRevoke(key, new Date(expMs)).catch(() => {});
-    }
-    return true;
+    ({ payload } = await jwtVerify(trimmed, secret));
   } catch {
     return false;
   }
+
+  const key = typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
+  const expMs = typeof payload.exp === "number" ? payload.exp * 1000 : Date.now() + 24 * 3600 * 1000;
+  pruneRevokedTokens();
+  revokedTokens.set(key, expMs);
+  if (persistRevoke) {
+    try {
+      await persistRevoke(key, new Date(expMs));
+    } catch (err) {
+      throw new AuthServiceUnavailableError(
+        err instanceof Error ? err.message : "Unable to persist token revocation.",
+      );
+    }
+  }
+  return true;
 }
 
 export interface AuthenticatedActor {
@@ -82,9 +92,80 @@ export interface AuthenticatedActor {
   isAuthenticated: boolean;
 }
 
-export function hashClientIp(headers: Headers, salt: string, fallbackIp = "unknown"): string {
-  const forwarded = headers.get("x-forwarded-for") ?? "";
-  const clientIp = forwarded.split(",")[0]?.trim() || fallbackIp;
+function normalizeIpAddress(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let candidate = raw.trim();
+  if (!candidate) return null;
+  // Strip bracketed IPv6 with optional port: [::1]:1234 -> ::1
+  if (candidate.startsWith("[")) {
+    const closeIdx = candidate.indexOf("]");
+    if (closeIdx === -1) return null;
+    candidate = candidate.slice(1, closeIdx);
+  } else if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(candidate)) {
+    // Strip IPv4:port
+    candidate = candidate.slice(0, candidate.lastIndexOf(":"));
+  }
+  if (candidate.toLowerCase().startsWith("::ffff:")) {
+    const mapped = candidate.slice(7);
+    if (isIP(mapped) === 4) {
+      candidate = mapped;
+    }
+  }
+  return isIP(candidate) !== 0 ? candidate.toLowerCase() : null;
+}
+
+export interface ClientIpOptions {
+  peerIp?: string | null;
+  trustedProxyHops?: number;
+  trustedProxyIps?: readonly string[];
+  fallbackIp?: string;
+}
+
+/**
+ * Resolve the client IP address using verified peer IP and configured trusted
+ * proxy hops (right-to-left). Untrusted peers or malformed headers never allow
+ * a client to choose its own quota identity via X-Forwarded-For.
+ */
+export function resolveClientIp(headers: Headers, opts: ClientIpOptions = {}): string {
+  const peerIp = normalizeIpAddress(opts.peerIp);
+  const hops = Math.max(0, Math.floor(opts.trustedProxyHops ?? 0));
+  const trustedIps = opts.trustedProxyIps ?? [];
+  const fallback = opts.fallbackIp ?? "unknown";
+
+  const peerIsTrusted =
+    hops > 0 &&
+    (trustedIps.length === 0 ||
+      (peerIp !== null && trustedIps.some((t) => normalizeIpAddress(t) === peerIp)));
+
+  if (peerIp !== null && !peerIsTrusted) {
+    return peerIp;
+  }
+
+  if (hops > 0 && (peerIp === null || peerIsTrusted)) {
+    const rawXff = headers.get("x-forwarded-for") ?? "";
+    const parts = rawXff
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length >= hops) {
+      const target = normalizeIpAddress(parts[parts.length - hops]);
+      if (target !== null) {
+        return target;
+      }
+    }
+  }
+
+  return peerIp ?? fallback;
+}
+
+export function hashClientIp(
+  headers: Headers,
+  salt: string,
+  optsOrFallback: ClientIpOptions | string = "unknown",
+): string {
+  const opts: ClientIpOptions =
+    typeof optsOrFallback === "string" ? { fallbackIp: optsOrFallback } : optsOrFallback;
+  const clientIp = resolveClientIp(headers, opts);
   return createHash("sha256").update(`${salt}:${clientIp}`, "utf8").digest("hex");
 }
 
@@ -116,10 +197,18 @@ export async function resolveActor(
   opts: {
     jwtSecret: string;
     ipHashSalt: string;
+    peerIp?: string | null;
+    trustedProxyHops?: number;
+    trustedProxyIps?: readonly string[];
     isRevoked?: (tokenKey: string) => Promise<boolean>;
+    resolveUserRole?: (userId: string, jwtRole: RoleType) => Promise<RoleType>;
   },
 ): Promise<AuthenticatedActor> {
-  const ipHash = hashClientIp(headers, opts.ipHashSalt);
+  const ipHash = hashClientIp(headers, opts.ipHashSalt, {
+    peerIp: opts.peerIp,
+    trustedProxyHops: opts.trustedProxyHops,
+    trustedProxyIps: opts.trustedProxyIps,
+  });
   const deviceHash = hashDeviceId(headers, opts.ipHashSalt);
   const authHeader = headers.get("authorization") ?? "";
   if (!authHeader) {
@@ -131,45 +220,74 @@ export async function resolveActor(
     throw new AuthError("Authorization header must use Bearer scheme.");
   }
 
+  let payload: Record<string, unknown>;
+  const trimmed = token.trim();
   try {
     const secret = new TextEncoder().encode(opts.jwtSecret);
-    const trimmed = token.trim();
-    const { payload } = await jwtVerify(trimmed, secret);
-    pruneRevokedTokens();
-    const revocationKey =
-      typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
-    if (
-      revokedTokens.has(revocationKey) ||
-      revokedTokens.has(tokenDigest(trimmed)) ||
-      (opts.isRevoked && (await opts.isRevoked(revocationKey).catch(() => false)))
-    ) {
-      throw new AuthError("Access token has been revoked.");
-    }
-    const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
-    if (!sub) {
-      throw new AuthError("Token missing subject claim.");
-    }
-    const email = typeof payload.email === "string" ? payload.email : null;
-    const roleRaw = typeof payload.role === "string" ? payload.role : "member";
-    const role: RoleType =
-      roleRaw === "admin" || roleRaw === "member" || roleRaw === "demo" ? roleRaw : "member";
-    return {
-      userId: sub,
-      email,
-      role,
-      ipHash,
-      deviceHash,
-      isAuthenticated: true,
-    };
-  } catch (err) {
-    if (err instanceof AuthError) throw err;
+    ({ payload } = await jwtVerify(trimmed, secret));
+  } catch {
     throw new AuthError("Invalid or expired access token.");
   }
+
+  pruneRevokedTokens();
+  const revocationKey =
+    typeof payload.jti === "string" && payload.jti ? payload.jti : tokenDigest(trimmed);
+  if (revokedTokens.has(revocationKey) || revokedTokens.has(tokenDigest(trimmed))) {
+    throw new AuthError("Access token has been revoked.");
+  }
+  if (opts.isRevoked) {
+    let persistedRevoked = false;
+    try {
+      persistedRevoked = await opts.isRevoked(revocationKey);
+    } catch (err) {
+      throw new AuthServiceUnavailableError(
+        err instanceof Error ? err.message : "Unable to verify token revocation status.",
+      );
+    }
+    if (persistedRevoked) {
+      throw new AuthError("Access token has been revoked.");
+    }
+  }
+  const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
+  if (!sub) {
+    throw new AuthError("Token missing subject claim.");
+  }
+  const email = typeof payload.email === "string" ? payload.email : null;
+  const roleRaw = typeof payload.role === "string" ? payload.role : "member";
+  const jwtRole: RoleType =
+    roleRaw === "admin" || roleRaw === "member" || roleRaw === "demo" ? roleRaw : "member";
+
+  let role: RoleType = jwtRole;
+  if (jwtRole !== "demo" && opts.resolveUserRole) {
+    try {
+      role = await opts.resolveUserRole(sub, jwtRole);
+    } catch (err) {
+      throw new AuthServiceUnavailableError(
+        err instanceof Error ? err.message : "Unable to verify user role.",
+      );
+    }
+  }
+
+  return {
+    userId: sub,
+    email,
+    role,
+    ipHash,
+    deviceHash,
+    isAuthenticated: true,
+  };
 }
 
 export class AuthError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AuthError";
+  }
+}
+
+export class AuthServiceUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthServiceUnavailableError";
   }
 }

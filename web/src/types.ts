@@ -1,12 +1,31 @@
 export type RoleView = "demo" | "member" | "admin";
 
+export type AuthStatus = "initializing" | "authenticated" | "unauthenticated" | "offline";
+
+export type ConsoleRoute =
+  | "dashboard"
+  | "playground"
+  | "usage"
+  | "byok"
+  | "connections"
+  | "runner"
+  | "admin";
+
 export interface DemoQuotaState {
   chats_used: number;
   chats_max: number;
   queries_used: number;
   queries_max: number;
-  daily_demo_spend_usd: number;
-  daily_demo_cap_usd: number;
+  pool_date?: string;
+  daily_demo_spend_usd: string | number;
+  daily_demo_reserved_usd?: string;
+  daily_demo_unresolved_usd?: string;
+  daily_demo_unknown_cost_count?: number;
+  daily_demo_unknown_cost_usd?: string;
+  daily_demo_expired_count?: number;
+  daily_demo_expired_usd?: string;
+  daily_demo_admission_capacity_usd?: string;
+  daily_demo_cap_usd: string | number;
 }
 
 export interface AuthMeState {
@@ -50,8 +69,17 @@ export interface MemberPlaygroundResult {
 }
 
 export interface AdminOverview {
-  demo_daily_spend_usd: number;
-  demo_daily_cap_usd: number;
+  pool_date?: string;
+  demo_daily_spend_usd: string | number;
+  demo_daily_reserved_usd?: string;
+  demo_daily_unresolved_usd?: string;
+  demo_daily_admission_capacity_usd?: string;
+  demo_daily_cap_usd: string | number;
+  demo_pool_diagnostics?: {
+    stale_not_dispatched_count: number;
+    oldest_unresolved_age_seconds: number | null;
+    pool_count: number;
+  };
   demo_quotas: Array<{
     ip_hash: string;
     chat_count: number;

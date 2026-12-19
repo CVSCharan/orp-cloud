@@ -5,11 +5,29 @@ import { cors } from "hono/cors";
 import { z } from "zod";
 import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
 import { handleMcpRequest } from "./mcp";
+import {
+  addUsd6,
+  extractRawJsonCostLiteral,
+  formatMicros,
+  parseUsdToMicros,
+  subUsd6ClampedZero,
+  type Usd6,
+} from "./money";
+import {
+  estimateRequestCostUsd,
+  parseUsageMetrics,
+  parseUsageMetricsExact,
+  PricingPolicyError,
+  type CostEstimateResult,
+  type ModelPricing,
+  type PricingPolicy,
+} from "./pricing";
 import type { AppConfig } from "../config";
 import type { CloudJobRecord, CloudRepository } from "../db/repository";
 import {
   type AuthenticatedActor,
   AuthError,
+  AuthServiceUnavailableError,
   createAccessToken,
   createOAuthStateToken,
   hashDeviceId,
@@ -90,9 +108,20 @@ export function createApp(deps: {
   repo: CloudRepository;
   config: AppConfig;
   fetchImpl?: typeof fetch;
+  getPeerIp?: (req: Request) => string | null | undefined;
+  budgetOptions?: {
+    reservationTtlMs?: number;
+    heartbeatIntervalMs?: number;
+    upstreamTimeoutMs?: number;
+    pricingCatalog?: Readonly<Record<string, ModelPricing>>;
+    pricingPolicy?: Partial<PricingPolicy>;
+  };
 }) {
   const { repo, config } = deps;
   const fetchFn = deps.fetchImpl ?? fetch;
+  const reservationTtlMs = deps.budgetOptions?.reservationTtlMs ?? 120_000;
+  const heartbeatIntervalMs = deps.budgetOptions?.heartbeatIntervalMs ?? 30_000;
+  const upstreamTimeoutMs = deps.budgetOptions?.upstreamTimeoutMs ?? 90_000;
 
   const app = new Hono<{
     Variables: {
@@ -105,10 +134,14 @@ export function createApp(deps: {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Frame-Options", "DENY");
     c.header("Referrer-Policy", "no-referrer");
-    if (
-      (c.req.path.startsWith("/api/auth") && c.req.path !== "/api/auth/providers") ||
-      c.req.path.startsWith("/api/keys")
-    ) {
+    const isPublicApiException = c.req.path === "/api/auth/providers";
+    const isPrivateApiRoute =
+      (c.req.path.startsWith("/api/") ||
+        c.req.path === "/api" ||
+        c.req.path.startsWith("/v1/") ||
+        c.req.path === "/mcp") &&
+      !isPublicApiException;
+    if (isPrivateApiRoute) {
       c.header("Cache-Control", "no-store");
     }
   });
@@ -128,13 +161,24 @@ export function createApp(deps: {
       const actor = await resolveActor(c.req.raw.headers, {
         jwtSecret: config.jwtSecret,
         ipHashSalt: config.ipHashSalt,
+        peerIp: deps.getPeerIp?.(c.req.raw) ?? null,
+        trustedProxyHops: config.trustedProxyHops,
+        trustedProxyIps: config.trustedProxyIpList,
         isRevoked: (key) => repo.isTokenRevoked(key),
+        resolveUserRole: async (userId, jwtRole) => {
+          if (jwtRole === "demo") return "demo";
+          const dbUser = await repo.getUser(userId);
+          return dbUser ? dbUser.role : "member";
+        },
       });
       c.set("actor", actor);
       await next();
     } catch (err) {
       if (err instanceof AuthError) {
         return c.json({ detail: err.message }, 401);
+      }
+      if (err instanceof AuthServiceUnavailableError) {
+        return c.json({ detail: "Authentication service temporarily unavailable." }, 503);
       }
       throw err;
     }
@@ -208,10 +252,20 @@ export function createApp(deps: {
     if (scheme?.toLowerCase() !== "bearer" || !token) {
       return c.json({ ok: true, revoked: false });
     }
-    const revoked = await revokeAccessToken(token, config.jwtSecret, (key, exp) =>
-      repo.revokeToken(key, exp),
-    );
-    return c.json({ ok: true, revoked });
+    try {
+      const revoked = await revokeAccessToken(token, config.jwtSecret, (key, exp) =>
+        repo.revokeToken(key, exp),
+      );
+      return c.json({ ok: true, revoked });
+    } catch (err) {
+      if (err instanceof AuthServiceUnavailableError) {
+        return c.json(
+          { ok: false, revoked: false, detail: "Unable to persist token revocation." },
+          503,
+        );
+      }
+      throw err;
+    }
   });
 
   app.get("/api/auth/github", async (c) => {
@@ -323,15 +377,17 @@ export function createApp(deps: {
       ghUser.email ||
       `${ghUser.login || ghUser.id}@users.noreply.github.com`
     ).toLowerCase();
-    // Gate admin promotion strictly on positively verified email from GitHub's /user/emails endpoint
-    const role = verifiedEmail && config.adminEmailList.includes(verifiedEmail) ? "admin" : "member";
+    // Gate initial admin bootstrap strictly on positively verified email from GitHub's /user/emails endpoint;
+    // ensureUserExists preserves any explicit admin/member role changes made via PATCH /api/admin/users/:userId.
+    const bootstrapRole =
+      verifiedEmail && config.adminEmailList.includes(verifiedEmail) ? "admin" : "member";
     const userId = githubIdToUuid(ghUser.id);
-    await repo.upsertUser(userId, email, role);
+    const user = await repo.ensureUserExists(userId, email, bootstrapRole);
 
     const jwt = await createAccessToken({
       userId,
       email,
-      role,
+      role: user.role,
       jwtSecret: config.jwtSecret,
     });
     if (oauthState.cliPort) {
@@ -399,7 +455,7 @@ export function createApp(deps: {
     }
     const { api_key } = c.req.valid("json");
     const trimmed = api_key.trim();
-    await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
+    await repo.ensureUserExists(actor.userId, actor.email ?? `${actor.userId}@orp.local`, "member");
     const { nonce, ciphertext } = encryptApiKey(trimmed, config.orpMasterKey, actor.userId);
     const keyPrefix = maskKeyPrefix(trimmed);
     await repo.upsertUserKey(actor.userId, keyPrefix, nonce, ciphertext);
@@ -424,14 +480,36 @@ export function createApp(deps: {
       return c.json({ detail: "Authentication required." }, 401);
     }
     if (isDemoRole(actor)) {
-      return c.json({ monthly_spend_usd: 0, monthly_cap_usd: 0, recent_requests: [] });
+      return c.json({
+        monthly_spend_usd: 0,
+        monthly_cap_usd: 0,
+        monthly_reserved_usd: "0.000000",
+        monthly_unresolved_usd: "0.000000",
+        monthly_admission_capacity_usd: "0.000000",
+        recent_requests: [],
+      });
     }
-    const user = await repo.getUser(actor.userId);
-    const monthlySpend = await repo.getUserMonthlySpendUsd(actor.userId);
-    const recent = await repo.listUserRequests(actor.userId, 25);
+    const [user, monthlySpend, resvMetrics, recent] = await Promise.all([
+      repo.getUser(actor.userId),
+      repo.getUserMonthlySpendUsd(actor.userId),
+      repo.getBudgetReservationMetrics(actor.userId),
+      repo.listUserRequests(actor.userId, 25),
+    ]);
+    const capNum = user?.monthlyCapUsd ?? 15.0;
+    const capUsd6 = formatMicros(BigInt(Math.round(capNum * 1_000_000)));
+    const spendUsd6 = formatMicros(BigInt(Math.round(monthlySpend * 1_000_000)));
+    const activeUsd6 = formatMicros(BigInt(Math.round(resvMetrics.activeReservedUsd * 1_000_000)));
+    const unknownUsd6 = formatMicros(BigInt(Math.round(resvMetrics.unknownCostUsd * 1_000_000)));
+    const expiredUsd6 = formatMicros(BigInt(Math.round(resvMetrics.expiredUsd * 1_000_000)));
+    const unresolvedUsd6 = addUsd6(unknownUsd6, expiredUsd6);
+    const totalReservedUsd6 = addUsd6(activeUsd6, unresolvedUsd6);
+    const capacityUsd6 = subUsd6ClampedZero(capUsd6, addUsd6(spendUsd6, totalReservedUsd6));
     return c.json({
       monthly_spend_usd: Number(monthlySpend.toFixed(6)),
-      monthly_cap_usd: user?.monthlyCapUsd ?? 15.0,
+      monthly_cap_usd: capNum,
+      monthly_reserved_usd: totalReservedUsd6,
+      monthly_unresolved_usd: unresolvedUsd6,
+      monthly_admission_capacity_usd: capacityUsd6,
       recent_requests: recent.map((r) => ({
         generation_id: r.generationId,
         model: r.model,
@@ -450,113 +528,21 @@ export function createApp(deps: {
     const actor = c.get("actor");
     const payload = c.req.valid("json");
     let upstreamKey: string;
-    let demoQuotaReserved = false;
-
-    if (requireAuth(actor) && !isDemoRole(actor)) {
-      const keyRec = await repo.getUserKey(actor.userId);
-      if (!keyRec) {
-        return c.json(
-          { detail: "No BYOK OpenRouter key configured. Add one in Settings -> API Keys." },
-          402,
-        );
-      }
-      upstreamKey = decryptApiKey(
-        keyRec.nonce,
-        keyRec.ciphertext,
-        config.orpMasterKey,
-        actor.userId,
-      );
-      const user = await repo.getUser(actor.userId);
-      if (user && (await repo.getUserMonthlySpendUsd(actor.userId)) >= user.monthlyCapUsd) {
-        return c.json({ detail: "Monthly spend cap reached for your account." }, 402);
-      }
-    } else {
-      const turnstileOk = await verifyTurnstileToken({
-        secretKey: config.turnstileSecretKey,
-        token: payload.cf_turnstile_token ?? c.req.header("x-turnstile-token"),
-        fetchImpl: fetchFn,
-      });
-      if (!turnstileOk) {
-        return c.json({ detail: "Turnstile verification failed for demo request." }, 403);
-      }
-      if (!config.demoOpenrouterApiKey) {
-        return c.json({ detail: "Demo pool key is not configured on this server." }, 503);
-      }
-      if ((await repo.getDemoDailySpendUsd()) >= config.demoDailyCapUsd) {
-        return c.json(
-          { detail: "Global daily demo budget exhausted. Sign in with BYOK to continue." },
-          429,
-        );
-      }
-      if (actor.deviceHash) {
-        const devQuota = await repo.getDemoQuota(actor.deviceHash);
-        const devCount = payload.kind === "chat" ? (devQuota?.chatCount ?? 0) : (devQuota?.queryCount ?? 0);
-        const devMax = payload.kind === "chat" ? config.demoMaxChatsPerIp : config.demoMaxQueriesPerIp;
-        if (devCount >= devMax) {
-          return c.json(
-            {
-              detail: {
-                error: "demo_quota_exceeded",
-                message:
-                  "Free demo limit reached for this device (1 query). Sign in with GitHub (BYOK) to continue.",
-                chat_count: devQuota?.chatCount ?? 0,
-                query_count: devQuota?.queryCount ?? 0,
-              },
-            },
-            429,
-          );
-        }
-      }
-      const { allowed, quota } = await repo.consumeDemoQuota(actor.ipHash, {
-        isChat: payload.kind === "chat",
-        maxChats: config.demoMaxChatsPerIp,
-        maxQueries: config.demoMaxQueriesPerIp,
-      });
-      if (!allowed) {
-        return c.json(
-          {
-            detail: {
-              error: "demo_quota_exceeded",
-              message:
-                "Free demo limit reached (1 chat + 1 query per IP). Sign in with BYOK to continue.",
-              chat_count: quota.chatCount,
-              query_count: quota.queryCount,
-            },
-          },
-          429,
-        );
-      }
-      if (actor.deviceHash) {
-        await repo.consumeDemoQuota(actor.deviceHash, {
-          isChat: payload.kind === "chat",
-          maxChats: config.demoMaxChatsPerIp,
-          maxQueries: config.demoMaxQueriesPerIp,
-        });
-      }
-      demoQuotaReserved = true;
-      upstreamKey = config.demoOpenrouterApiKey;
-    }
-
-    const rollbackDemoQuota = async () => {
-      if (!demoQuotaReserved) return;
-      demoQuotaReserved = false;
-      const isChat = payload.kind === "chat";
-      await repo.releaseDemoQuota(actor.ipHash, { isChat });
-      if (actor.deviceHash) {
-        await repo.releaseDemoQuota(actor.deviceHash, { isChat });
-      }
-    };
+    const isDemoRequest = !requireAuth(actor) || isDemoRole(actor);
+    let budgetReservationId: string | null = null;
+    let demoReservationId: string | null = null;
+    const memberUserId = requireAuth(actor) && !isDemoRole(actor) ? actor.userId : null;
 
     const { messages: cleanMessages, redactions } = redactMessages(payload.messages);
     const upstreamBody: Record<string, unknown> = {
       model:
-        demoQuotaReserved && payload.model === "openrouter/auto"
+        isDemoRequest && payload.model === "openrouter/auto"
           ? "openrouter/free"
           : (payload.models?.[0] ?? payload.model),
       messages: cleanMessages,
       stream: payload.stream,
     };
-    if (payload.models?.length && actor.role !== "demo") {
+    if (payload.models?.length && !isDemoRequest) {
       const requested = payload.models.slice(0, 3);
       const concrete = requested.filter((m) => !m.startsWith("openrouter/"));
       if (requested[0]?.startsWith("openrouter/") && concrete.length === 0) {
@@ -571,18 +557,216 @@ export function createApp(deps: {
         upstreamBody.model = requested[0];
       }
     }
-    if (demoQuotaReserved) {
-      upstreamBody.max_tokens = Math.min(payload.max_tokens ?? 512, 512);
-    } else if (payload.max_tokens !== undefined) {
-      upstreamBody.max_tokens = payload.max_tokens;
+
+    if (memberUserId) {
+      const keyRec = await repo.getUserKey(memberUserId);
+      if (!keyRec) {
+        return c.json(
+          { detail: "No BYOK OpenRouter key configured. Add one in Settings -> API Keys." },
+          402,
+        );
+      }
+      upstreamKey = decryptApiKey(
+        keyRec.nonce,
+        keyRec.ciphertext,
+        config.orpMasterKey,
+        memberUserId,
+      );
+      let estimate: CostEstimateResult;
+      try {
+        estimate = estimateRequestCostUsd({
+          model: payload.model,
+          models: payload.models,
+          messages: cleanMessages,
+          maxTokens: payload.max_tokens,
+          isDemo: false,
+          catalog: deps.budgetOptions?.pricingCatalog,
+          policy: deps.budgetOptions?.pricingPolicy,
+        });
+      } catch (err) {
+        if (err instanceof PricingPolicyError) {
+          return c.json({ detail: err.message }, 400);
+        }
+        throw err;
+      }
+      const reservation = await repo.reserveUserBudget(
+        memberUserId,
+        Number(estimate.estimatedUsd),
+        reservationTtlMs,
+      );
+      if (!reservation.allowed) {
+        return c.json({ detail: "Monthly spend cap reached for your account." }, 402);
+      }
+      budgetReservationId = reservation.reservationId;
+    } else {
+      const turnstileOk = await verifyTurnstileToken({
+        secretKey: config.turnstileSecretKey,
+        token: payload.cf_turnstile_token ?? c.req.header("x-turnstile-token"),
+        fetchImpl: fetchFn,
+      });
+      if (!turnstileOk) {
+        return c.json({ detail: "Turnstile verification failed for demo request." }, 403);
+      }
+      if (!config.demoOpenrouterApiKey) {
+        return c.json({ detail: "Demo pool key is not configured on this server." }, 503);
+      }
+      let demoEstimate: CostEstimateResult;
+      try {
+        demoEstimate = estimateRequestCostUsd({
+          model: payload.model,
+          models: payload.models,
+          messages: cleanMessages,
+          maxTokens: payload.max_tokens,
+          isDemo: true,
+          catalog: deps.budgetOptions?.pricingCatalog,
+          policy: deps.budgetOptions?.pricingPolicy,
+        });
+      } catch (err) {
+        if (err instanceof PricingPolicyError) {
+          return c.json({ detail: err.message }, 400);
+        }
+        throw err;
+      }
+      const admission = await repo.reserveDemoAdmission({
+        ipHash: actor.ipHash,
+        kind: payload.kind,
+        maxChats: config.demoMaxChatsPerIp,
+        maxQueries: config.demoMaxQueriesPerIp,
+        estimatedUsd: demoEstimate.estimatedUsd,
+        dailyCapUsd: config.demoDailyCapUsd,
+        ttlMs: reservationTtlMs,
+      });
+      if (!admission.allowed) {
+        if (admission.reason === "pool_cap_exceeded") {
+          return c.json(
+            { detail: "Global daily demo budget exhausted. Sign in with BYOK to continue." },
+            429,
+          );
+        }
+        return c.json(
+          {
+            detail: {
+              error: "demo_quota_exceeded",
+              message:
+                "Free demo limit reached (1 chat + 1 query per IP). Sign in with BYOK to continue.",
+              chat_count: admission.quota.chatCount,
+              query_count: admission.quota.queryCount,
+            },
+          },
+          429,
+        );
+      }
+      demoReservationId = admission.reservationId;
+      upstreamKey = config.demoOpenrouterApiKey;
+    }
+
+    const releaseBudgetReservation = async (
+      reason = "upstream_failed",
+      opts?: { allowExpired?: boolean },
+    ) => {
+      if (!memberUserId || !budgetReservationId) return;
+      const id = budgetReservationId;
+      budgetReservationId = null;
+      await repo.releaseUserBudget(memberUserId, id, reason, opts);
+    };
+
+    const reconcileBudgetReservation = async (actualCostUsd: number) => {
+      if (!memberUserId || !budgetReservationId) return;
+      const id = budgetReservationId;
+      budgetReservationId = null;
+      try {
+        await repo.reconcileUserBudget(memberUserId, id, actualCostUsd);
+      } catch {
+        // If reconciliation fails, preserve exposure rather than dropping or releasing it.
+        await repo.markUserBudgetUnknownCost(memberUserId, id, "reconcile_failed").catch(() => {});
+      }
+    };
+
+    const markBudgetUnknownCost = async (reason = "missing_usage_metadata") => {
+      if (!memberUserId || !budgetReservationId) return;
+      const id = budgetReservationId;
+      budgetReservationId = null;
+      await repo.markUserBudgetUnknownCost(memberUserId, id, reason).catch(() => {});
+    };
+
+    const finalizeDemoOutcome = async (
+      action:
+        | { kind: "reconcile"; actualCostUsd: Usd6; providerGenerationId: string; reason?: string }
+        | { kind: "unknown_cost"; providerGenerationId?: string | null; reason?: string },
+    ) => {
+      if (!demoReservationId) return;
+      const id = demoReservationId;
+      demoReservationId = null;
+      await repo.finalizeDemoReservation(id, action).catch(() => {});
+    };
+
+    let requestEstimate: CostEstimateResult;
+    try {
+      requestEstimate = estimateRequestCostUsd({
+        model: payload.model,
+        models: payload.models,
+        messages: cleanMessages,
+        maxTokens: payload.max_tokens,
+        isDemo: isDemoRequest,
+        catalog: deps.budgetOptions?.pricingCatalog,
+        policy: deps.budgetOptions?.pricingPolicy,
+      });
+    } catch (err) {
+      await releaseBudgetReservation("pricing_policy_rejected");
+      if (err instanceof PricingPolicyError) {
+        return c.json({ detail: err.message }, 400);
+      }
+      throw err;
+    }
+    upstreamBody.max_tokens = requestEstimate.maxOutputTokens;
+    if (!isDemoRequest && requestEstimate.anyPaidModel) {
+      upstreamBody.provider = {
+        max_price: {
+          prompt: Number(requestEstimate.maxPromptPer1MUsd),
+          completion: Number(requestEstimate.maxCompletionPer1MUsd),
+        },
+      };
+      if (requestEstimate.autoRouterAllowedModels?.length) {
+        upstreamBody.plugins = [
+          {
+            id: "auto-router",
+            allowed_models: requestEstimate.autoRouterAllowedModels,
+          },
+        ];
+      }
     }
     if (payload.temperature !== undefined) upstreamBody.temperature = payload.temperature;
     if (payload.stream) {
       upstreamBody.stream_options = { include_usage: true };
     }
 
+    if (demoReservationId) {
+      let dispatchMarked = false;
+      try {
+        dispatchMarked = await repo.markDemoDispatchStarted(demoReservationId);
+      } catch {
+        return c.json({ detail: "Demo reservation dispatch marker failed." }, 503);
+      }
+      if (!dispatchMarked) {
+        const id = demoReservationId;
+        demoReservationId = null;
+        await repo
+          .finalizeDemoReservation(id, {
+            kind: "release",
+            evidenceType: "not_dispatched",
+            reason: "pre_dispatch_marker_rejected",
+          })
+          .catch(() => {});
+        return c.json({ detail: "Demo reservation expired before upstream dispatch." }, 503);
+      }
+    }
+
     const url = `${config.openrouterBaseUrl.replace(/\/+$/, "")}/chat/completions`;
     let upstreamRes: Response;
+    const upstreamAbort = !payload.stream ? new AbortController() : null;
+    const upstreamTimer = upstreamAbort
+      ? setTimeout(() => upstreamAbort.abort(), upstreamTimeoutMs)
+      : null;
     try {
       upstreamRes = await fetchFn(url, {
         method: "POST",
@@ -593,18 +777,26 @@ export function createApp(deps: {
           "X-Title": "ORP Cloud",
         },
         body: JSON.stringify(upstreamBody),
+        ...(upstreamAbort ? { signal: upstreamAbort.signal } : {}),
       });
     } catch (err) {
-      await rollbackDemoQuota();
+      await finalizeDemoOutcome({ kind: "unknown_cost", reason: "upstream_fetch_error" });
+      await releaseBudgetReservation("upstream_fetch_error");
       return c.json(
         { detail: err instanceof Error ? err.message : "Upstream request failed." },
         502,
       );
+    } finally {
+      if (upstreamTimer) clearTimeout(upstreamTimer);
     }
 
     if (payload.stream) {
       if (!upstreamRes.ok || !upstreamRes.body) {
-        await rollbackDemoQuota();
+        await finalizeDemoOutcome({
+          kind: "unknown_cost",
+          reason: `upstream_http_${upstreamRes.status}`,
+        });
+        await releaseBudgetReservation();
         const errText = await upstreamRes.text();
         return c.json({ detail: errText }, upstreamRes.status as 400);
       }
@@ -616,7 +808,39 @@ export function createApp(deps: {
       let completionTokens = 0;
       let cachedTokens = 0;
       let costUsd = 0;
+      let hasExplicitCost = false;
+      let exactCostUsd: Usd6 | null = null;
+      let chunksReceived = 0;
+      let heartbeatFailures = 0;
+      let heartbeatInFlight = false;
       let logged = false;
+
+      const heartbeatTimer =
+        memberUserId && budgetReservationId && heartbeatIntervalMs > 0
+          ? setInterval(() => {
+              if (!budgetReservationId || !memberUserId || heartbeatInFlight) return;
+              heartbeatInFlight = true;
+              void repo
+                .extendUserBudgetReservation(memberUserId, budgetReservationId, reservationTtlMs)
+                .then((extended) => {
+                  if (!extended) {
+                    heartbeatFailures += 1;
+                  }
+                })
+                .catch(() => {
+                  heartbeatFailures += 1;
+                })
+                .finally(() => {
+                  heartbeatInFlight = false;
+                });
+            }, heartbeatIntervalMs)
+          : null;
+
+      const stopHeartbeat = () => {
+        if (heartbeatTimer) {
+          clearInterval(heartbeatTimer);
+        }
+      };
 
       const parseSseLine = (line: string) => {
         const trimmed = line.trim();
@@ -628,20 +852,28 @@ export function createApp(deps: {
             id?: string;
             model?: string;
             usage?: {
-              prompt_tokens?: number;
-              completion_tokens?: number;
-              cost?: number;
-              prompt_tokens_details?: { cached_tokens?: number };
+              prompt_tokens?: unknown;
+              completion_tokens?: unknown;
+              cost?: unknown;
+              prompt_tokens_details?: { cached_tokens?: unknown };
             };
           };
           if (chunk.id) streamGenId = chunk.id;
           if (chunk.model) streamModel = chunk.model;
           if (chunk.usage) {
-            promptTokens = Number(chunk.usage.prompt_tokens ?? promptTokens);
-            completionTokens = Number(chunk.usage.completion_tokens ?? completionTokens);
-            cachedTokens = Number(chunk.usage.prompt_tokens_details?.cached_tokens ?? cachedTokens);
-            if (chunk.usage.cost !== undefined) {
-              costUsd = Number(chunk.usage.cost);
+            const rawCostLiteral = extractRawJsonCostLiteral(raw);
+            const parsedExact = parseUsageMetricsExact(chunk.usage, rawCostLiteral);
+            const parsed = parseUsageMetrics(chunk.usage);
+            promptTokens = Math.max(promptTokens, parsed.promptTokens);
+            completionTokens = Math.max(completionTokens, parsed.completionTokens);
+            cachedTokens = Math.max(cachedTokens, parsed.cachedTokens);
+            if (parsedExact.hasExplicitCost && parsedExact.costUsd !== null) {
+              hasExplicitCost = true;
+              exactCostUsd = parsedExact.costUsd;
+              costUsd = Number(parsedExact.costUsd);
+            } else if (parsed.hasExplicitCost) {
+              hasExplicitCost = true;
+              costUsd = parsed.costUsd;
             }
           }
         } catch {
@@ -652,6 +884,9 @@ export function createApp(deps: {
       const flushLog = async (status: string) => {
         if (logged) return;
         logged = true;
+        stopHeartbeat();
+        const effectiveStatus =
+          status === "ok" && !hasExplicitCost ? "unknown_cost" : status;
         await repo.logRequest({
           userId: isDemoRole(actor) ? null : actor.userId,
           ipHash: actor.ipHash,
@@ -662,8 +897,40 @@ export function createApp(deps: {
           completionTokens,
           cachedTokens,
           costUsd,
-          status,
+          status: effectiveStatus,
         });
+        if (demoReservationId) {
+          if (hasExplicitCost && exactCostUsd !== null && streamGenId) {
+            await finalizeDemoOutcome({
+              kind: "reconcile",
+              actualCostUsd: exactCostUsd,
+              providerGenerationId: streamGenId,
+            });
+          } else {
+            await finalizeDemoOutcome({
+              kind: "unknown_cost",
+              providerGenerationId: streamGenId,
+              reason:
+                status === "ok"
+                  ? streamGenId
+                    ? "missing_or_invalid_usage_cost"
+                    : "missing_provider_generation_id"
+                  : `partial_stream_${status}`,
+            });
+          }
+        } else if (hasExplicitCost) {
+          await reconcileBudgetReservation(costUsd);
+        } else if (status === "ok" || chunksReceived > 0) {
+          const baseReason =
+            status === "ok" ? "missing_usage_metadata" : `partial_stream_${status}`;
+          await markBudgetUnknownCost(
+            heartbeatFailures > 0 ? `${baseReason}_heartbeat_failed` : baseReason,
+          );
+        } else {
+          await releaseBudgetReservation(`stream_${status}_no_output`, {
+            allowExpired: heartbeatFailures > 0,
+          });
+        }
       };
 
       const reader = upstreamRes.body.getReader();
@@ -678,6 +945,9 @@ export function createApp(deps: {
               await flushLog("ok");
               controller.close();
               return;
+            }
+            if (value && value.byteLength > 0) {
+              chunksReceived += 1;
             }
             controller.enqueue(value);
             sseBuffer += decoder.decode(value, { stream: true });
@@ -702,19 +972,25 @@ export function createApp(deps: {
         status: 200,
         headers: {
           "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache",
+          "Cache-Control": "no-store",
           "X-Orp-Redactions": String(redactions),
         },
       });
     }
 
     if (!upstreamRes.ok) {
-      await rollbackDemoQuota();
+      await finalizeDemoOutcome({
+        kind: "unknown_cost",
+        reason: `upstream_http_${upstreamRes.status}`,
+      });
+      await releaseBudgetReservation();
       const errText = await upstreamRes.text();
       return c.json({ detail: errText }, upstreamRes.status as 400);
     }
 
-    const data = (await upstreamRes.json()) as {
+    const rawResponseText = await upstreamRes.text();
+    const rawCostLiteral = extractRawJsonCostLiteral(rawResponseText);
+    const data = JSON.parse(rawResponseText) as {
       id?: string;
       model?: string;
       usage?: {
@@ -725,19 +1001,43 @@ export function createApp(deps: {
       };
     };
 
-    const usage = data.usage ?? {};
+    const parsedExact = parseUsageMetricsExact(data.usage, rawCostLiteral);
+    const parsedUsage = parseUsageMetrics(data.usage);
+    const effectiveHasCost = parsedExact.hasExplicitCost || parsedUsage.hasExplicitCost;
+    const effectiveCostNum =
+      parsedExact.costUsd !== null ? Number(parsedExact.costUsd) : parsedUsage.costUsd;
+
     await repo.logRequest({
       userId: isDemoRole(actor) ? null : actor.userId,
       ipHash: actor.ipHash,
       generationId: data.id ?? null,
       model: data.model ?? payload.model,
       profile: `cloud/${payload.kind}`,
-      promptTokens: Number(usage.prompt_tokens ?? 0),
-      completionTokens: Number(usage.completion_tokens ?? 0),
-      cachedTokens: Number(usage.prompt_tokens_details?.cached_tokens ?? 0),
-      costUsd: Number(usage.cost ?? 0),
-      status: "ok",
+      promptTokens: parsedUsage.promptTokens,
+      completionTokens: parsedUsage.completionTokens,
+      cachedTokens: parsedUsage.cachedTokens,
+      costUsd: effectiveCostNum,
+      status: effectiveHasCost ? "ok" : "unknown_cost",
     });
+    if (demoReservationId) {
+      if (parsedExact.hasExplicitCost && parsedExact.costUsd !== null && data.id) {
+        await finalizeDemoOutcome({
+          kind: "reconcile",
+          actualCostUsd: parsedExact.costUsd,
+          providerGenerationId: data.id,
+        });
+      } else {
+        await finalizeDemoOutcome({
+          kind: "unknown_cost",
+          providerGenerationId: data.id ?? null,
+          reason: data.id ? "missing_or_invalid_usage_cost" : "missing_provider_generation_id",
+        });
+      }
+    } else if (effectiveHasCost) {
+      await reconcileBudgetReservation(effectiveCostNum);
+    } else {
+      await markBudgetUnknownCost("missing_usage_metadata");
+    }
 
     return c.json(data, 200, { "X-Orp-Redactions": String(redactions) });
   });
@@ -751,7 +1051,7 @@ export function createApp(deps: {
       return c.json({ detail: "Demo account is view-only. Sign in with GitHub (BYOK) to queue cloud jobs." }, 403);
     }
     const payload = c.req.valid("json");
-    await repo.upsertUser(actor.userId, actor.email ?? `${actor.userId}@orp.local`, actor.role);
+    await repo.ensureUserExists(actor.userId, actor.email ?? `${actor.userId}@orp.local`, "member");
     const job = await repo.createJob(
       actor.userId,
       payload.repo_url,
@@ -849,24 +1149,31 @@ export function createApp(deps: {
       status: 200,
       headers: {
         "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-store",
       },
     });
   });
 
   app.get("/api/demo/quota", async (c) => {
     const actor = c.get("actor");
-    const [ipQuota, devQuota, dailySpend] = await Promise.all([
+    const [ipQuota, snapshot] = await Promise.all([
       repo.getDemoQuota(actor.ipHash),
-      actor.deviceHash ? repo.getDemoQuota(actor.deviceHash) : Promise.resolve(null),
-      repo.getDemoDailySpendUsd(),
+      repo.getDemoPoolSnapshot(config.demoDailyCapUsd),
     ]);
     return c.json({
-      chats_used: Math.max(ipQuota?.chatCount ?? 0, devQuota?.chatCount ?? 0),
+      chats_used: ipQuota?.chatCount ?? 0,
       chats_max: config.demoMaxChatsPerIp,
-      queries_used: Math.max(ipQuota?.queryCount ?? 0, devQuota?.queryCount ?? 0),
+      queries_used: ipQuota?.queryCount ?? 0,
       queries_max: config.demoMaxQueriesPerIp,
-      daily_demo_spend_usd: Number(dailySpend.toFixed(6)),
+      pool_date: snapshot.poolDate,
+      daily_demo_spend_usd: snapshot.spentUsd,
+      daily_demo_reserved_usd: snapshot.reservedUsd,
+      daily_demo_unresolved_usd: snapshot.unresolvedUsd,
+      daily_demo_unknown_cost_count: snapshot.unknownCostCount,
+      daily_demo_unknown_cost_usd: snapshot.unknownCostUsd,
+      daily_demo_expired_count: snapshot.expiredCount,
+      daily_demo_expired_usd: snapshot.expiredUsd,
+      daily_demo_admission_capacity_usd: snapshot.admissionCapacityUsd,
       daily_demo_cap_usd: config.demoDailyCapUsd,
     });
   });
@@ -879,16 +1186,26 @@ export function createApp(deps: {
     if (actor.role !== "admin") {
       return c.json({ detail: "Admin role required." }, 403);
     }
-    const [demoDailySpendUsd, demoQuotas, users, jobs, recentRequests] = await Promise.all([
-      repo.getDemoDailySpendUsd(),
+    const [snapshot, diagnostics, demoQuotas, users, jobs, recentRequests] = await Promise.all([
+      repo.getDemoPoolSnapshot(config.demoDailyCapUsd),
+      repo.getDemoPoolDiagnostics(300),
       repo.listDemoQuotas(50),
       repo.listAllUsers(50),
       repo.listAllJobs(50),
       repo.listAllRequests(50),
     ]);
     return c.json({
-      demo_daily_spend_usd: Number(demoDailySpendUsd.toFixed(6)),
+      pool_date: snapshot.poolDate,
+      demo_daily_spend_usd: snapshot.spentUsd,
+      demo_daily_reserved_usd: snapshot.reservedUsd,
+      demo_daily_unresolved_usd: snapshot.unresolvedUsd,
+      demo_daily_admission_capacity_usd: snapshot.admissionCapacityUsd,
       demo_daily_cap_usd: config.demoDailyCapUsd,
+      demo_pool_diagnostics: {
+        stale_not_dispatched_count: diagnostics.staleNotDispatchedCount,
+        oldest_unresolved_age_seconds: diagnostics.oldestUnresolvedAgeSeconds,
+        pool_count: diagnostics.poolCount,
+      },
       demo_quotas: demoQuotas.map((q) => ({
         ip_hash: q.ipHash,
         chat_count: q.chatCount,

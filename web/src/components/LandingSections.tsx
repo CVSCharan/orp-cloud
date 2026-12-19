@@ -1,300 +1,529 @@
 import { useState } from "react";
 import {
+  ArrowRight,
+  BookOpen,
   Check,
-  CheckCircle2,
+  ChevronDown,
   Copy,
+  Database,
+  ExternalLink,
+  FlaskConical,
+  GitBranch,
   KeyRound,
+  Layers,
+  Lock,
   Play,
   Server,
   ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { ArchitectureCanvas } from "./ArchitectureCanvas";
-import { DottedMeter } from "./DottedMeter";
-import { HeroRoutingCanvas } from "./HeroRoutingCanvas";
 import { PlatformFooter } from "./PlatformFooter";
 import { TerminalCodeBlock } from "./TerminalCodeBlock";
 
-const CLIENT_HARNESSES = [
-  "Claude Code",
-  "Cursor",
-  "Antigravity",
-  "OpenCode",
-  "Codex CLI",
-  "Roo Code",
-  "Continue",
-  "Hermes Agent",
-];
-
-const LOCAL_POINTS = [
-  "1-command OS daemon (launchd / systemd) on 127.0.0.1:4000",
-  "Auto-wires Claude Code, OpenCode, Cursor & Continue via orp-gateway connect",
-  "Master Brain Top-5 ranking + 30m endpoint uptime & :free / :nitro / :floor routing",
-  "Penny-accurate SQLite WAL ledger ($ USD / ₹ INR) + .worktrees/ task isolation",
-] as const;
-
-const CLOUD_POINTS = [
-  "AES-256-GCM BYOK vault with per-tenant AAD binding & zero token markup",
-  "Neon Postgres Row-Level Security (RLS) + FOR UPDATE SKIP LOCKED job queue",
-  "Always-on Cloud Runner (review & turbo) with live SSE diff streaming",
-  "Deploy on Vercel + Render + Neon ($0) or self-host on Hostinger KVM 2",
-] as const;
-
-const SECURITY_PROOFS = [
+const PROBLEMS_SOLVED = [
   {
-    trigger: "Runaway Agent Loop",
-    action: "Halted at 3x identical diff",
-    detail: "Loop Guard stops infinite edit-retry loops before draining your monthly cap.",
+    eyebrow: "KEY VAULT",
+    problem: "OpenRouter keys scattered across laptops and .env files",
+    solution:
+      "Keep each developer's key in one AES-256-GCM vault bound to their user ID. GET endpoints never return plaintext keys.",
   },
   {
-    trigger: "Accidental .env Key in Prompt",
-    action: "Scrubbed outbound -> [REDACTED]",
-    detail: "Secret Firewall strips sk-or-v1-, gho_, AKIA, and PEM blocks before egress.",
+    eyebrow: "SPEND CONTROLS",
+    problem: "Monthly AI bills discovered only after the invoice arrives",
+    solution:
+      "Reserve an estimated cost in Postgres before each call, then settle against usage.cost when the response finishes.",
   },
   {
-    trigger: "Untrusted Repo / Cross-Tenant Call",
-    action: "SSRF blocked + RLS isolated",
-    detail: "Only https://github.com clones are permitted; child env secrets are stripped.",
+    eyebrow: "SHARED ROUTING",
+    problem: "Every project hardcoding different model names and fallbacks",
+    solution:
+      "Set primary, secondary, and fallback routes once through one OpenAI-compatible /v1/chat/completions endpoint.",
+  },
+  {
+    eyebrow: "ACCESS & TOOLS",
+    problem: "No clean way to share access across web, CLI, and MCP tools",
+    solution:
+      "Sign in with GitHub, enforce server-side admin/member roles, and connect terminals via CLI or Bearer-authenticated Remote MCP.",
   },
 ] as const;
 
-const STACK_PILLS = [
-  "Bun 1.3",
-  "TypeScript",
-  "Hono",
-  "Neon Postgres (RLS)",
-  "Drizzle ORM",
-  "Python + FastAPI",
-  "SQLite WAL",
-  "React 19 + Vite 8",
-  "Tailwind v4",
-] as const;
-
-const ROADMAP_ITEMS = [
+const HOW_IT_WORKS = [
   {
-    title: "GitHub Repo Picker & Auto-PRs",
-    desc: "Pick linked workspace repos from mobile and open real Pull Requests on approval.",
+    step: "01",
+    title: "Add your OpenRouter key",
+    detail:
+      "Paste your key once into your encrypted vault. ORP Cloud passes requests through with zero token markup.",
   },
   {
-    title: "Ephemeral Test Sandboxes (Docker / E2B)",
-    desc: "Run pytest and vitest inside isolated microVMs before diff review.",
+    step: "02",
+    title: "Pick your fallback route",
+    detail:
+      "Set primary, secondary, and fallback models, then point your IDE, script, CLI, or MCP client at your Cloud URL.",
   },
   {
-    title: "Remote MCP (POST /mcp)",
-    desc: "Dispatch and approve cloud jobs directly from Cursor, Claude Code, or Antigravity.",
+    step: "03",
+    title: "Track spend and limits",
+    detail:
+      "Check token counts, per-request USD cost, monthly reservation caps, and sandbox job logs in one place.",
   },
 ] as const;
 
-export function LandingHero() {
-  const [copied, setCopied] = useState(false);
-  const installCmd = "uv tool install git+https://github.com/CVSCharan/orp-gateway.git";
+const CAPABILITY_STORIES = [
+  {
+    eyebrow: "BYOK & Model Routing",
+    title: "Your key stays encrypted. Your fallback order stays in one place.",
+    description:
+      "We encrypt OpenRouter keys with AES-256-GCM and bind them to users.id via AAD. Set primary, secondary, and fallback models across clients without copying raw secrets around.",
+    bullets: [
+      "Per-tenant AAD cryptographic binding",
+      "Primary → Secondary → Fallback route ordering",
+      "Outbound redaction for common secret prefixes",
+    ],
+    image: "/screenshots/byok-routing.png",
+    alt: "ORP Cloud BYOK Vault and Model Routing configuration screen",
+  },
+  {
+    eyebrow: "Usage & FinOps",
+    title: "See what each request cost without storing your prompts.",
+    description:
+      "ORP Cloud logs token counts and USD cost per request and lets you export CSVs—never prompt or response bodies. Before each call, Postgres locks and reserves an estimate, then reconciles against usage.cost.",
+    bullets: [
+      "Prompt and response bodies are never saved",
+      "Row-locked SELECT ... FOR UPDATE budget reservation",
+      "Filterable request history with CSV export",
+    ],
+    image: "/screenshots/usage-finops.png",
+    alt: "ORP Cloud Usage and FinOps ledger showing monthly spend and request history",
+  },
+  {
+    eyebrow: "Remote MCP & CLI",
+    title: "Use the same account from your terminal and MCP clients.",
+    description:
+      "Log in from the orp-cloud CLI via loopback OAuth, or connect AI tools to POST /mcp for get_spend, queue_cloud_job, get_job_status, and approve_job.",
+    bullets: [
+      "Loopback OAuth CLI login with URL token scrubbing",
+      "Bearer-authenticated Streamable MCP (POST /mcp)",
+      "OpenAPI 3.1 spec (/openapi.json) and Scalar docs (/docs)",
+    ],
+    image: "/screenshots/connections-mcp.png",
+    alt: "ORP Cloud Developer Connections page showing CLI and Remote MCP setup",
+  },
+] as const;
 
-  function copyInstall() {
-    void navigator.clipboard?.writeText(installCmd);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
+const FAQ_ITEMS = [
+  {
+    id: "byok-markup",
+    q: "Does ORP Cloud add any markup to OpenRouter token prices?",
+    a: "No. You bring your own OpenRouter API key (BYOK), and ORP Cloud forwards requests directly to OpenRouter at their exact rates. You only pay for the infrastructure where you host ORP Cloud.",
+  },
+  {
+    id: "key-storage",
+    q: "How are my API keys protected?",
+    a: "Keys are encrypted with AES-256-GCM using your user ID as authenticated associated data (AAD) before touching Postgres. Only the masked prefix is returned to the browser, and private API routes send Cache-Control: no-store.",
+  },
+  {
+    id: "cloud-vs-gateway",
+    q: "When should I use ORP Cloud vs. ORP Gateway?",
+    a: "Use ORP Cloud when you want a hosted multi-user console, GitHub OAuth, Postgres Row-Level Security, and Remote MCP. Use ORP Gateway when you want a single-machine Python/SQLite proxy on 127.0.0.1:4000 for local IDE agents.",
+  },
+  {
+    id: "cloud-runner",
+    q: "What does Cloud Runner do right now?",
+    a: "Cloud Runner is experimental. It queues repository inspection jobs in Postgres and streams status over SSE using a dry-run executor by default (or Git/Docker inspection when configured). It does not edit code or open pull requests on its own.",
+  },
+] as const;
 
-  return (
-    <section className="relative overflow-hidden border-b border-zinc-200/80 dark:border-zinc-800/80">
-      <HeroRoutingCanvas />
-      <div className="relative z-10 mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-12 lg:px-8">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl lg:text-4xl">
-              Zero-markup AI routing &amp;{" "}
-              <span className="bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent dark:from-emerald-400 dark:to-teal-300">
-                isolated agent sandboxes.
-              </span>
-            </h1>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400 sm:text-base">
-              Hard spend caps, outbound secret redaction, and smart OpenRouter routing—local on{" "}
-              <code className="font-mono text-xs text-zinc-900 dark:text-zinc-200 sm:text-sm">127.0.0.1:4000</code> or
-              in your own cloud.
-            </p>
-          </div>
+const SECURITY_PROPERTIES = [
+  {
+    label: "AES-256-GCM + AAD",
+    detail: "Provider keys are encrypted at rest with tenant-bound AAD (users.id).",
+  },
+  {
+    label: "PostgreSQL FORCE RLS",
+    detail: "Row-Level Security is enabled and forced on user_keys, requests, cloud_jobs, and budget_reservations.",
+  },
+  {
+    label: "NOBYPASSRLS Runtime Role",
+    detail: "Application queries execute through a dedicated non-superuser role (orp_app) without BYPASSRLS.",
+  },
+  {
+    label: "Revocable Tokens",
+    detail: "Logout persists revoked JWT IDs in Postgres with fail-closed 503 verification on DB errors.",
+  },
+  {
+    label: "Private API no-store",
+    detail: "Authenticated /api/*, /v1/*, /mcp, and SSE responses enforce Cache-Control: no-store.",
+  },
+] as const;
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <a
-              href="#live-demo"
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-500 sm:text-sm"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Try Free Live Demo
-            </a>
-            <button
-              type="button"
-              onClick={copyInstall}
-              className="inline-flex h-9 max-w-full min-w-0 items-center gap-2 rounded-lg border border-zinc-200 bg-white/90 px-3 font-mono text-[11px] text-zinc-800 shadow-xs backdrop-blur-xs transition hover:border-emerald-500/50 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-200 dark:shadow-none sm:text-xs"
-            >
-              {copied ? (
-                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />
-              )}
-              <span className="truncate">{copied ? "Copied CLI install!" : installCmd}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-6 sm:mt-8">
-          <ArchitectureCanvas />
-        </div>
-
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-            Drop-in for
-          </span>
-          {CLIENT_HARNESSES.map((item) => (
-            <span key={item} className="text-zinc-700 dark:text-zinc-300">
-              {item}
-            </span>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
+const DEPLOYMENT_OPTIONS = [
+  {
+    name: "Vercel + Render + Neon",
+    badge: "Current Split Deployment",
+    description:
+      "Static React console on Vercel, Bun/Hono API on Render, and serverless Postgres with Row-Level Security on Neon.",
+    note: "Recommended reference topology used by the live ORP Cloud preview.",
+  },
+  {
+    name: "Docker Compose + Caddy",
+    badge: "VPS Starter Kit",
+    description:
+      "Single-host container stack bundling API, worker, Postgres, and Caddy reverse proxy for self-hosted Linux servers.",
+    note: "Requires configuring environment secrets and your domain TLS settings.",
+  },
+  {
+    name: "Fly.io",
+    badge: "Starter Configuration",
+    description:
+      "Included fly.toml starter template for deploying the API and worker to Fly.io machines.",
+    note: "Requires provisioning Postgres, setting runtime secrets, and running migrations.",
+  },
+] as const;
 
 export function LandingTopSections() {
   return (
     <>
-      <LandingHero />
-
-      <section id="features" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl divide-y divide-zinc-200/80 px-4 dark:divide-zinc-800/80 sm:px-6 lg:px-8">
-          {/* Chapter 1: Local Edition (orp-gateway) */}
-          <div className="grid items-center gap-10 py-16 sm:py-24 lg:grid-cols-12 lg:gap-16">
-            <div className="min-w-0 space-y-5 lg:col-span-5">
-              <div className="inline-flex items-center gap-2 font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                <Terminal className="h-3.5 w-3.5" />
-                01 · LOCAL EDITION (orp-gateway)
-              </div>
-              <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
-                Your private AI cockpit.{" "}
-                <span className="text-zinc-500 dark:text-zinc-400">Zero cloud required.</span>
-              </h2>
-              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
-                Runs as a lightweight OS service on <code className="font-mono text-zinc-900 dark:text-zinc-200">127.0.0.1:4000</code>—protecting
-                every local IDE and CLI agent with hard spend caps and $0 prompt optimization.
-              </p>
-              <ul className="space-y-3 pt-1">
-                {LOCAL_POINTS.map((point) => (
-                  <li key={point} className="flex items-start gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
+      {/* 01 · Hero */}
+      <section
+        id="hero"
+        className="relative overflow-hidden border-b border-zinc-200/80 dark:border-zinc-800/80"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-gradient-to-b from-emerald-500/[0.07] via-transparent to-transparent"
+        />
+        <div className="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-16 lg:px-8">
+          <div className="mx-auto max-w-3xl text-center">
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span>ORP Cloud</span>
+              <span className="text-emerald-600/60 dark:text-emerald-400/60">·</span>
+              <span>OPEN SOURCE · MIT</span>
             </div>
 
-            <div className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 shadow-lg dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-2xl sm:p-6 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3.5 dark:border-zinc-800">
-                <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                  http://127.0.0.1:4000 · Master Brain Top-3
-                </span>
-                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                  $4.12 / $15.00 cap
-                </span>
-              </div>
+            <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]">
+              One control plane for your AI keys, routes, and spend.
+            </h1>
 
-              <div className="mt-4 space-y-3">
-                {[
-                  { name: "#1 Qwen3.7 Flash", score: "81.36", pct: 88, tag: "Code · ₹2.53/1M" },
-                  { name: "#2 GPT-5.6 Luna Pro", score: "81.31", pct: 85, tag: "Reasoning" },
-                  { name: "#3 Gemma 4 26B :free", score: "77.60", pct: 78, tag: "$0 Free Tier" },
-                ].map((m) => (
-                  <div
-                    key={m.name}
-                    className="rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-3 dark:border-zinc-800/80 dark:bg-zinc-900/50"
-                  >
-                    <div className="flex items-center justify-between text-xs sm:text-sm">
-                      <span className="font-medium text-zinc-900 dark:text-zinc-100">{m.name}</span>
-                      <span className="font-mono text-xs text-emerald-600 dark:text-emerald-400">{m.score} pts</span>
-                    </div>
-                    <div className="mt-2.5 flex items-center gap-3">
-                      <div className="flex-1">
-                        <DottedMeter percent={m.pct} />
-                      </div>
-                      <span className="shrink-0 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{m.tag}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
+              Bring your own OpenRouter key, set a monthly budget cap, and share one
+              OpenAI-compatible endpoint across your web console, CLI, and MCP tools.
+            </p>
 
-              <div className="mt-4 overflow-x-auto whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs text-zinc-100">
-                <span className="select-none text-emerald-400">$ </span>orp-gateway connect claude &amp;&amp; orp-gateway spend
-              </div>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+              {["Self-hostable", "BYOK", "Open source"].map((item) => (
+                <span
+                  key={item}
+                  className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[11px] dark:border-zinc-800 dark:bg-zinc-900/80"
+                >
+                  {item}
+                </span>
+              ))}
             </div>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <a
+                href="#live-demo"
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-emerald-600 px-5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-500"
+              >
+                <Play className="h-4 w-4" />
+                Explore the Console
+                <ArrowRight className="h-4 w-4" />
+              </a>
+              <a
+                href="https://github.com/CVSCharan/orp-cloud"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-11 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-800 transition hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+              >
+                View on GitHub
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </div>
+
+            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
+              Independent open-source project. Not affiliated with or endorsed by OpenRouter.
+            </p>
           </div>
 
-          {/* Chapter 2: Cloud Edition (orp-cloud) */}
-          <div className="grid items-center gap-10 py-16 sm:py-24 lg:grid-cols-12 lg:gap-16">
-            <div className="order-2 min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 shadow-lg dark:border-zinc-800 dark:bg-zinc-950 dark:shadow-2xl sm:p-6 lg:order-1 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3.5 dark:border-zinc-800">
-                <span className="flex items-center gap-2 font-mono text-xs text-zinc-700 dark:text-zinc-300">
-                  <KeyRound className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                  AES-256-GCM BYOK Vault · Neon Postgres RLS
+          <div className="mx-auto mt-12 max-w-5xl">
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/20 dark:border-zinc-800">
+              <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                </div>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  ORP Cloud Console · v0.2.1
                 </span>
-                <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                  SSE Live
+                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                  Live Preview
                 </span>
               </div>
+              <img
+                src="/screenshots/dashboard.png"
+                alt="ORP Cloud v0.2.1 Dashboard showing monthly spend, BYOK vault status, active model route, and recent activity"
+                width={1280}
+                height={800}
+                fetchPriority="high"
+                className="block h-auto w-full"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
 
-              <div className="mt-4 space-y-3">
-                <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/50">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                      &ldquo;Fix failing auth tests &amp; add rate limit&rdquo;
-                    </span>
-                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                      awaiting_review
-                    </span>
+      {/* 02 · Problem -> Solution */}
+      <section id="problem" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="max-w-2xl space-y-2">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Why ORP Cloud
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Stop pasting API keys into every repo and guessing what your team spent.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-5 sm:grid-cols-2">
+            {PROBLEMS_SOLVED.map((item) => (
+              <div
+                key={item.problem}
+                className="rounded-xl border border-zinc-200 bg-white/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
+              >
+                <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  {item.eyebrow}
+                </div>
+                <div className="mt-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                  {item.problem}
+                </div>
+                <p className="mt-2 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                  {item.solution}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 03 · How ORP Cloud Works */}
+      <section id="how-it-works" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="max-w-2xl space-y-2">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              How It Works
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Three steps from API key to governed requests.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {HOW_IT_WORKS.map((stage) => (
+              <div
+                key={stage.step}
+                className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
+              >
+                <div className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  {stage.step}
+                </div>
+                <h3 className="mt-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                  {stage.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  {stage.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 04 · Product Capabilities (Alternating Story + Real Screenshots) */}
+      <section id="capabilities" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl space-y-20 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+          <div className="max-w-2xl space-y-2">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Product Capabilities
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Built for teams running OpenRouter keys in production.
+            </h2>
+          </div>
+
+          {CAPABILITY_STORIES.map((story, idx) => {
+            const reverse = idx % 2 === 1;
+            return (
+              <div
+                key={story.eyebrow}
+                className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-12"
+              >
+                <div
+                  className={`space-y-4 lg:col-span-5 ${reverse ? "lg:order-2" : "lg:order-1"}`}
+                >
+                  <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    {story.eyebrow}
                   </div>
-                  <div className="mt-2 break-all font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                    github.com/org/app · branch: orp-cloud/8f2a · mode: review
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
-                      1. queued
-                    </span>
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-emerald-700 dark:text-emerald-300">
-                      2. sandbox clone
-                    </span>
-                    <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">
-                      3. approve diff
-                    </span>
-                  </div>
+                  <h3 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl">
+                    {story.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    {story.description}
+                  </p>
+                  <ul className="space-y-2 pt-1 text-xs text-zinc-700 dark:text-zinc-300">
+                    {story.bullets.map((b) => (
+                      <li key={b} className="flex items-start gap-2">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                <div className="overflow-x-auto whitespace-nowrap rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 font-mono text-xs text-zinc-100">
-                  <span className="select-none text-emerald-400">$ </span>orp-cloud run &quot;Fix failing auth tests&quot; --mode review --watch
+                <div className={`lg:col-span-7 ${reverse ? "lg:order-1" : "lg:order-2"}`}>
+                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950 shadow-xl dark:border-zinc-800">
+                    <img
+                      src={story.image}
+                      alt={story.alt}
+                      width={1280}
+                      height={800}
+                      loading="lazy"
+                      className="block h-auto w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 05 · Security & Architecture */}
+      <section id="architecture" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="max-w-2xl space-y-2">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Security &amp; Architecture
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Tenant isolation enforced from HTTP boundary to Postgres rows.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-8 lg:grid-cols-12 lg:items-start">
+            {/* Clean Architecture Flow */}
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40 lg:col-span-7">
+              <div className="space-y-4">
+                <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                  <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Terminal className="h-4 w-4 text-emerald-500" />
+                    <span>Developer / Team</span>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                    Web Console · orp-cloud CLI · OpenAI-compatible clients · Remote MCP (POST /mcp)
+                  </p>
+                </div>
+
+                <div className="flex justify-center font-mono text-xs text-zinc-400">↓ HTTPS / Bearer JWT</div>
+
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.06] p-4">
+                  <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <Server className="h-4 w-4 text-emerald-500" />
+                    <span>ORP Cloud API (Bun + Hono)</span>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+                    GitHub OAuth &amp; DB-authoritative RBAC · Secret redaction · Routing · Budget reservations · Job queue
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      <Database className="h-3.5 w-3.5 text-emerald-500" />
+                      <span>PostgreSQL</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                      FORCE RLS + orp_app (NOBYPASSRLS)
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      <KeyRound className="h-3.5 w-3.5 text-emerald-500" />
+                      <span>Credential Vault</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                      AES-256-GCM + tenant AAD
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-950">
+                    <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      <Layers className="h-3.5 w-3.5 text-emerald-500" />
+                      <span>Upstream Provider</span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                      OpenRouter · Configured routes
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="order-1 min-w-0 space-y-5 lg:order-2 lg:col-span-5">
-              <div className="inline-flex items-center gap-2 font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                <Server className="h-3.5 w-3.5" />
-                02 · CLOUD EDITION (orp-cloud)
-              </div>
-              <h2 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
-                Ship from anywhere.{" "}
-                <span className="text-zinc-500 dark:text-zinc-400">Keep every secret locked.</span>
-              </h2>
-              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
-                Self-host on Vercel + Render + Neon ($0) or Hostinger KVM 2—giving teams
-                AAD-encrypted BYOK vaults, 1/1 demo sandboxes, and always-on git automation.
-              </p>
-              <ul className="space-y-3 pt-1">
-                {CLOUD_POINTS.map((point) => (
-                  <li key={point} className="flex items-start gap-2.5 text-sm text-zinc-700 dark:text-zinc-300">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                    <span>{point}</span>
-                  </li>
-                ))}
-              </ul>
+            {/* Real Security Properties */}
+            <div className="space-y-3 lg:col-span-5">
+              {SECURITY_PROPERTIES.map((prop) => (
+                <div
+                  key={prop.label}
+                  className="rounded-xl border border-zinc-200 bg-white/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/40"
+                >
+                  <div className="flex items-center gap-2 font-mono text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>{prop.label}</span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    {prop.detail}
+                  </p>
+                </div>
+              ))}
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 06 · Deployment Options */}
+      <section id="deploy" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="max-w-2xl space-y-2">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Deployment
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Run ORP Cloud on your own infrastructure.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {DEPLOYMENT_OPTIONS.map((opt) => (
+              <div
+                key={opt.name}
+                className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
+              >
+                <div>
+                  <span className="inline-block rounded-md border border-zinc-200 bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    {opt.badge}
+                  </span>
+                  <h3 className="mt-3 text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                    {opt.name}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                    {opt.description}
+                  </p>
+                </div>
+                <p className="mt-4 border-t border-zinc-200/70 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                  {opt.note}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -303,98 +532,264 @@ export function LandingTopSections() {
 }
 
 export function LandingBottomSections() {
-  const localSnippet = `uv tool install git+https://github.com/CVSCharan/orp-gateway.git\norp-gateway setup\norp-gateway connect opencode   # or claude | cursor | continue\norp-gateway spend`;
-  const cloudSnippet = `git clone https://github.com/CVSCharan/orp-cloud.git\n# Deploy web/ on Vercel ($0) + API on Render ($0) or Hostinger KVM 2\ndocker compose -f deploy/vps/compose.vps.yaml up -d --build\norp-cloud login --api-url https://orp-cloud-api.onrender.com`;
+  const [copiedQuickstart, setCopiedQuickstart] = useState(false);
+  const [quickstartTab, setQuickstartTab] = useState<"cloud" | "gateway">("cloud");
+  const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
+
+  const quickstartCmd =
+    quickstartTab === "cloud"
+      ? "git clone https://github.com/CVSCharan/orp-cloud.git && cd orp-cloud && bun install"
+      : "uv tool install orp-gateway && orp-gateway init && orp-gateway serve";
+
+  async function copyQuickstart() {
+    try {
+      await navigator.clipboard.writeText(quickstartCmd);
+      setCopiedQuickstart(true);
+      setTimeout(() => setCopiedQuickstart(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  }
 
   return (
-    <section className="border-t border-zinc-200/80 dark:border-zinc-800/80">
-      <div className="mx-auto max-w-7xl divide-y divide-zinc-200/80 px-4 dark:divide-zinc-800/80 sm:px-6 lg:px-8">
-        {/* Threat-Model Security Section (Borderless 3-Column) */}
-        <div id="security" className="py-16 sm:py-24">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              DEFENSE IN DEPTH
+    <>
+      {/* 07 · Cloud Runner (Separate Experimental Section) */}
+      <section
+        id="runner"
+        className="border-t border-zinc-200/80 bg-zinc-50/50 dark:border-zinc-800/80 dark:bg-zinc-900/20"
+      >
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+            <div className="space-y-4 lg:col-span-5">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                <FlaskConical className="h-3.5 w-3.5" />
+                <span>Experimental</span>
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+                Cloud Runner — repository workflows with sandbox preparation.
+              </h2>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Queue repository inspection jobs in Postgres and stream live status updates over
+                SSE. Autonomous code edits, branch pushes, and automatic PR creation are{" "}
+                <strong className="font-medium text-zinc-900 dark:text-zinc-200">
+                  not implemented
+                </strong>
+                .
+              </p>
+              <ul className="space-y-2 text-xs text-zinc-700 dark:text-zinc-300">
+                <li className="flex items-start gap-2">
+                  <GitBranch className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                  <span>Dry-run executor is the default unless Git or Docker mode is configured.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                  <span>Git executor clones a GitHub repo and prepares a branch with stripped env secrets.</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                  <span>Docker executor runs isolated inspection with --network=none and --cap-drop=ALL.</span>
+                </li>
+              </ul>
             </div>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-              Built for API keys, private repos, and untrusted agent loops.
+
+            <div className="lg:col-span-7">
+              <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950 shadow-xl dark:border-zinc-800">
+                <img
+                  src="/screenshots/cloud-runner.png"
+                  alt="ORP Cloud Runner experimental sandbox job queue and inspection status view"
+                  width={1280}
+                  height={800}
+                  loading="lazy"
+                  className="block h-auto w-full"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 08 · Developer Adoption & Final CTA */}
+      <section id="docs" className="border-t border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-4 lg:col-span-6">
+              <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Developer Adoption
+              </div>
+              <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+                Own your AI infrastructure. Keep control of your keys, usage, and workflows.
+              </h2>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Self-host ORP Cloud in minutes, connect the CLI, and inspect the OpenAPI 3.1
+                specification. Looking for a single-machine local proxy instead? Check out{" "}
+                <a
+                  href="https://github.com/CVSCharan/orp-gateway"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-emerald-600 underline decoration-emerald-500/40 underline-offset-4 hover:text-emerald-500 dark:text-emerald-400"
+                >
+                  ORP Gateway
+                </a>
+                .
+              </p>
+
+              <div className="flex flex-wrap gap-2.5 pt-2">
+                <a
+                  href="https://github.com/CVSCharan/orp-cloud#readme"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-medium text-white transition hover:bg-emerald-500 sm:text-sm"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  Read Quickstart
+                </a>
+                <a
+                  href="https://github.com/CVSCharan/orp-cloud/blob/main/SECURITY.md"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 transition hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 sm:text-sm"
+                >
+                  Security Policy
+                </a>
+                <a
+                  href="https://github.com/CVSCharan/orp-cloud/blob/main/CONTRIBUTING.md"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 transition hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 sm:text-sm"
+                >
+                  Contributing
+                </a>
+              </div>
+            </div>
+
+            <div className="space-y-4 lg:col-span-6">
+              <div
+                className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-900"
+                role="tablist"
+                aria-label="Quickstart mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={quickstartTab === "cloud"}
+                  onClick={() => setQuickstartTab("cloud")}
+                  className={`rounded-md px-3 py-1.5 font-mono text-xs transition ${
+                    quickstartTab === "cloud"
+                      ? "bg-white font-medium text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  ORP Cloud (Self-Host)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={quickstartTab === "gateway"}
+                  onClick={() => setQuickstartTab("gateway")}
+                  className={`rounded-md px-3 py-1.5 font-mono text-xs transition ${
+                    quickstartTab === "gateway"
+                      ? "bg-white font-medium text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  ORP Gateway (Local CLI)
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/60">
+                <span className="truncate font-mono text-xs text-zinc-700 dark:text-zinc-300">
+                  {quickstartCmd}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyQuickstart}
+                  aria-label="Copy ORP Cloud quickstart command"
+                  className="ml-3 inline-flex h-7 shrink-0 items-center gap-1 rounded border border-zinc-300 bg-white px-2 font-mono text-[11px] text-zinc-700 hover:border-emerald-500/50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                >
+                  {copiedQuickstart ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                  <span>{copiedQuickstart ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+
+              <TerminalCodeBlock
+                title={
+                  quickstartTab === "cloud"
+                    ? "orp-cloud · CLI & API workflow"
+                    : "orp-gateway · Local IDE proxy"
+                }
+                code={
+                  quickstartTab === "cloud"
+                    ? [
+                        "# 1. Run database migrations & start API",
+                        "bun run db:migrate && bun run start",
+                        "",
+                        "# 2. Authenticate CLI & store your BYOK key",
+                        "bun run cli -- login --api-url https://your-api.example",
+                        "bun run cli -- key set sk-or-v1-...",
+                      ].join("\n")
+                    : [
+                        "# 1. Configure your OpenRouter key & local cap",
+                        "orp-gateway init && orp-gateway doctor",
+                        "",
+                        "# 2. Start local proxy on 127.0.0.1:4000",
+                        "orp-gateway serve",
+                      ].join("\n")
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 09 · Frequently Asked Questions */}
+      <section id="faq" className="border-t border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="space-y-2 text-center">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              FAQ
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Frequently asked questions
             </h2>
           </div>
 
-          <div className="mt-10 grid divide-y divide-zinc-200/80 border-y border-zinc-200/80 dark:divide-zinc-800/80 dark:border-zinc-800/80 md:grid-cols-3 md:divide-x md:divide-y-0">
-            {SECURITY_PROOFS.map((item) => (
-              <div key={item.trigger} className="py-6 md:px-6 md:first:pl-0 md:last:pr-0">
-                <div className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-                  {item.trigger}
+          <div className="mt-10 divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/40">
+            {FAQ_ITEMS.map((item) => {
+              const isOpen = openFaqId === item.id;
+              return (
+                <div key={item.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${item.id}`}
+                    onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-zinc-900 transition hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900/70"
+                  >
+                    <span>{item.q}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${
+                        isOpen ? "rotate-180 text-emerald-500" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div
+                      id={`faq-panel-${item.id}`}
+                      className="px-5 pb-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400"
+                    >
+                      {item.a}
+                    </div>
+                  )}
                 </div>
-                <div className="mt-2 font-mono text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                  {item.action}
-                </div>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {item.detail}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
+      </section>
 
-        {/* Quickstart & Self-Hosting */}
-        <div id="docs" className="py-16 sm:py-24">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-                Quickstart &amp; Self-Hosting
-              </h2>
-              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-                Start locally in 30 seconds or deploy your own multi-tenant cloud.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {STACK_PILLS.map((tech) => (
-                <span
-                  key={tech}
-                  className="rounded-md border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
-                >
-                  {tech}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <TerminalCodeBlock
-              title="01 · Local Daemon (127.0.0.1:4000)"
-              badge="bash"
-              code={localSnippet}
-            />
-            <TerminalCodeBlock
-              title="02 · Self-Host Cloud (Vercel + Render / KVM 2)"
-              badge="docker"
-              code={cloudSnippet}
-              accent="emerald"
-            />
-          </div>
-
-          {/* Compact Roadmap */}
-          <div id="roadmap" className="mt-12 grid gap-6 border-t border-zinc-200/80 pt-10 dark:border-zinc-800/80 md:grid-cols-3">
-            {ROADMAP_ITEMS.map((item) => (
-              <div key={item.title} className="space-y-1.5">
-                <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  <span>{item.title}</span>
-                  <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-normal text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-                    Planned
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  {item.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <PlatformFooter />
       </div>
-    </section>
+    </>
   );
 }

@@ -2,7 +2,7 @@ const SECRET_PATTERNS: ReadonlyArray<[string, RegExp]> = [
   ["OPENROUTER_KEY", /sk-or-v1-[A-Za-z0-9]{16,}/g],
   ["ANTHROPIC_KEY", /sk-ant-[A-Za-z0-9_-]{16,}/g],
   ["OPENAI_KEY", /sk-(?:proj-)?[A-Za-z0-9_-]{20,}/g],
-  ["GITHUB_TOKEN", /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/g],
+  ["GITHUB_TOKEN", /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9._-]{20,}/g],
   ["AWS_ACCESS_KEY", /AKIA[0-9A-Z]{16}/g],
   [
     "PRIVATE_KEY_PEM",

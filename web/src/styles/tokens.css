@@ -1,0 +1,23 @@
+:root {
+  --orp-bg: #fafafa;
+  --orp-surface: #ffffff;
+  --orp-surface-muted: #f4f4f5;
+  --orp-border: #e4e4e7;
+  --orp-text: #18181b;
+  --orp-text-muted: #71717a;
+  --orp-accent: #059669;
+  --orp-accent-soft: rgba(5, 150, 105, 0.1);
+  --orp-sidebar-width: 240px;
+  --orp-topbar-height: 56px;
+}
+
+.dark {
+  --orp-bg: #09090b;
+  --orp-surface: #111113;
+  --orp-surface-muted: #18181b;
+  --orp-border: #27272a;
+  --orp-text: #f4f4f5;
+  --orp-text-muted: #a1a1aa;
+  --orp-accent: #10b981;
+  --orp-accent-soft: rgba(16, 185, 129, 0.12);
+}

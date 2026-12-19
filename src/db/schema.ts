@@ -2,12 +2,14 @@ import { sql } from "drizzle-orm";
 import {
   bigserial,
   customType,
+  date,
   index,
   integer,
   numeric,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -102,3 +104,57 @@ export const revokedTokens = pgTable("revoked_tokens", {
   tokenKey: text("token_key").primaryKey(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+export const demoDailyPool = pgTable("demo_daily_pool", {
+  poolDate: date("pool_date", { mode: "string" }).primaryKey(),
+  spentUsd: numeric("spent_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  reservedUsd: numeric("reserved_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const budgetReservations = pgTable(
+  "budget_reservations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    demoPoolDate: date("demo_pool_date", { mode: "string" }).references(
+      () => demoDailyPool.poolDate,
+    ),
+    reservedUsd: numeric("reserved_usd", { precision: 12, scale: 6 }).notNull(),
+    actualCostUsd: numeric("actual_cost_usd", { precision: 12, scale: 6 }),
+    providerGenerationId: text("provider_generation_id"),
+    resolutionEvidenceType: text("resolution_evidence_type", {
+      enum: ["not_dispatched", "provider_confirmed_unbilled", "provider_settlement"],
+    }),
+    resolutionEvidenceReference: text("resolution_evidence_reference"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    demoIpHash: text("demo_ip_hash"),
+    demoQuotaKind: text("demo_quota_kind", { enum: ["chat", "query"] }),
+    demoDispatchState: text("demo_dispatch_state", {
+      enum: ["not_dispatched", "dispatch_started"],
+    }),
+    demoDispatchStartedAt: timestamp("demo_dispatch_started_at", { withTimezone: true }),
+    status: text("status", {
+      enum: ["active", "reconciled", "released", "unknown_cost", "expired"],
+    })
+      .notNull()
+      .default("active"),
+    resolutionReason: text("resolution_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("idx_budget_reservations_user_status").on(t.userId, t.status, t.expiresAt),
+    index("idx_budget_reservations_cleanup").on(t.status, t.updatedAt),
+    uniqueIndex("idx_budget_reservations_provider_generation")
+      .on(t.providerGenerationId)
+      .where(sql`provider_generation_id IS NOT NULL`),
+    index("idx_budget_reservations_demo_sweep")
+      .on(t.expiresAt)
+      .where(sql`demo_pool_date IS NOT NULL AND status = 'active'`),
+    index("idx_budget_reservations_demo_pool")
+      .on(t.demoPoolDate, t.status)
+      .where(sql`demo_pool_date IS NOT NULL`),
+  ],
+);

@@ -2,9 +2,10 @@ name: ORP Cloud CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   backend-and-web:
@@ -16,7 +17,7 @@ jobs:
           bun-version: "1.3.13"
 
       - name: Install backend deps
-        run: bun install --frozen-lockfile || bun install
+        run: bun install --frozen-lockfile
 
       - name: Backend typecheck
         run: bun run typecheck
@@ -26,11 +27,42 @@ jobs:
 
       - name: Install, lint, test & build web SPA
         working-directory: web
-        run: bun install && bun run lint && bun run test && bun run build
+        run: bun install --frozen-lockfile && bun run lint && bun run test && bun run build
 
       - name: Install Playwright & run Role-Aware E2E tests
         working-directory: web
         run: bunx playwright install chromium && bun run test:e2e
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: orp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.13"
+
+      - name: Install backend deps
+        run: bun install --frozen-lockfile
+
+      - name: Run PostgreSQL budget, concurrency & RLS integration tests
+        env:
+          REQUIRE_PG_TESTS: "1"
+          TEST_POSTGRES_URL: postgres://postgres:postgres_ci_password@127.0.0.1:5432/orp_test
+        run: bun test ./tests/postgresBudget.test.ts
 
   secret-scan:
     runs-on: ubuntu-latest

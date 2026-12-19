@@ -1,20 +1,44 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Coins, GitBranch, KeyRound, Menu, Moon, RefreshCw, Send, Sun, X } from "lucide-react";
+import { parseConsoleHash } from "./app/router";
+import { ErrorState } from "./components/feedback/ErrorState";
+import { SessionRestoreScreen, WorkspacePageSkeleton } from "./components/feedback/Skeleton";
+import type { ToastMessage } from "./components/feedback/Toast";
+import { AppShell } from "./components/layout/AppShell";
+import type { SpendLoadStatus } from "./components/layout/Sidebar";
 import { DottedMeter } from "./components/DottedMeter";
 import { LandingBottomSections, LandingTopSections } from "./components/LandingSections";
 import { OrpLogo } from "./components/OrpLogo";
+import { StatusIndicator } from "./components/ui/StatusIndicator";
 import type {
   AdminOverview,
   AuthMeState,
+  AuthStatus,
   CloudJob,
+  ConsoleRoute,
   DemoQuotaState,
   MemberPlaygroundResult,
   MemberRequestItem,
   RoleView,
 } from "./types";
 
-const MemberWorkspace = lazy(() =>
-  import("./components/MemberWorkspace").then((m) => ({ default: m.MemberWorkspace })),
+const DashboardPage = lazy(() =>
+  import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })),
+);
+const PlaygroundPage = lazy(() =>
+  import("./features/playground/PlaygroundPage").then((m) => ({ default: m.PlaygroundPage })),
+);
+const UsagePage = lazy(() =>
+  import("./features/usage/UsagePage").then((m) => ({ default: m.UsagePage })),
+);
+const ByokPage = lazy(() =>
+  import("./features/byok/ByokPage").then((m) => ({ default: m.ByokPage })),
+);
+const ConnectionsPage = lazy(() =>
+  import("./features/connections/ConnectionsPage").then((m) => ({ default: m.ConnectionsPage })),
+);
+const RunnerPage = lazy(() =>
+  import("./features/runner/RunnerPage").then((m) => ({ default: m.RunnerPage })),
 );
 const AdminPanel = lazy(() =>
   import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })),
@@ -65,7 +89,17 @@ export function App() {
   const [activeSection, setActiveSection] = useState<string>("");
 
   useEffect(() => {
-    const sectionIds = ["features", "live-demo", "security", "docs"];
+    const sectionIds = [
+      "hero",
+      "problem",
+      "how-it-works",
+      "capabilities",
+      "architecture",
+      "deploy",
+      "live-demo",
+      "runner",
+      "docs",
+    ];
     const onScroll = () => {
       setScrolled(window.scrollY > 16);
       const offset = window.scrollY + 140;
@@ -83,17 +117,32 @@ export function App() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const [authMe, setAuthMe] = useState<AuthMeState | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    token.trim() ? "initializing" : "unauthenticated",
+  );
+  const [activeRoute, setActiveRoute] = useState<ConsoleRoute>(() =>
+    typeof window !== "undefined" ? parseConsoleHash(window.location.hash) : "dashboard",
+  );
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [jobs, setJobs] = useState<CloudJob[]>([]);
-  const [spendUsd, setSpendUsd] = useState<number>(0);
-  const [capUsd, setCapUsd] = useState<number>(15);
+  const [jobsStatus, setJobsStatus] = useState<SpendLoadStatus>("loading");
+  const [spendUsd, setSpendUsd] = useState<number | null>(null);
+  const [capUsd, setCapUsd] = useState<number | null>(null);
+  const [spendStatus, setSpendStatus] = useState<SpendLoadStatus>("loading");
   const [recentRequests, setRecentRequests] = useState<MemberRequestItem[]>([]);
 
   const [prompt, setPrompt] = useState("");
   const [chatOutput, setChatOutput] = useState<string>("");
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const refreshSeqRef = useRef(0);
+  const refreshAbortRef = useRef<AbortController | null>(null);
+  const authMeRef = useRef<AuthMeState | null>(null);
+  authMeRef.current = authMe;
   const [byokInput, setByokInput] = useState("");
   const [repoUrl, setRepoUrl] = useState("https://github.com/CVSCharan/orp-gateway");
   const [jobPrompt, setJobPrompt] = useState("");
@@ -120,67 +169,188 @@ export function App() {
     return h;
   }, [deviceId, token]);
 
+  const navigateConsole = useCallback(
+    (route: ConsoleRoute) => {
+      const safeRoute = route === "admin" && authMe?.role !== "admin" ? "dashboard" : route;
+      setActiveRoute(safeRoute);
+      if (typeof window !== "undefined") {
+        const targetHash = `#/${safeRoute}`;
+        if (window.location.hash !== targetHash) {
+          window.location.hash = targetHash;
+        }
+      }
+    },
+    [authMe?.role],
+  );
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveRoute(parseConsoleHash(window.location.hash, authMe?.role));
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [authMe?.role]);
+
   const refreshState = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
+    refreshAbortRef.current?.abort();
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
+    const { signal } = controller;
+
+    setIsRefreshing(true);
     try {
       const [meRes, quotaRes, provRes] = await Promise.all([
-        fetch(`${API_BASE}/api/auth/me`, { headers: apiHeaders() }),
-        fetch(`${API_BASE}/api/demo/quota`, { headers: apiHeaders() }),
-        fetch(`${API_BASE}/api/auth/providers`),
+        fetch(`${API_BASE}/api/auth/me`, { headers: apiHeaders(), signal }),
+        fetch(`${API_BASE}/api/demo/quota`, { headers: apiHeaders(), signal }),
+        fetch(`${API_BASE}/api/auth/providers`, { signal }),
       ]);
+      if (seq !== refreshSeqRef.current) return;
+
       if (provRes.ok) {
         const prov = await readJson<{ github_enabled: boolean; dev_login_enabled: boolean }>(
           provRes,
         );
+        if (seq !== refreshSeqRef.current) return;
         if (prov) setProviders(prov);
       }
+
+      if (meRes.status === 401 && token.trim()) {
+        setToken("");
+        localStorage.removeItem("orp_cloud_jwt");
+        setAuthMe(null);
+        setAdminOverview(null);
+        setAuthStatus("unauthenticated");
+        setApiConnected(true);
+        setStatusBanner("Session expired — please sign in again.");
+        setToast({ text: "Session expired — please sign in again.", variant: "warning" });
+        return;
+      }
+
       if (meRes.ok) {
         const me = await readJson<AuthMeState>(meRes);
+        if (seq !== refreshSeqRef.current) return;
         if (me) {
           setApiConnected(true);
           setAuthMe(me);
+          setAuthStatus(me.authenticated ? "authenticated" : "unauthenticated");
+
           if (token.trim() && me.authenticated && me.role !== "demo") {
-            const [spendRes, jobsRes] = await Promise.all([
-              fetch(`${API_BASE}/api/spend`, { headers: apiHeaders() }),
-              fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders() }),
+            if (typeof window !== "undefined") {
+              setActiveRoute(parseConsoleHash(window.location.hash, me.role));
+            }
+            const [spendResult, jobsResult] = await Promise.allSettled([
+              fetch(`${API_BASE}/api/spend`, { headers: apiHeaders(), signal }),
+              fetch(`${API_BASE}/api/jobs`, { headers: apiHeaders(), signal }),
             ]);
-            if (spendRes.ok) {
-              const sp = (await spendRes.json()) as {
-                monthly_spend_usd: number;
-                monthly_cap_usd: number;
-                recent_requests?: MemberRequestItem[];
-              };
-              setSpendUsd(sp.monthly_spend_usd);
-              setCapUsd(sp.monthly_cap_usd);
-              setRecentRequests(sp.recent_requests ?? []);
+            if (seq !== refreshSeqRef.current) return;
+
+            if (spendResult.status === "fulfilled") {
+              if (spendResult.value.ok) {
+                try {
+                  const sp = (await spendResult.value.json()) as {
+                    monthly_spend_usd?: number;
+                    monthly_cap_usd?: number;
+                    recent_requests?: MemberRequestItem[];
+                  };
+                  if (seq !== refreshSeqRef.current) return;
+                  if (
+                    typeof sp.monthly_spend_usd === "number" &&
+                    typeof sp.monthly_cap_usd === "number"
+                  ) {
+                    setSpendUsd(sp.monthly_spend_usd);
+                    setCapUsd(sp.monthly_cap_usd);
+                    setSpendStatus("ready");
+                  } else {
+                    setSpendStatus("error");
+                  }
+                  setRecentRequests(Array.isArray(sp.recent_requests) ? sp.recent_requests : []);
+                } catch {
+                  if (seq !== refreshSeqRef.current) return;
+                  setSpendStatus("error");
+                }
+              } else {
+                setSpendStatus("error");
+              }
+            } else {
+              if ((spendResult.reason as Error)?.name === "AbortError") return;
+              setSpendStatus("error");
             }
-            if (jobsRes.ok) {
-              const jb = (await jobsRes.json()) as { jobs: CloudJob[] };
-              setJobs(jb.jobs);
+
+            if (jobsResult.status === "fulfilled") {
+              if (jobsResult.value.ok) {
+                try {
+                  const jb = (await jobsResult.value.json()) as { jobs: CloudJob[] };
+                  if (seq !== refreshSeqRef.current) return;
+                  setJobs(Array.isArray(jb.jobs) ? jb.jobs : []);
+                  setJobsStatus("ready");
+                } catch {
+                  if (seq !== refreshSeqRef.current) return;
+                  setJobsStatus("error");
+                }
+              } else {
+                setJobsStatus("error");
+              }
+            } else {
+              if ((jobsResult.reason as Error)?.name === "AbortError") return;
+              setJobsStatus("error");
             }
-            const adminRes = await fetch(`${API_BASE}/api/admin/overview`, { headers: apiHeaders() });
-            if (adminRes.ok) {
-              setAdminOverview((await adminRes.json()) as AdminOverview);
+
+            if (me.role === "admin") {
+              try {
+                const adminRes = await fetch(`${API_BASE}/api/admin/overview`, {
+                  headers: apiHeaders(),
+                  signal,
+                });
+                if (seq !== refreshSeqRef.current) return;
+                if (adminRes.ok) {
+                  setAdminOverview((await adminRes.json()) as AdminOverview);
+                }
+              } catch (adminErr) {
+                if ((adminErr as Error)?.name === "AbortError") return;
+              }
             } else {
               setAdminOverview(null);
             }
+          } else {
+            setAdminOverview(null);
           }
         } else {
           setApiConnected(false);
+          if (token.trim() && !authMeRef.current) setAuthStatus("offline");
         }
       } else {
         setApiConnected(false);
+        if (token.trim() && !authMeRef.current) setAuthStatus("offline");
       }
+
       if (quotaRes.ok) {
         const q = await readJson<DemoQuotaState>(quotaRes);
+        if (seq !== refreshSeqRef.current) return;
         if (q) setDemoQuota(q);
       }
     } catch (err) {
-      setStatusBanner((err as Error).message);
+      if ((err as Error).name === "AbortError") return;
+      if (seq !== refreshSeqRef.current) return;
+      setApiConnected(false);
+      if (token.trim() && !authMeRef.current) {
+        setAuthStatus("offline");
+      }
+      const msg = (err as Error).message || "Network error while refreshing workspace.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      if (seq === refreshSeqRef.current) {
+        setIsRefreshing(false);
+      }
     }
   }, [apiHeaders, token]);
 
   useEffect(() => {
     void refreshState();
+    return () => {
+      refreshAbortRef.current?.abort();
+    };
   }, [refreshState]);
 
   async function sendDemoOrMemberChat(kind: "chat" | "query") {
@@ -286,32 +456,69 @@ export function App() {
   }
 
   async function saveByokKey() {
-    if (!byokInput.trim()) return;
-    const res = await fetch(`${API_BASE}/api/keys`, {
-      method: "PUT",
-      headers: apiHeaders(),
-      body: JSON.stringify({ api_key: byokInput.trim() }),
-    });
-    const data = await readJson<{ key_prefix?: string; detail?: string }>(res);
-    if (!data) {
-      setStatusBanner(
-        "Backend API is not connected yet — deploy orp-cloud-api and set VITE_API_BASE_URL.",
-      );
-      return;
+    if (!byokInput.trim() || pendingAction === "save-byok") return;
+    setPendingAction("save-byok");
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/keys`, {
+        method: "PUT",
+        headers: apiHeaders(),
+        body: JSON.stringify({ api_key: byokInput.trim() }),
+      });
+      const data = await readJson<{ key_prefix?: string; detail?: string }>(res);
+      if (!data) {
+        const msg =
+          "Backend API is not connected yet — deploy orp-cloud-api and set VITE_API_BASE_URL.";
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      if (res.ok) {
+        setByokInput("");
+        const msg = `Encrypted BYOK key saved (${data.key_prefix})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "success" });
+        await refreshState();
+      } else {
+        const msg = data.detail || "Failed to save key";
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+      }
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while saving key.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
-    if (res.ok) {
-      setByokInput("");
-      setStatusBanner(`Encrypted BYOK key saved (${data.key_prefix})`);
-    } else {
-      setStatusBanner(data.detail || "Failed to save key");
-    }
-    await refreshState();
   }
 
   async function deleteByokKey() {
-    await fetch(`${API_BASE}/api/keys`, { method: "DELETE", headers: apiHeaders() });
-    setStatusBanner("BYOK key removed");
-    await refreshState();
+    if (pendingAction === "delete-byok") return;
+    setPendingAction("delete-byok");
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/keys`, { method: "DELETE", headers: apiHeaders() });
+      if (!res.ok) {
+        const data = await readJson<{ detail?: string }>(res);
+        const msg =
+          res.status === 401
+            ? "Session expired — please sign in again."
+            : data?.detail || `Failed to remove BYOK key (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      setStatusBanner("BYOK key removed");
+      setToast({ text: "BYOK key removed", variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while removing BYOK key.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function subscribeJobStream(jobId: string) {
@@ -340,56 +547,129 @@ export function App() {
   }
 
   async function enqueueJob() {
-    if (!jobPrompt.trim()) return;
-    const res = await fetch(`${API_BASE}/api/jobs`, {
-      method: "POST",
-      headers: apiHeaders(),
-      body: JSON.stringify({
-        repo_url: repoUrl,
-        branch: "main",
-        mode: jobMode,
-        prompt: jobPrompt,
-      }),
-    });
-    if (res.ok) {
-      const created = (await res.json()) as CloudJob;
-      setJobPrompt("");
-      setStatusBanner(`Queued ${jobMode} sandbox job`);
-      await refreshState();
-      void subscribeJobStream(created.id);
-      return;
+    if (!jobPrompt.trim() || pendingAction === "enqueue-job") return;
+    setPendingAction("enqueue-job");
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs`, {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({
+          repo_url: repoUrl,
+          branch: "main",
+          mode: jobMode,
+          prompt: jobPrompt,
+        }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as CloudJob;
+        setJobPrompt("");
+        const msg = `Queued ${jobMode} sandbox job`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "success" });
+        await refreshState();
+        void subscribeJobStream(created.id);
+        return;
+      }
+      const err = await readJson<{ detail?: string }>(res);
+      const msg = err?.detail || `Failed to enqueue job (HTTP ${res.status})`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while queuing job.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
     }
-    const err = await res.json();
-    setStatusBanner(err.detail || "Failed to enqueue job");
-    await refreshState();
   }
 
   async function approveJob(jobId: string) {
-    const res = await fetch(`${API_BASE}/api/jobs/${jobId}/approve`, {
-      method: "POST",
-      headers: apiHeaders(),
-    });
-    if (res.ok) setStatusBanner(`Approved & completed job ${jobId.slice(0, 8)}`);
-    await refreshState();
+    if (pendingAction === `approve-${jobId}`) return;
+    setPendingAction(`approve-${jobId}`);
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs/${jobId}/approve`, {
+        method: "POST",
+        headers: apiHeaders(),
+      });
+      if (!res.ok) {
+        const err = await readJson<{ detail?: string }>(res);
+        const msg = err?.detail || `Failed to mark job reviewed (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      const msg = `Marked job ${jobId.slice(0, 8)} reviewed`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while updating job.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function resetDemoIp(ipHash: string) {
-    const res = await fetch(`${API_BASE}/api/admin/quotas/${ipHash}/reset`, {
-      method: "POST",
-      headers: apiHeaders(),
-    });
-    if (res.ok) setStatusBanner(`Reset demo IP quota ${ipHash.slice(0, 10)}...`);
-    await refreshState();
+    if (pendingAction === `reset-${ipHash}`) return;
+    setPendingAction(`reset-${ipHash}`);
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/quotas/${ipHash}/reset`, {
+        method: "POST",
+        headers: apiHeaders(),
+      });
+      if (!res.ok) {
+        const err = await readJson<{ detail?: string }>(res);
+        const msg = err?.detail || `Failed to reset demo quota (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      const msg = `Reset demo IP quota ${ipHash.slice(0, 10)}...`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while resetting quota.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function patchAdminUser(userId: string, patch: { role?: RoleView; monthly_cap_usd?: number }) {
-    const res = await fetch(`${API_BASE}/api/admin/users/${userId}`, {
-      method: "PATCH",
-      headers: apiHeaders(),
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) setStatusBanner(`Updated user ${userId.slice(0, 8)}...`);
-    await refreshState();
+    if (pendingAction === `patch-${userId}`) return;
+    setPendingAction(`patch-${userId}`);
+    setToast(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/users/${userId}`, {
+        method: "PATCH",
+        headers: apiHeaders(),
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const err = await readJson<{ detail?: string }>(res);
+        const msg = err?.detail || `Failed to update user (HTTP ${res.status})`;
+        setStatusBanner(msg);
+        setToast({ text: msg, variant: "error" });
+        return;
+      }
+      const msg = `Updated user ${userId.slice(0, 8)}...`;
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "success" });
+      await refreshState();
+    } catch (err) {
+      const msg = (err as Error).message || "Network error while updating user.";
+      setStatusBanner(msg);
+      setToast({ text: msg, variant: "error" });
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function demoLogin() {
@@ -432,14 +712,153 @@ export function App() {
     setToken("");
     localStorage.removeItem("orp_cloud_jwt");
     setAuthMe(null);
+    setAuthStatus("unauthenticated");
     setAdminOverview(null);
     setJobs([]);
+    setJobsStatus("loading");
+    setSpendUsd(null);
+    setCapUsd(null);
+    setSpendStatus("loading");
+    setToast(null);
   }
 
   const isAuthed = Boolean(authMe?.authenticated);
   const isDemoSession = Boolean(authMe?.authenticated && authMe.role === "demo");
   const isMemberOrAdmin = Boolean(authMe?.authenticated && authMe.role !== "demo");
   const isAdmin = Boolean(authMe?.authenticated && authMe.role === "admin");
+
+  if (authStatus === "initializing") {
+    return <SessionRestoreScreen />;
+  }
+
+  if (authStatus === "offline" && token.trim() && !authMe) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">
+        <div className="w-full max-w-md space-y-4">
+          <ErrorState
+            title="Unable to reach ORP Cloud API"
+            message={statusBanner || "Check your connection and retry restoring your session."}
+            onRetry={() => {
+              setAuthStatus("initializing");
+              void refreshState();
+            }}
+          />
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={signOut}
+              className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === "authenticated" && isMemberOrAdmin && authMe) {
+    return (
+      <AppShell
+        activeRoute={activeRoute}
+        onNavigate={navigateConsole}
+        authMe={authMe}
+        spendUsd={spendUsd}
+        capUsd={capUsd}
+        spendStatus={spendStatus}
+        apiConnected={apiConnected}
+        isRefreshing={isRefreshing}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onRefresh={() => void refreshState()}
+        onSignOut={signOut}
+        toast={toast}
+        onDismissToast={() => setToast(null)}
+        pageBadge={
+          activeRoute === "runner" ? (
+            <StatusIndicator tone="warning" label="Experimental · Sandbox Inspection" />
+          ) : undefined
+        }
+      >
+        <Suspense fallback={<WorkspacePageSkeleton />}>
+          {activeRoute === "dashboard" ? (
+            <DashboardPage
+              authMe={authMe}
+              apiConnected={apiConnected}
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              spendStatus={spendStatus}
+              recentRequests={recentRequests}
+              jobs={jobs}
+              jobsStatus={jobsStatus}
+              onNavigate={navigateConsole}
+              onRefresh={() => void refreshState()}
+            />
+          ) : activeRoute === "playground" ? (
+            <PlaygroundPage
+              authMe={authMe}
+              onRunPlayground={runMemberPlayground}
+              onNavigate={navigateConsole}
+            />
+          ) : activeRoute === "usage" ? (
+            <UsagePage
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              spendStatus={spendStatus}
+              recentRequests={recentRequests}
+              onRefresh={() => void refreshState()}
+              onNavigate={navigateConsole}
+            />
+          ) : activeRoute === "byok" ? (
+            <ByokPage
+              authMe={authMe}
+              byokInput={byokInput}
+              setByokInput={setByokInput}
+              saveByokKey={saveByokKey}
+              deleteByokKey={deleteByokKey}
+              pendingAction={pendingAction}
+            />
+          ) : activeRoute === "connections" ? (
+            <ConnectionsPage apiBase={API_BASE} />
+          ) : activeRoute === "runner" ? (
+            <RunnerPage
+              repoUrl={repoUrl}
+              setRepoUrl={setRepoUrl}
+              jobMode={jobMode}
+              setJobMode={setJobMode}
+              jobPrompt={jobPrompt}
+              setJobPrompt={setJobPrompt}
+              enqueueJob={enqueueJob}
+              jobs={jobs}
+              jobsStatus={jobsStatus}
+              approveJob={approveJob}
+              pendingAction={pendingAction}
+              onRefresh={() => void refreshState()}
+            />
+          ) : activeRoute === "admin" && isAdmin ? (
+            <AdminPanel
+              adminOverview={adminOverview}
+              resetDemoIp={resetDemoIp}
+              patchAdminUser={patchAdminUser}
+            />
+          ) : (
+            <DashboardPage
+              authMe={authMe}
+              apiConnected={apiConnected}
+              spendUsd={spendUsd}
+              capUsd={capUsd}
+              spendStatus={spendStatus}
+              recentRequests={recentRequests}
+              jobs={jobs}
+              jobsStatus={jobsStatus}
+              onNavigate={navigateConsole}
+              onRefresh={() => void refreshState()}
+            />
+          )}
+        </Suspense>
+      </AppShell>
+    );
+  }
 
   return (
     <div className="min-h-screen overflow-x-clip bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -469,10 +888,10 @@ export function App() {
               className="hidden items-center gap-1 rounded-full border border-zinc-200/80 bg-zinc-100/70 p-1 text-xs font-medium dark:border-zinc-800/80 dark:bg-zinc-900/60 md:flex"
             >
               {[
-                { id: "features", label: "Features" },
+                { id: "capabilities", label: "Capabilities" },
+                { id: "architecture", label: "Architecture" },
                 { id: "live-demo", label: "Live Demo" },
-                { id: "security", label: "Security" },
-                { id: "docs", label: "Docs" },
+                { id: "deploy", label: "Deploy" },
               ].map((item) => {
                 const isActive = activeSection === item.id;
                 return (
@@ -711,7 +1130,7 @@ export function App() {
                   </div>
                   <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
                     <div className="text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Free Demo Queries (IP + Device)
+                      Free Demo Queries (IP)
                     </div>
                     <div className="mt-1 font-mono text-xl font-semibold text-zinc-900 dark:text-zinc-100">
                       {demoQuota ? `${demoQuota.queries_used} / ${demoQuota.queries_max}` : "0 / 1"}
@@ -722,16 +1141,28 @@ export function App() {
                       Global Demo Pool Today
                     </div>
                     <div className="mt-1 font-mono text-xl font-semibold text-emerald-600 dark:text-emerald-400">
-                      ${demoQuota?.daily_demo_spend_usd.toFixed(4) ?? "0.0000"} / $
-                      {demoQuota?.daily_demo_cap_usd.toFixed(2) ?? "1.00"}
+                      ${Number(demoQuota?.daily_demo_spend_usd ?? 0).toFixed(4)} / $
+                      {Number(demoQuota?.daily_demo_cap_usd ?? 1).toFixed(2)}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <span>Reserved: ${demoQuota?.daily_demo_reserved_usd ?? "0.000000"}</span>
+                      <span>Unresolved: ${demoQuota?.daily_demo_unresolved_usd ?? "0.000000"}</span>
+                      <span>
+                        Remaining admission capacity: $
+                        {demoQuota?.daily_demo_admission_capacity_usd ?? "1.000000"}
+                      </span>
                     </div>
                   </div>
                 </div>
+                <p className="rounded-lg border border-zinc-200/80 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950/70 dark:text-zinc-400">
+                  Estimates are conservative operational controls, not a guarantee that actual spend
+                  cannot exceed the configured budget.
+                </p>
 
                 <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm space-y-3 dark:border-zinc-800 dark:bg-zinc-900/60 dark:shadow-none">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                      Demo Sandbox (1 Free Query per IP / Device)
+                      Demo Sandbox (1 Free Query per IP)
                     </h2>
                     <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                       role: demo · read-only
@@ -817,46 +1248,12 @@ export function App() {
                   review · awaiting_review · orp-cloud/job-42
                 </div>
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                  Sample sandbox run—sign in to dispatch &amp; approve live PR diffs.
+                  Sample sandbox summary — sign in to queue &amp; review sandbox inspection jobs.
                 </p>
               </div>
             </div>
           </section>
         )}
-
-        <Suspense fallback={null}>
-          {isMemberOrAdmin && authMe && (
-            <MemberWorkspace
-              authMe={authMe}
-              apiBase={API_BASE}
-              byokInput={byokInput}
-              setByokInput={setByokInput}
-              saveByokKey={saveByokKey}
-              deleteByokKey={deleteByokKey}
-              spendUsd={spendUsd}
-              capUsd={capUsd}
-              recentRequests={recentRequests}
-              onRunPlayground={runMemberPlayground}
-              repoUrl={repoUrl}
-              setRepoUrl={setRepoUrl}
-              jobMode={jobMode}
-              setJobMode={setJobMode}
-              jobPrompt={jobPrompt}
-              setJobPrompt={setJobPrompt}
-              enqueueJob={enqueueJob}
-              jobs={jobs}
-              approveJob={approveJob}
-            />
-          )}
-
-          {isAdmin && (
-            <AdminPanel
-              adminOverview={adminOverview}
-              resetDemoIp={resetDemoIp}
-              patchAdminUser={patchAdminUser}
-            />
-          )}
-        </Suspense>
       </main>
 
       {!authMe?.authenticated && <LandingBottomSections />}
