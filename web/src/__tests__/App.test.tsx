@@ -66,6 +66,9 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     fireEvent.click(screen.getByRole("tab", { name: "ORP Gateway (Local CLI)" }));
     expect(screen.getByText(/uv tool install orp-gateway/i)).toBeInTheDocument();
     expect(screen.getByText(/Does ORP Cloud add any markup to OpenRouter token prices/i)).toBeInTheDocument();
+    expect(screen.getByText("01 / 03")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /02 · Usage & FinOps/i }));
+    expect(screen.getByText("02 / 03")).toBeInTheDocument();
     expect(screen.queryByText(/always-on git automation/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/approve live PR diffs/i)).not.toBeInTheDocument();
   });

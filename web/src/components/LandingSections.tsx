@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -180,6 +180,188 @@ const DEPLOYMENT_OPTIONS = [
   },
 ] as const;
 
+function CapabilitiesShowcase() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [parallaxY, setParallaxY] = useState(0);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const idx = Number((entry.target as HTMLElement).dataset.capIndex);
+            if (!Number.isNaN(idx)) {
+              setActiveIndex(idx);
+            }
+          }
+        }
+      },
+      { rootMargin: "-35% 0px -45% 0px", threshold: 0.1 },
+    );
+
+    for (const el of stepRefs.current) {
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+
+    let rafId = 0;
+    const updateParallax = () => {
+      rafId = 0;
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const progress = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
+      setParallaxY(Math.round((progress - 0.5) * 28));
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateParallax);
+      }
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    updateParallax();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const activeStory = CAPABILITY_STORIES[activeIndex] ?? CAPABILITY_STORIES[0];
+
+  return (
+    <section
+      ref={sectionRef}
+      id="capabilities"
+      className="border-b border-zinc-200/80 dark:border-zinc-800/80"
+    >
+      <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="max-w-2xl space-y-2">
+          <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+            Product Capabilities
+          </div>
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+            Built for teams running OpenRouter keys in production.
+          </h2>
+        </div>
+
+        <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
+          {/* Left: Scrolling / Clickable Capability Steps */}
+          <div className="space-y-6 lg:col-span-5">
+            {CAPABILITY_STORIES.map((story, idx) => {
+              const isActive = idx === activeIndex;
+              return (
+                <div key={story.eyebrow} className="space-y-4">
+                  <button
+                    ref={(el) => {
+                      stepRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    data-cap-index={idx}
+                    aria-pressed={isActive}
+                    onClick={() => setActiveIndex(idx)}
+                    className={`w-full rounded-xl border-l-2 p-5 text-left transition-all duration-200 ${
+                      isActive
+                        ? "border-emerald-500 bg-white shadow-sm dark:bg-zinc-900/70"
+                        : "border-zinc-200 bg-transparent opacity-65 hover:opacity-100 dark:border-zinc-800"
+                    }`}
+                  >
+                    <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                      0{idx + 1} · {story.eyebrow}
+                    </div>
+                    <h3 className="mt-2 text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                      {story.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                      {story.description}
+                    </p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-zinc-700 dark:text-zinc-300">
+                      {story.bullets.map((b) => (
+                        <li key={b} className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </button>
+
+                  {/* Mobile inline preview */}
+                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950 shadow-lg dark:border-zinc-800 lg:hidden">
+                    <img
+                      src={story.image}
+                      alt={story.alt}
+                      width={1280}
+                      height={800}
+                      loading="lazy"
+                      className="block h-auto w-full"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Right: Sticky Parallax Console Preview (Desktop) */}
+          <div className="relative hidden lg:sticky lg:top-24 lg:col-span-7 lg:block">
+            <div
+              aria-hidden="true"
+              style={{ transform: `translate3d(0, ${parallaxY}px, 0)` }}
+              className="pointer-events-none absolute -inset-6 -z-10 rounded-3xl bg-radial from-emerald-500/[0.12] via-transparent to-transparent blur-2xl transition-transform duration-150 ease-out motion-reduce:transform-none"
+            />
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/15 dark:border-zinc-800">
+              <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                </div>
+                <span className="font-mono text-[11px] text-zinc-400">
+                  orp-cloud · {activeStory.eyebrow}
+                </span>
+                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                  0{activeIndex + 1} / 0{CAPABILITY_STORIES.length}
+                </span>
+              </div>
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-950">
+                {CAPABILITY_STORIES.map((story, idx) => {
+                  const isActive = idx === activeIndex;
+                  return (
+                    <img
+                      key={story.image}
+                      src={story.image}
+                      alt={story.alt}
+                      width={1280}
+                      height={800}
+                      loading="lazy"
+                      aria-hidden={!isActive}
+                      className={`absolute inset-0 h-full w-full object-cover object-top transition-all duration-300 ease-out motion-reduce:transition-none ${
+                        isActive
+                          ? "translate-y-0 opacity-100"
+                          : "pointer-events-none translate-y-2 opacity-0"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function LandingTopSections() {
   return (
     <>
@@ -190,7 +372,7 @@ export function LandingTopSections() {
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-gradient-to-b from-emerald-500/[0.07] via-transparent to-transparent"
+          className="orp-aura-breathe pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-gradient-to-b from-emerald-500/[0.08] via-transparent to-transparent"
         />
         <div className="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-16 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
@@ -247,7 +429,7 @@ export function LandingTopSections() {
           </div>
 
           <div className="mx-auto mt-12 max-w-5xl">
-            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/20 dark:border-zinc-800">
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/20 transition-transform duration-300 ease-out hover:-translate-y-0.5 motion-reduce:transform-none dark:border-zinc-800">
               <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
                 <div className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
@@ -290,7 +472,7 @@ export function LandingTopSections() {
             {PROBLEMS_SOLVED.map((item) => (
               <div
                 key={item.problem}
-                className="rounded-xl border border-zinc-200 bg-white/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
+                className="rounded-xl border border-zinc-200 bg-white/70 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 motion-reduce:transform-none dark:border-zinc-800 dark:bg-zinc-900/40"
               >
                 <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                   {item.eyebrow}
@@ -323,7 +505,7 @@ export function LandingTopSections() {
             {HOW_IT_WORKS.map((stage) => (
               <div
                 key={stage.step}
-                className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
+                className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 motion-reduce:transform-none dark:border-zinc-800 dark:bg-zinc-900/40"
               >
                 <div className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                   {stage.step}
@@ -340,64 +522,8 @@ export function LandingTopSections() {
         </div>
       </section>
 
-      {/* 04 · Product Capabilities (Alternating Story + Real Screenshots) */}
-      <section id="capabilities" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl space-y-20 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-          <div className="max-w-2xl space-y-2">
-            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Product Capabilities
-            </div>
-            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-              Built for teams running OpenRouter keys in production.
-            </h2>
-          </div>
-
-          {CAPABILITY_STORIES.map((story, idx) => {
-            const reverse = idx % 2 === 1;
-            return (
-              <div
-                key={story.eyebrow}
-                className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-12"
-              >
-                <div
-                  className={`space-y-4 lg:col-span-5 ${reverse ? "lg:order-2" : "lg:order-1"}`}
-                >
-                  <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    {story.eyebrow}
-                  </div>
-                  <h3 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl">
-                    {story.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                    {story.description}
-                  </p>
-                  <ul className="space-y-2 pt-1 text-xs text-zinc-700 dark:text-zinc-300">
-                    {story.bullets.map((b) => (
-                      <li key={b} className="flex items-start gap-2">
-                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        <span>{b}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className={`lg:col-span-7 ${reverse ? "lg:order-1" : "lg:order-2"}`}>
-                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950 shadow-xl dark:border-zinc-800">
-                    <img
-                      src={story.image}
-                      alt={story.alt}
-                      width={1280}
-                      height={800}
-                      loading="lazy"
-                      className="block h-auto w-full"
-                    />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      {/* 04 · Product Capabilities (Sticky Scroll-Parallax Showcase) */}
+      <CapabilitiesShowcase />
 
       {/* 05 · Security & Architecture */}
       <section id="architecture" className="border-b border-zinc-200/80 dark:border-zinc-800/80">

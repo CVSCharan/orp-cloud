@@ -14,4 +14,20 @@ body {
   html {
     scroll-behavior: smooth;
   }
+
+  @keyframes orp-aura-breathe {
+    0%,
+    100% {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+  }
+
+  .orp-aura-breathe {
+    animation: orp-aura-breathe 9s ease-in-out infinite;
+  }
 }
