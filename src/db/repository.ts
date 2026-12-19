@@ -177,6 +177,66 @@ export interface BudgetReservationResult {
   monthlyCapUsd: number;
 }
 
+export interface ProjectRecord {
+  id: string;
+  userId: string;
+  name: string;
+  instructions: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ConversationRecord {
+  id: string;
+  userId: string;
+  projectId: string | null;
+  title: string;
+  model: string | null;
+  archivedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ConversationMessageRecord {
+  id: number;
+  conversationId: string;
+  userId: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  model: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  costUsd: number;
+  generationId: string | null;
+  status: "ok" | "aborted" | "error";
+  createdAt: Date;
+}
+
+export class ProjectNotFoundError extends Error {
+  constructor(projectId: string) {
+    super(`Project not found: ${projectId}`);
+    this.name = "ProjectNotFoundError";
+  }
+}
+
+export class ConversationNotFoundError extends Error {
+  constructor(conversationId: string) {
+    super(`Conversation not found: ${conversationId}`);
+    this.name = "ConversationNotFoundError";
+  }
+}
+
+export interface MessagePage {
+  messages: ConversationMessageRecord[];
+  nextCursor: number | null;
+}
+
+/** Map a raw Drizzle message row (numeric cost arrives as a string) to the record type. */
+function toMessageRecord(row: typeof schema.conversationMessages.$inferSelect): ConversationMessageRecord {
+  return { ...row, costUsd: Number(row.costUsd) };
+}
+
 export interface CloudRepository {
   ping(): Promise<boolean>;
   close?(): Promise<void>;
@@ -285,6 +345,45 @@ export interface CloudRepository {
       errorMessage?: string | null;
     },
   ): Promise<CloudJobRecord | null>;
+  createProject(userId: string, name: string, instructions?: string | null): Promise<ProjectRecord>;
+  listProjects(userId: string): Promise<ProjectRecord[]>;
+  updateProject(
+    userId: string,
+    projectId: string,
+    patch: { name?: string; instructions?: string | null },
+  ): Promise<ProjectRecord | null>;
+  deleteProject(userId: string, projectId: string): Promise<boolean>;
+  createConversation(
+    userId: string,
+    opts?: { projectId?: string | null; title?: string; model?: string | null },
+  ): Promise<ConversationRecord>;
+  listConversations(
+    userId: string,
+    opts?: { projectId?: string; archived?: boolean; limit?: number; cursor?: string },
+  ): Promise<ConversationRecord[]>;
+  updateConversation(
+    userId: string,
+    conversationId: string,
+    patch: {
+      title?: string;
+      projectId?: string | null;
+      archived?: boolean;
+      model?: string | null;
+    },
+  ): Promise<ConversationRecord | null>;
+  deleteConversation(userId: string, conversationId: string): Promise<boolean>;
+  getConversation(userId: string, conversationId: string): Promise<ConversationRecord | null>;
+  appendMessage(
+    userId: string,
+    conversationId: string,
+    msg: Omit<ConversationMessageRecord, "id" | "userId" | "conversationId" | "createdAt">,
+  ): Promise<ConversationMessageRecord>;
+  listMessages(
+    userId: string,
+    conversationId: string,
+    opts?: { cursor?: number; limit?: number },
+  ): Promise<MessagePage>;
+  searchMessages(userId: string, query: string, limit?: number): Promise<ConversationMessageRecord[]>;
 }
 
 /** Normalize legacy pg sslmode aliases to verify-full to avoid pg-connection-string deprecation warnings. */
@@ -372,6 +471,231 @@ export class PostgresRepository implements CloudRepository {
   async ping(): Promise<boolean> {
     const res = await this.pool.query("SELECT 1 AS ok");
     return res.rows[0]?.ok === 1;
+  }
+
+  async createProject(
+    userId: string,
+    name: string,
+    instructions?: string | null,
+  ): Promise<ProjectRecord> {
+    return this.withTenant(userId, async (tx) => {
+      const [row] = await tx
+        .insert(schema.projects)
+        .values({ userId, name, instructions: instructions ?? null })
+        .returning();
+      return row as ProjectRecord;
+    });
+  }
+
+  async listProjects(userId: string): Promise<ProjectRecord[]> {
+    return this.withTenant(userId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(schema.projects)
+        .where(eq(schema.projects.userId, userId))
+        .orderBy(desc(schema.projects.updatedAt));
+      return rows as ProjectRecord[];
+    });
+  }
+
+  async updateProject(
+    userId: string,
+    projectId: string,
+    patch: { name?: string; instructions?: string | null },
+  ): Promise<ProjectRecord | null> {
+    return this.withTenant(userId, async (tx) => {
+      const [row] = await tx
+        .update(schema.projects)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(and(eq(schema.projects.id, projectId), eq(schema.projects.userId, userId)))
+        .returning();
+      return (row as ProjectRecord) ?? null;
+    });
+  }
+
+  async deleteProject(userId: string, projectId: string): Promise<boolean> {
+    return this.withTenant(userId, async (tx) => {
+      const rows = await tx
+        .delete(schema.projects)
+        .where(and(eq(schema.projects.id, projectId), eq(schema.projects.userId, userId)))
+        .returning({ id: schema.projects.id });
+      return rows.length > 0;
+    });
+  }
+
+  async createConversation(
+    userId: string,
+    opts: { projectId?: string | null; title?: string; model?: string | null } = {},
+  ): Promise<ConversationRecord> {
+    return this.withTenant(userId, async (tx) => {
+      if (opts.projectId) {
+        const owned = await tx
+          .select({ id: schema.projects.id })
+          .from(schema.projects)
+          .where(and(eq(schema.projects.id, opts.projectId), eq(schema.projects.userId, userId)));
+        if (owned.length === 0) throw new ProjectNotFoundError(opts.projectId);
+      }
+      const [row] = await tx
+        .insert(schema.conversations)
+        .values({
+          userId,
+          projectId: opts.projectId ?? null,
+          title: opts.title ?? "New chat",
+          model: opts.model ?? null,
+        })
+        .returning();
+      return row as ConversationRecord;
+    });
+  }
+
+  async listConversations(
+    userId: string,
+    opts: { projectId?: string; archived?: boolean; limit?: number; cursor?: string } = {},
+  ): Promise<ConversationRecord[]> {
+    const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
+    return this.withTenant(userId, async (tx) => {
+      const conds = [eq(schema.conversations.userId, userId)];
+      if (opts.projectId) conds.push(eq(schema.conversations.projectId, opts.projectId));
+      conds.push(
+        opts.archived
+          ? sql`${schema.conversations.archivedAt} IS NOT NULL`
+          : isNull(schema.conversations.archivedAt),
+      );
+      if (opts.cursor) conds.push(sql`${schema.conversations.updatedAt} < ${new Date(opts.cursor)}`);
+      const rows = await tx
+        .select()
+        .from(schema.conversations)
+        .where(and(...conds))
+        .orderBy(desc(schema.conversations.updatedAt))
+        .limit(limit);
+      return rows as ConversationRecord[];
+    });
+  }
+
+  async updateConversation(
+    userId: string,
+    conversationId: string,
+    patch: { title?: string; projectId?: string | null; archived?: boolean; model?: string | null },
+  ): Promise<ConversationRecord | null> {
+    return this.withTenant(userId, async (tx) => {
+      if (patch.projectId) {
+        const owned = await tx
+          .select({ id: schema.projects.id })
+          .from(schema.projects)
+          .where(and(eq(schema.projects.id, patch.projectId), eq(schema.projects.userId, userId)));
+        if (owned.length === 0) throw new ProjectNotFoundError(patch.projectId);
+      }
+      const set: Record<string, unknown> = { updatedAt: new Date() };
+      if (patch.title !== undefined) set.title = patch.title;
+      if (patch.projectId !== undefined) set.projectId = patch.projectId;
+      if (patch.model !== undefined) set.model = patch.model;
+      if (patch.archived !== undefined) set.archivedAt = patch.archived ? new Date() : null;
+      const [row] = await tx
+        .update(schema.conversations)
+        .set(set)
+        .where(
+          and(eq(schema.conversations.id, conversationId), eq(schema.conversations.userId, userId)),
+        )
+        .returning();
+      return (row as ConversationRecord) ?? null;
+    });
+  }
+
+  async deleteConversation(userId: string, conversationId: string): Promise<boolean> {
+    return this.withTenant(userId, async (tx) => {
+      const rows = await tx
+        .delete(schema.conversations)
+        .where(
+          and(eq(schema.conversations.id, conversationId), eq(schema.conversations.userId, userId)),
+        )
+        .returning({ id: schema.conversations.id });
+      return rows.length > 0;
+    });
+  }
+
+  async getConversation(userId: string, conversationId: string): Promise<ConversationRecord | null> {
+    return this.withTenant(userId, async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(schema.conversations)
+        .where(
+          and(eq(schema.conversations.id, conversationId), eq(schema.conversations.userId, userId)),
+        );
+      return (row as ConversationRecord) ?? null;
+    });
+  }
+
+  async appendMessage(
+    userId: string,
+    conversationId: string,
+    msg: Omit<ConversationMessageRecord, "id" | "userId" | "conversationId" | "createdAt">,
+  ): Promise<ConversationMessageRecord> {
+    return this.withTenant(userId, async (tx) => {
+      const owned = await tx
+        .select({ id: schema.conversations.id })
+        .from(schema.conversations)
+        .where(
+          and(eq(schema.conversations.id, conversationId), eq(schema.conversations.userId, userId)),
+        );
+      if (owned.length === 0) throw new ConversationNotFoundError(conversationId);
+      const [row] = await tx
+        .insert(schema.conversationMessages)
+        .values({ ...msg, costUsd: String(msg.costUsd), conversationId, userId })
+        .returning();
+      await tx
+        .update(schema.conversations)
+        .set({ updatedAt: new Date() })
+        .where(eq(schema.conversations.id, conversationId));
+      return toMessageRecord(row);
+    });
+  }
+
+  async listMessages(
+    userId: string,
+    conversationId: string,
+    opts: { cursor?: number; limit?: number } = {},
+  ): Promise<MessagePage> {
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    return this.withTenant(userId, async (tx) => {
+      const conds = [
+        eq(schema.conversationMessages.conversationId, conversationId),
+        eq(schema.conversationMessages.userId, userId),
+      ];
+      if (opts.cursor) conds.push(sql`${schema.conversationMessages.id} > ${opts.cursor}`);
+      const rows = (
+        await tx
+          .select()
+          .from(schema.conversationMessages)
+          .where(and(...conds))
+          .orderBy(schema.conversationMessages.id)
+          .limit(limit + 1)
+      ).map(toMessageRecord);
+      const hasMore = rows.length > limit;
+      const messages = hasMore ? rows.slice(0, limit) : rows;
+      return { messages, nextCursor: hasMore ? messages[messages.length - 1].id : null };
+    });
+  }
+
+  async searchMessages(
+    userId: string,
+    query: string,
+    limit = 50,
+  ): Promise<ConversationMessageRecord[]> {
+    const escaped = query.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+    return this.withTenant(userId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(schema.conversationMessages)
+        .where(
+          and(
+            eq(schema.conversationMessages.userId, userId),
+            sql`${schema.conversationMessages.content} ILIKE ${"%" + escaped + "%"} ESCAPE '\\'`,
+          ),
+        )
+        .orderBy(desc(schema.conversationMessages.id))
+        .limit(Math.min(Math.max(limit, 1), 200));
+      return rows.map(toMessageRecord);
+    });
   }
 
   async upsertUser(userId: string, email: string, role: RoleType = "member"): Promise<UserRecord> {
@@ -1712,6 +2036,10 @@ export class InMemoryRepository implements CloudRepository {
   quotas = new Map<string, DemoQuotaRecord>();
   requests: RequestRecord[] = [];
   jobs = new Map<string, CloudJobRecord>();
+  projects = new Map<string, ProjectRecord>();
+  conversations = new Map<string, ConversationRecord>();
+  conversationMessages: ConversationMessageRecord[] = [];
+  private nextMessageId = 1;
   private revoked = new Map<string, number>();
   private demoPools = new Map<
     string,
@@ -2264,6 +2592,182 @@ export class InMemoryRepository implements CloudRepository {
 
   async logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void> {
     this.requests.push({ ...record, createdAt: new Date() });
+  }
+
+  async createProject(
+    userId: string,
+    name: string,
+    instructions?: string | null,
+  ): Promise<ProjectRecord> {
+    if ([...this.projects.values()].some((x) => x.userId === userId && x.name === name)) {
+      throw new Error("duplicate project name");
+    }
+    const now = new Date();
+    const rec: ProjectRecord = {
+      id: randomUUID(),
+      userId,
+      name,
+      instructions: instructions ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.projects.set(rec.id, rec);
+    return rec;
+  }
+
+  async listProjects(userId: string): Promise<ProjectRecord[]> {
+    return [...this.projects.values()]
+      .filter((x) => x.userId === userId)
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  }
+
+  async updateProject(
+    userId: string,
+    projectId: string,
+    patch: { name?: string; instructions?: string | null },
+  ): Promise<ProjectRecord | null> {
+    const rec = this.projects.get(projectId);
+    if (!rec || rec.userId !== userId) return null;
+    const next = { ...rec, ...patch, updatedAt: new Date() };
+    this.projects.set(projectId, next);
+    return next;
+  }
+
+  async deleteProject(userId: string, projectId: string): Promise<boolean> {
+    const rec = this.projects.get(projectId);
+    if (!rec || rec.userId !== userId) return false;
+    this.projects.delete(projectId);
+    for (const [id, c] of this.conversations) {
+      if (c.projectId === projectId) this.conversations.set(id, { ...c, projectId: null });
+    }
+    return true;
+  }
+
+  async createConversation(
+    userId: string,
+    opts: { projectId?: string | null; title?: string; model?: string | null } = {},
+  ): Promise<ConversationRecord> {
+    if (opts.projectId) {
+      const proj = this.projects.get(opts.projectId);
+      if (!proj || proj.userId !== userId) throw new ProjectNotFoundError(opts.projectId);
+    }
+    const now = new Date();
+    const rec: ConversationRecord = {
+      id: randomUUID(),
+      userId,
+      projectId: opts.projectId ?? null,
+      title: opts.title ?? "New chat",
+      model: opts.model ?? null,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.conversations.set(rec.id, rec);
+    return rec;
+  }
+
+  async listConversations(
+    userId: string,
+    opts: { projectId?: string; archived?: boolean; limit?: number; cursor?: string } = {},
+  ): Promise<ConversationRecord[]> {
+    const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
+    const cursorMs = opts.cursor ? new Date(opts.cursor).getTime() : null;
+    return [...this.conversations.values()]
+      .filter((c) => c.userId === userId)
+      .filter((c) => (opts.projectId ? c.projectId === opts.projectId : true))
+      .filter((c) => (opts.archived ? c.archivedAt !== null : c.archivedAt === null))
+      .filter((c) => (cursorMs !== null ? c.updatedAt.getTime() < cursorMs : true))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .slice(0, limit);
+  }
+
+  async updateConversation(
+    userId: string,
+    conversationId: string,
+    patch: { title?: string; projectId?: string | null; archived?: boolean; model?: string | null },
+  ): Promise<ConversationRecord | null> {
+    const rec = this.conversations.get(conversationId);
+    if (!rec || rec.userId !== userId) return null;
+    if (patch.projectId) {
+      const proj = this.projects.get(patch.projectId);
+      if (!proj || proj.userId !== userId) throw new ProjectNotFoundError(patch.projectId);
+    }
+    const next: ConversationRecord = {
+      ...rec,
+      title: patch.title ?? rec.title,
+      projectId: patch.projectId !== undefined ? patch.projectId : rec.projectId,
+      model: patch.model !== undefined ? patch.model : rec.model,
+      archivedAt:
+        patch.archived === undefined ? rec.archivedAt : patch.archived ? new Date() : null,
+      updatedAt: new Date(),
+    };
+    this.conversations.set(conversationId, next);
+    return next;
+  }
+
+  async deleteConversation(userId: string, conversationId: string): Promise<boolean> {
+    const rec = this.conversations.get(conversationId);
+    if (!rec || rec.userId !== userId) return false;
+    this.conversations.delete(conversationId);
+    this.conversationMessages = this.conversationMessages.filter(
+      (m) => m.conversationId !== conversationId,
+    );
+    return true;
+  }
+
+  async getConversation(userId: string, conversationId: string): Promise<ConversationRecord | null> {
+    const rec = this.conversations.get(conversationId);
+    return rec && rec.userId === userId ? rec : null;
+  }
+
+  async appendMessage(
+    userId: string,
+    conversationId: string,
+    msg: Omit<ConversationMessageRecord, "id" | "userId" | "conversationId" | "createdAt">,
+  ): Promise<ConversationMessageRecord> {
+    const conv = this.conversations.get(conversationId);
+    if (!conv || conv.userId !== userId) throw new ConversationNotFoundError(conversationId);
+    const rec: ConversationMessageRecord = {
+      ...msg,
+      id: this.nextMessageId++,
+      conversationId,
+      userId,
+      createdAt: new Date(),
+    };
+    this.conversationMessages.push(rec);
+    this.conversations.set(conversationId, { ...conv, updatedAt: new Date() });
+    return rec;
+  }
+
+  async listMessages(
+    userId: string,
+    conversationId: string,
+    opts: { cursor?: number; limit?: number } = {},
+  ): Promise<MessagePage> {
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    const rows = this.conversationMessages
+      .filter(
+        (m) =>
+          m.conversationId === conversationId &&
+          m.userId === userId &&
+          (opts.cursor ? m.id > opts.cursor : true),
+      )
+      .sort((a, b) => a.id - b.id);
+    const messages = rows.slice(0, limit);
+    const hasMore = rows.length > limit;
+    return { messages, nextCursor: hasMore ? messages[messages.length - 1].id : null };
+  }
+
+  async searchMessages(
+    userId: string,
+    query: string,
+    limit = 50,
+  ): Promise<ConversationMessageRecord[]> {
+    const needle = query.toLowerCase();
+    return this.conversationMessages
+      .filter((m) => m.userId === userId && m.content.toLowerCase().includes(needle))
+      .sort((a, b) => b.id - a.id)
+      .slice(0, Math.min(Math.max(limit, 1), 200));
   }
 
   async getUserMonthlySpendUsd(userId: string): Promise<number> {
