@@ -25,8 +25,8 @@ export function PlatformFooter() {
             <span>ORP Cloud</span>
           </div>
           <p className="max-w-sm text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Self-hosted open-source AI control plane for BYOK credentials, model routing, spend
-            governance, and experimental sandbox job queues.
+            Self-hosted open-source AI control plane for BYOK keys, model routing, spend caps, and
+            experimental sandbox job queues.
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-zinc-500 dark:text-zinc-400">
             <a

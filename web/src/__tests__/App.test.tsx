@@ -60,8 +60,12 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "CLI Token" }));
     expect(screen.getByPlaceholderText(/Paste JWT Bearer token/i)).toBeInTheDocument();
-    expect(screen.getByText(/One control plane for your AI models, keys, and usage/i)).toBeInTheDocument();
+    expect(screen.getByText(/One control plane for your AI keys, routes, and spend/i)).toBeInTheDocument();
     expect(screen.getByText("ORP Cloud Console · v0.2.1")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "ORP Cloud (Self-Host)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "ORP Gateway (Local CLI)" }));
+    expect(screen.getByText(/uv tool install orp-gateway/i)).toBeInTheDocument();
+    expect(screen.getByText(/Does ORP Cloud add any markup to OpenRouter token prices/i)).toBeInTheDocument();
     expect(screen.queryByText(/always-on git automation/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/approve live PR diffs/i)).not.toBeInTheDocument();
   });

@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
   Copy,
   Database,
   ExternalLink,
@@ -21,80 +22,84 @@ import { TerminalCodeBlock } from "./TerminalCodeBlock";
 
 const PROBLEMS_SOLVED = [
   {
-    problem: "API keys scattered across applications",
+    eyebrow: "KEY VAULT",
+    problem: "OpenRouter keys scattered across laptops and .env files",
     solution:
-      "Centralize OpenRouter credentials in an AES-256-GCM vault with per-tenant AAD binding. Plaintext keys are never returned by GET endpoints.",
+      "Keep each developer's key in one AES-256-GCM vault bound to their user ID. GET endpoints never return plaintext keys.",
   },
   {
-    problem: "No centralized view of AI usage and spending",
+    eyebrow: "SPEND CONTROLS",
+    problem: "Monthly AI bills discovered only after the invoice arrives",
     solution:
-      "Inspect metadata-only request logs, token counts, and costs per user with pre-request atomic budget reservations and post-request reconciliation.",
+      "Reserve an estimated cost in Postgres before each call, then settle against usage.cost when the response finishes.",
   },
   {
-    problem: "Different model configurations across projects",
+    eyebrow: "SHARED ROUTING",
+    problem: "Every project hardcoding different model names and fallbacks",
     solution:
-      "Standardize primary, secondary, and fallback model routes through one OpenAI-compatible /v1/chat/completions control plane.",
+      "Set primary, secondary, and fallback routes once through one OpenAI-compatible /v1/chat/completions endpoint.",
   },
   {
-    problem: "No central place to manage developer access",
+    eyebrow: "ACCESS & TOOLS",
+    problem: "No clean way to share access across web, CLI, and MCP tools",
     solution:
-      "Authenticate developers via GitHub OAuth, enforce server-side admin/member RBAC, and connect tools via CLI or authenticated Remote MCP.",
+      "Sign in with GitHub, enforce server-side admin/member roles, and connect terminals via CLI or Bearer-authenticated Remote MCP.",
   },
 ] as const;
 
 const HOW_IT_WORKS = [
   {
     step: "01",
-    title: "Connect your provider",
+    title: "Add your OpenRouter key",
     detail:
-      "Add your own OpenRouter API key to your encrypted account vault. ORP Cloud adds zero token markup.",
+      "Paste your key once into your encrypted vault. ORP Cloud passes requests through with zero token markup.",
   },
   {
     step: "02",
-    title: "Configure model access",
+    title: "Pick your fallback route",
     detail:
-      "Set primary, secondary, and fallback model routes and connect OpenAI-compatible clients, CLI, or Remote MCP.",
+      "Set primary, secondary, and fallback models, then point your IDE, script, CLI, or MCP client at your Cloud URL.",
   },
   {
     step: "03",
-    title: "Monitor and govern usage",
+    title: "Track spend and limits",
     detail:
-      "Inspect request-level usage, cost records, configured monthly budget controls, and experimental sandbox job activity.",
+      "Check token counts, per-request USD cost, monthly reservation caps, and sandbox job logs in one place.",
   },
 ] as const;
 
 const CAPABILITY_STORIES = [
   {
     eyebrow: "BYOK & Model Routing",
-    title: "Encrypted credential vault with ordered fallback routes.",
+    title: "Your key stays encrypted. Your fallback order stays in one place.",
     description:
-      "Store OpenRouter API keys encrypted with AES-256-GCM and tenant-bound AAD (users.id). Configure primary, secondary, and fallback models across compatible clients without exposing raw provider secrets.",
+      "We encrypt OpenRouter keys with AES-256-GCM and bind them to users.id via AAD. Set primary, secondary, and fallback models across clients without copying raw secrets around.",
     bullets: [
       "Per-tenant AAD cryptographic binding",
       "Primary → Secondary → Fallback route ordering",
-      "Outbound redaction of common secret prefixes",
+      "Outbound redaction for common secret prefixes",
     ],
     image: "/screenshots/byok-routing.png",
     alt: "ORP Cloud BYOK Vault and Model Routing configuration screen",
   },
   {
     eyebrow: "Usage & FinOps",
-    title: "Metadata-only ledger and atomic budget reservations.",
+    title: "See what each request cost without storing your prompts.",
     description:
-      "Track prompt, completion, and cached tokens alongside per-request USD costs and CSV export. Monthly spend caps use PostgreSQL row-locked reservations before dispatch with post-response usage.cost reconciliation (retaining unknown_cost exposure when usage metadata is missing, rather than promising an absolute overrun guarantee).",
+      "ORP Cloud logs token counts and USD cost per request and lets you export CSVs—never prompt or response bodies. Before each call, Postgres locks and reserves an estimate, then reconciles against usage.cost.",
     bullets: [
-      "Prompt and response bodies are never persisted",
-      "Pre-request SELECT ... FOR UPDATE budget reservation",
-      "Filterable request history with client-side CSV export",
+      "Prompt and response bodies are never saved",
+      "Row-locked SELECT ... FOR UPDATE budget reservation",
+      "Filterable request history with CSV export",
     ],
     image: "/screenshots/usage-finops.png",
     alt: "ORP Cloud Usage and FinOps ledger showing monthly spend and request history",
   },
   {
     eyebrow: "Remote MCP & CLI",
-    title: "Connect terminal workflows and AI tools over JSON-RPC.",
+    title: "Use the same account from your terminal and MCP clients.",
     description:
-      "Authenticate the orp-cloud CLI via loopback OAuth with nonce verification, or expose supported Cloud operations (get_spend, queue_cloud_job, get_job_status, approve_job) through Bearer-authenticated Remote MCP at POST /mcp.",
+      "Log in from the orp-cloud CLI via loopback OAuth, or connect AI tools to POST /mcp for get_spend, queue_cloud_job, get_job_status, and approve_job.",
     bullets: [
       "Loopback OAuth CLI login with URL token scrubbing",
       "Bearer-authenticated Streamable MCP (POST /mcp)",
@@ -102,6 +107,29 @@ const CAPABILITY_STORIES = [
     ],
     image: "/screenshots/connections-mcp.png",
     alt: "ORP Cloud Developer Connections page showing CLI and Remote MCP setup",
+  },
+] as const;
+
+const FAQ_ITEMS = [
+  {
+    id: "byok-markup",
+    q: "Does ORP Cloud add any markup to OpenRouter token prices?",
+    a: "No. You bring your own OpenRouter API key (BYOK), and ORP Cloud forwards requests directly to OpenRouter at their exact rates. You only pay for the infrastructure where you host ORP Cloud.",
+  },
+  {
+    id: "key-storage",
+    q: "How are my API keys protected?",
+    a: "Keys are encrypted with AES-256-GCM using your user ID as authenticated associated data (AAD) before touching Postgres. Only the masked prefix is returned to the browser, and private API routes send Cache-Control: no-store.",
+  },
+  {
+    id: "cloud-vs-gateway",
+    q: "When should I use ORP Cloud vs. ORP Gateway?",
+    a: "Use ORP Cloud when you want a hosted multi-user console, GitHub OAuth, Postgres Row-Level Security, and Remote MCP. Use ORP Gateway when you want a single-machine Python/SQLite proxy on 127.0.0.1:4000 for local IDE agents.",
+  },
+  {
+    id: "cloud-runner",
+    q: "What does Cloud Runner do right now?",
+    a: "Cloud Runner is experimental. It queues repository inspection jobs in Postgres and streams status over SSE using a dry-run executor by default (or Git/Docker inspection when configured). It does not edit code or open pull requests on its own.",
   },
 ] as const;
 
@@ -173,13 +201,13 @@ export function LandingTopSections() {
               <span>OPEN SOURCE · MIT</span>
             </div>
 
-            <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-5xl lg:text-[3.25rem] lg:leading-[1.1]">
-              One control plane for your AI models, keys, and usage.
+            <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]">
+              One control plane for your AI keys, routes, and spend.
             </h1>
 
             <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
-              Manage model access, bring your own API keys, govern usage, and coordinate developer
-              workflows from infrastructure you control.
+              Bring your own OpenRouter key, set a monthly budget cap, and share one
+              OpenAI-compatible endpoint across your web console, CLI, and MCP tools.
             </p>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
@@ -248,13 +276,13 @@ export function LandingTopSections() {
 
       {/* 02 · Problem -> Solution */}
       <section id="problem" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="max-w-2xl space-y-2">
             <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
               Why ORP Cloud
             </div>
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-              Replace ad-hoc keys and blind spend with one self-hosted control plane.
+              Stop pasting API keys into every repo and guessing what your team spent.
             </h2>
           </div>
 
@@ -264,10 +292,13 @@ export function LandingTopSections() {
                 key={item.problem}
                 className="rounded-xl border border-zinc-200 bg-white/70 p-6 dark:border-zinc-800 dark:bg-zinc-900/40"
               >
-                <div className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  {item.eyebrow}
+                </div>
+                <div className="mt-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
                   {item.problem}
                 </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
                   {item.solution}
                 </p>
               </div>
@@ -278,13 +309,13 @@ export function LandingTopSections() {
 
       {/* 03 · How ORP Cloud Works */}
       <section id="how-it-works" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="max-w-2xl space-y-2">
             <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
               How It Works
             </div>
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
-              Three steps from provider key to governed usage.
+              Three steps from API key to governed requests.
             </h2>
           </div>
 
@@ -502,7 +533,13 @@ export function LandingTopSections() {
 
 export function LandingBottomSections() {
   const [copiedQuickstart, setCopiedQuickstart] = useState(false);
-  const quickstartCmd = "git clone https://github.com/CVSCharan/orp-cloud.git && cd orp-cloud && bun install";
+  const [quickstartTab, setQuickstartTab] = useState<"cloud" | "gateway">("cloud");
+  const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
+
+  const quickstartCmd =
+    quickstartTab === "cloud"
+      ? "git clone https://github.com/CVSCharan/orp-cloud.git && cd orp-cloud && bun install"
+      : "uv tool install orp-gateway && orp-gateway init && orp-gateway serve";
 
   async function copyQuickstart() {
     try {
@@ -626,6 +663,39 @@ export function LandingBottomSections() {
             </div>
 
             <div className="space-y-4 lg:col-span-6">
+              <div
+                className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-900"
+                role="tablist"
+                aria-label="Quickstart mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={quickstartTab === "cloud"}
+                  onClick={() => setQuickstartTab("cloud")}
+                  className={`rounded-md px-3 py-1.5 font-mono text-xs transition ${
+                    quickstartTab === "cloud"
+                      ? "bg-white font-medium text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  ORP Cloud (Self-Host)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={quickstartTab === "gateway"}
+                  onClick={() => setQuickstartTab("gateway")}
+                  className={`rounded-md px-3 py-1.5 font-mono text-xs transition ${
+                    quickstartTab === "gateway"
+                      ? "bg-white font-medium text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200"
+                  }`}
+                >
+                  ORP Gateway (Local CLI)
+                </button>
+              </div>
+
               <div className="flex items-center justify-between rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2 dark:border-zinc-800 dark:bg-zinc-900/60">
                 <span className="truncate font-mono text-xs text-zinc-700 dark:text-zinc-300">
                   {quickstartCmd}
@@ -642,17 +712,77 @@ export function LandingBottomSections() {
               </div>
 
               <TerminalCodeBlock
-                title="orp-cloud · CLI & API workflow"
-                code={[
-                  "# 1. Run database migrations & start API",
-                  "bun run db:migrate && bun run start",
-                  "",
-                  "# 2. Authenticate CLI & store your BYOK key",
-                  "bun run cli -- login --api-url https://your-api.example",
-                  "bun run cli -- key set sk-or-v1-...",
-                ].join("\n")}
+                title={
+                  quickstartTab === "cloud"
+                    ? "orp-cloud · CLI & API workflow"
+                    : "orp-gateway · Local IDE proxy"
+                }
+                code={
+                  quickstartTab === "cloud"
+                    ? [
+                        "# 1. Run database migrations & start API",
+                        "bun run db:migrate && bun run start",
+                        "",
+                        "# 2. Authenticate CLI & store your BYOK key",
+                        "bun run cli -- login --api-url https://your-api.example",
+                        "bun run cli -- key set sk-or-v1-...",
+                      ].join("\n")
+                    : [
+                        "# 1. Configure your OpenRouter key & local cap",
+                        "orp-gateway init && orp-gateway doctor",
+                        "",
+                        "# 2. Start local proxy on 127.0.0.1:4000",
+                        "orp-gateway serve",
+                      ].join("\n")
+                }
               />
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 09 · Frequently Asked Questions */}
+      <section id="faq" className="border-t border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="space-y-2 text-center">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              FAQ
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              Frequently asked questions
+            </h2>
+          </div>
+
+          <div className="mt-10 divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900/40">
+            {FAQ_ITEMS.map((item) => {
+              const isOpen = openFaqId === item.id;
+              return (
+                <div key={item.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${item.id}`}
+                    onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-zinc-900 transition hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900/70"
+                  >
+                    <span>{item.q}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform ${
+                        isOpen ? "rotate-180 text-emerald-500" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div
+                      id={`faq-panel-${item.id}`}
+                      className="px-5 pb-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400"
+                    >
+                      {item.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
