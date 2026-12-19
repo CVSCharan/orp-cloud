@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Pool, type PoolClient } from "pg";
+import { PostgresRepository } from "../src/db/repository";
 
 function findBin(name: string): string | null {
   const candidates = [`/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`, `/usr/bin/${name}`];
@@ -103,6 +104,7 @@ describe.skipIf(!canRunPg)("PostgreSQL 0004 demo_daily_pool, constraints, trigge
   let usingExternalPg = false;
   let adminPool: Pool;
   let appPool: Pool;
+  let repo: PostgresRepository;
 
   const userA = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
   const userB = "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb";
@@ -197,6 +199,7 @@ describe.skipIf(!canRunPg)("PostgreSQL 0004 demo_daily_pool, constraints, trigge
     );
 
     appPool = new Pool({ connectionString: appUrl });
+    repo = new PostgresRepository(appUrl);
 
     // Seed demo_daily_pool row
     await withDemoTx(appPool, async (client) => {
@@ -205,6 +208,7 @@ describe.skipIf(!canRunPg)("PostgreSQL 0004 demo_daily_pool, constraints, trigge
   });
 
   afterAll(async () => {
+    await repo?.close().catch(() => {});
     await appPool?.end();
     await adminPool?.end();
     if (!usingExternalPg && pgDir && pgCtlBin) {
@@ -564,5 +568,207 @@ describe.skipIf(!canRunPg)("PostgreSQL 0004 demo_daily_pool, constraints, trigge
         );
       }),
     ).rejects.toThrow(/chk_budget_reservations_non_terminal_no_metadata/i);
+  });
+
+  it("Acceptance #3, #4, #5: concurrent demo admissions respect cap & IP quota; denials leave no quota or pool mutation", async () => {
+    const cap = "0.050000";
+    // 5 concurrent $0.02 requests from 5 distinct IPs on a $0.05 cap -> at most 2 admitted
+    const results = await Promise.all(
+      ["ip_c1", "ip_c2", "ip_c3", "ip_c4", "ip_c5"].map((ip) =>
+        repo.reserveDemoAdmission({
+          ipHash: ip,
+          kind: "chat",
+          maxChats: 1,
+          maxQueries: 1,
+          estimatedUsd: "0.020000",
+          dailyCapUsd: cap,
+        }),
+      ),
+    );
+    const admitted = results.filter((r) => r.allowed);
+    const denied = results.filter((r) => !r.allowed);
+    expect(admitted).toHaveLength(2);
+    expect(denied).toHaveLength(3);
+    expect(denied.every((d) => d.reason === "pool_cap_exceeded")).toBe(true);
+
+    // Acceptance #5: pool-cap denial did NOT increment quota on denied IPs
+    for (const d of denied) {
+      const q = await repo.getDemoQuota(d.quota.ipHash);
+      expect(q?.chatCount ?? 0).toBe(0);
+    }
+
+    // Acceptance #4: quota denial on an admitted IP does not increment quota or pool exposure
+    const snapBefore = await repo.getDemoPoolSnapshot(cap);
+    const quotaDenied = await repo.reserveDemoAdmission({
+      ipHash: admitted[0].quota.ipHash,
+      kind: "chat",
+      maxChats: 1,
+      maxQueries: 1,
+      estimatedUsd: "0.005000",
+      dailyCapUsd: cap,
+    });
+    expect(quotaDenied.allowed).toBe(false);
+    expect(quotaDenied.reason).toBe("quota_exceeded");
+    const snapAfter = await repo.getDemoPoolSnapshot(cap);
+    expect(snapAfter.reservedUsd).toBe(snapBefore.reservedUsd);
+    expect((await repo.getDemoQuota(admitted[0].quota.ipHash))?.chatCount).toBe(1);
+
+    // Clean up admitted reservations via not_dispatched release so subsequent tests start with 0.000000 exposure
+    for (const a of admitted) {
+      const rel = await repo.finalizeDemoReservation(a.reservationId!, {
+        kind: "release",
+        evidenceType: "not_dispatched",
+      });
+      expect(rel.outcome).toBe("released");
+    }
+  });
+
+  it("Acceptance #7, #8, #9, #10, #13, #14, #19: dispatch proof, duplicate gen id, expiry race, and unknown_cost idempotency", async () => {
+    const cap = "1.000000";
+
+    // Admit r1 and r2
+    const r1 = await repo.reserveDemoAdmission({
+      ipHash: "ip_stage2_1",
+      kind: "chat",
+      maxChats: 5,
+      maxQueries: 5,
+      estimatedUsd: "0.030000",
+      dailyCapUsd: cap,
+    });
+    const r2 = await repo.reserveDemoAdmission({
+      ipHash: "ip_stage2_2",
+      kind: "chat",
+      maxChats: 5,
+      maxQueries: 5,
+      estimatedUsd: "0.030000",
+      dailyCapUsd: cap,
+    });
+    expect(r1.allowed && r2.allowed).toBe(true);
+
+    // Acceptance #14: client-supplied bogus not_dispatched reference rejected
+    const badRef = await repo.finalizeDemoReservation(r1.reservationId!, {
+      kind: "release",
+      evidenceType: "not_dispatched",
+      evidenceReference: "client-forged-ref",
+    });
+    expect(badRef.outcome).toBe("evidence_unverified");
+
+    // Mark r1 dispatch_started
+    expect(await repo.markDemoDispatchStarted(r1.reservationId!)).toBe(true);
+
+    // Acceptance #13: not_dispatched release rejected once dispatch_started
+    const lateNotDispatched = await repo.finalizeDemoReservation(r1.reservationId!, {
+      kind: "release",
+      evidenceType: "not_dispatched",
+    });
+    expect(lateNotDispatched.outcome).toBe("evidence_unverified");
+
+    // Acceptance #7 & #10: unknown_cost retains exposure and repeated calls are no-ops without resetting created_at
+    const unk1 = await repo.finalizeDemoReservation(r1.reservationId!, {
+      kind: "unknown_cost",
+      reason: "upstream_timeout",
+    });
+    expect(unk1.outcome).toBe("unknown_recorded");
+    expect(unk1.changed).toBe(true);
+
+    const createdBefore = await withDemoTx(appPool, async (c) => {
+      const r = await c.query<{ created_at: Date }>(
+        "SELECT created_at FROM budget_reservations WHERE id = $1",
+        [r1.reservationId!],
+      );
+      return r.rows[0].created_at.toISOString();
+    });
+    const unk2 = await repo.finalizeDemoReservation(r1.reservationId!, {
+      kind: "unknown_cost",
+      reason: "repeated_poll",
+    });
+    expect(unk2.outcome).toBe("no_change");
+    expect(unk2.changed).toBe(false);
+    const createdAfter = await withDemoTx(appPool, async (c) => {
+      const r = await c.query<{ created_at: Date }>(
+        "SELECT created_at FROM budget_reservations WHERE id = $1",
+        [r1.reservationId!],
+      );
+      return r.rows[0].created_at.toISOString();
+    });
+    expect(createdAfter).toBe(createdBefore);
+
+    // Reconcile r1 with gen-stage2-shared
+    const set1 = await repo.finalizeDemoReservation(r1.reservationId!, {
+      kind: "reconcile",
+      actualCostUsd: "0.012000",
+      providerGenerationId: "gen-stage2-shared",
+    });
+    expect(set1.outcome).toBe("settled");
+    expect(set1.poolSpentUsd).toBe("0.012000");
+
+    // Acceptance #8: duplicate provider_generation_id on r2 rolls back and preserves pool
+    expect(await repo.markDemoDispatchStarted(r2.reservationId!)).toBe(true);
+    const dupSet = await repo.finalizeDemoReservation(r2.reservationId!, {
+      kind: "reconcile",
+      actualCostUsd: "0.010000",
+      providerGenerationId: "gen-stage2-shared",
+    });
+    expect(dupSet.outcome).toBe("invariant_violation");
+    const snapAfterDup = await repo.getDemoPoolSnapshot(cap);
+    expect(snapAfterDup.spentUsd).toBe("0.012000");
+    expect(snapAfterDup.reservedUsd).toBe("0.030000");
+
+    // Release r2 with provider_confirmed_unbilled
+    const rel2 = await repo.finalizeDemoReservation(r2.reservationId!, {
+      kind: "release",
+      evidenceType: "provider_confirmed_unbilled",
+      evidenceReference: "openrouter-unbilled-400",
+    });
+    expect(rel2.outcome).toBe("released");
+    expect(rel2.poolReservedUsd).toBe("0.000000");
+
+    // Acceptance #9 & #19: expiry sweep before dispatch marker prevents dispatch and allows not_dispatched release;
+    // another expired reservation after dispatch_started reconciles once.
+    const rExpBeforeDispatch = await repo.reserveDemoAdmission({
+      ipHash: "ip_stage2_exp1",
+      kind: "query",
+      maxChats: 5,
+      maxQueries: 5,
+      estimatedUsd: "0.020000",
+      dailyCapUsd: cap,
+      ttlMs: 30,
+    });
+    const rExpAfterDispatch = await repo.reserveDemoAdmission({
+      ipHash: "ip_stage2_exp2",
+      kind: "query",
+      maxChats: 5,
+      maxQueries: 5,
+      estimatedUsd: "0.025000",
+      dailyCapUsd: cap,
+      ttlMs: 30,
+    });
+    expect(await repo.markDemoDispatchStarted(rExpAfterDispatch.reservationId!)).toBe(true);
+
+    await new Promise((r) => setTimeout(r, 60));
+    const expiredCount = await repo.expireDemoReservations();
+    expect(expiredCount).toBe(2);
+
+    // Acceptance #19: marker fails on expired row, and not_dispatched release succeeds
+    expect(await repo.markDemoDispatchStarted(rExpBeforeDispatch.reservationId!)).toBe(false);
+    const relExp = await repo.finalizeDemoReservation(rExpBeforeDispatch.reservationId!, {
+      kind: "release",
+      evidenceType: "not_dispatched",
+    });
+    expect(relExp.outcome).toBe("released");
+
+    // Acceptance #9: expired dispatch_started row settles once
+    const setExp = await repo.finalizeDemoReservation(rExpAfterDispatch.reservationId!, {
+      kind: "reconcile",
+      actualCostUsd: "0.008000",
+      providerGenerationId: "gen-stage2-exp-2",
+    });
+    expect(setExp.outcome).toBe("settled");
+    expect(setExp.poolSpentUsd).toBe("0.020000");
+    expect(setExp.poolReservedUsd).toBe("0.000000");
+
+    // Diagnostics & snapshot check
+    const diag = await repo.getDemoPoolDiagnostics(300);
+    expect(diag.poolCount).toBeGreaterThanOrEqual(1);
   });
 });

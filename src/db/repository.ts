@@ -2,7 +2,86 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import {
+  addUsd6,
+  compareUsd6,
+  normalizeUsd6,
+  parseUsdToMicros,
+  subUsd6ClampedZero,
+  type Usd6,
+} from "../api/money";
 import * as schema from "./schema";
+
+export type DemoQuotaKind = "chat" | "query";
+
+export interface DemoAdmissionResult {
+  allowed: boolean;
+  reason?: "quota_exceeded" | "pool_cap_exceeded";
+  reservationId: string | null;
+  poolDate: string;
+  quota: DemoQuotaRecord;
+  poolSpentUsd: Usd6;
+  poolReservedUsd: Usd6;
+  admissionCapacityUsd: Usd6;
+}
+
+export type DemoFinalizationAction =
+  | {
+      kind: "reconcile";
+      actualCostUsd: Usd6;
+      providerGenerationId: string;
+      reason?: string;
+    }
+  | {
+      kind: "release";
+      evidenceType: "not_dispatched" | "provider_confirmed_unbilled";
+      evidenceReference?: string;
+      reason?: string;
+    }
+  | {
+      kind: "unknown_cost";
+      providerGenerationId?: string | null;
+      reason?: string;
+    };
+
+export type DemoFinalizationOutcome =
+  | "settled"
+  | "released"
+  | "unknown_recorded"
+  | "no_change"
+  | "evidence_required"
+  | "evidence_unverified"
+  | "not_found"
+  | "invariant_violation";
+
+export interface DemoFinalizationResult {
+  outcome: DemoFinalizationOutcome;
+  changed: boolean;
+  status: string | null;
+  poolDate: string | null;
+  poolSpentUsd?: Usd6;
+  poolReservedUsd?: Usd6;
+  detail?: string;
+}
+
+export interface DemoPoolSnapshot {
+  poolDate: string;
+  spentUsd: Usd6;
+  reservedUsd: Usd6;
+  unresolvedUsd: Usd6;
+  unknownCostCount: number;
+  unknownCostUsd: Usd6;
+  expiredCount: number;
+  expiredUsd: Usd6;
+  activeCount: number;
+  admissionCapacityUsd: Usd6;
+}
+
+export interface DemoPoolDiagnostics {
+  staleNotDispatchedCount: number;
+  oldestUnresolvedAgeSeconds: number | null;
+  poolCount: number;
+}
 
 export type RoleType = "admin" | "member" | "demo";
 export type JobModeType = "turbo" | "review";
@@ -124,6 +203,24 @@ export interface CloudRepository {
   listDemoQuotas(limit?: number): Promise<DemoQuotaRecord[]>;
   resetDemoQuota(ipHash: string): Promise<boolean>;
   getDemoDailySpendUsd(): Promise<number>;
+
+  reserveDemoAdmission(opts: {
+    ipHash: string;
+    kind: DemoQuotaKind;
+    maxChats: number;
+    maxQueries: number;
+    estimatedUsd: Usd6;
+    dailyCapUsd: Usd6;
+    ttlMs?: number;
+  }): Promise<DemoAdmissionResult>;
+  markDemoDispatchStarted(reservationId: string): Promise<boolean>;
+  finalizeDemoReservation(
+    reservationId: string,
+    action: DemoFinalizationAction,
+  ): Promise<DemoFinalizationResult>;
+  expireDemoReservations(): Promise<number>;
+  getDemoPoolSnapshot(dailyCapUsd: Usd6, poolDate?: string): Promise<DemoPoolSnapshot>;
+  getDemoPoolDiagnostics(staleThresholdSeconds?: number): Promise<DemoPoolDiagnostics>;
 
   listAllUsers(limit?: number): Promise<UserRecord[]>;
   updateUserRole(userId: string, role: RoleType): Promise<UserRecord | null>;
@@ -250,6 +347,32 @@ export class PostgresRepository implements CloudRepository {
       await tx.execute(sql`SELECT set_config('app.bypass_rls', 'on', true)`);
       return fn(tx as unknown as NodePgDatabase<typeof schema>);
     });
+  }
+
+  private async withDemoPoolAccess<T>(
+    fn: (tx: NodePgDatabase<typeof schema>) => Promise<T>,
+  ): Promise<T> {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await this.db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT set_config('app.demo_pool_access', 'on', true)`);
+          return fn(tx as unknown as NodePgDatabase<typeof schema>);
+        });
+      } catch (err) {
+        const code =
+          typeof err === "object" && err !== null && "code" in err
+            ? String((err as { code?: unknown }).code)
+            : "";
+        if ((code === "40P01" || code === "40001") && attempt < maxAttempts) {
+          const jitterMs = 5 + Math.floor(Math.random() * 20);
+          await new Promise((r) => setTimeout(r, jitterMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error("withDemoPoolAccess exhausted retry attempts.");
   }
 
   async ping(): Promise<boolean> {
@@ -407,6 +530,608 @@ export class PostgresRepository implements CloudRepository {
     });
   }
 
+  async reserveDemoAdmission(opts: {
+    ipHash: string;
+    kind: DemoQuotaKind;
+    maxChats: number;
+    maxQueries: number;
+    estimatedUsd: Usd6;
+    dailyCapUsd: Usd6;
+    ttlMs?: number;
+  }): Promise<DemoAdmissionResult> {
+    const safeEstimate = normalizeUsd6(opts.estimatedUsd, "estimatedUsd");
+    const safeCap = normalizeUsd6(opts.dailyCapUsd, "dailyCapUsd");
+    const safeTtlMs = assertValidTtlMs(opts.ttlMs ?? 120_000);
+
+    return this.withDemoPoolAccess(async (tx) => {
+      const dateRes = await tx.execute<{ pool_date: string }>(
+        sql`SELECT (NOW() AT TIME ZONE 'UTC')::DATE::TEXT AS pool_date`,
+      );
+      const poolDate = dateRes.rows[0].pool_date;
+
+      await tx.execute(
+        sql`INSERT INTO demo_daily_pool (pool_date)
+            VALUES (${poolDate}::date)
+            ON CONFLICT (pool_date) DO NOTHING`,
+      );
+
+      const poolLock = await tx.execute<{ spent_usd: string; reserved_usd: string }>(
+        sql`SELECT spent_usd::text, reserved_usd::text
+            FROM demo_daily_pool
+            WHERE pool_date = ${poolDate}::date
+            FOR UPDATE`,
+      );
+      const currentSpent = normalizeUsd6(poolLock.rows[0].spent_usd, "pool.spent_usd");
+      const currentReserved = normalizeUsd6(poolLock.rows[0].reserved_usd, "pool.reserved_usd");
+
+      await tx.execute(
+        sql`INSERT INTO demo_ip_quotas (ip_hash)
+            VALUES (${opts.ipHash})
+            ON CONFLICT (ip_hash) DO NOTHING`,
+      );
+
+      const quotaLock = await tx.execute<{
+        ip_hash: string;
+        chat_count: number;
+        query_count: number;
+        last_seen_at: Date | string;
+      }>(
+        sql`SELECT ip_hash, chat_count, query_count, last_seen_at
+            FROM demo_ip_quotas
+            WHERE ip_hash = ${opts.ipHash}
+            FOR UPDATE`,
+      );
+      const quotaRow = quotaLock.rows[0];
+      const quota: DemoQuotaRecord = {
+        ipHash: quotaRow.ip_hash,
+        chatCount: Number(quotaRow.chat_count),
+        queryCount: Number(quotaRow.query_count),
+        lastSeenAt:
+          quotaRow.last_seen_at instanceof Date
+            ? quotaRow.last_seen_at
+            : new Date(quotaRow.last_seen_at),
+      };
+
+      const capacityBefore = subUsd6ClampedZero(
+        safeCap,
+        addUsd6(currentSpent, currentReserved),
+      );
+
+      if (opts.kind === "chat" && quota.chatCount >= opts.maxChats) {
+        return {
+          allowed: false,
+          reason: "quota_exceeded",
+          reservationId: null,
+          poolDate,
+          quota,
+          poolSpentUsd: currentSpent,
+          poolReservedUsd: currentReserved,
+          admissionCapacityUsd: capacityBefore,
+        };
+      }
+      if (opts.kind === "query" && quota.queryCount >= opts.maxQueries) {
+        return {
+          allowed: false,
+          reason: "quota_exceeded",
+          reservationId: null,
+          poolDate,
+          quota,
+          poolSpentUsd: currentSpent,
+          poolReservedUsd: currentReserved,
+          admissionCapacityUsd: capacityBefore,
+        };
+      }
+
+      const capCheck = await tx.execute<{ allowed: boolean }>(
+        sql`SELECT (spent_usd + reserved_usd + ${safeEstimate}::NUMERIC(12,6)
+                    <= ${safeCap}::NUMERIC(12,6)) AS allowed
+            FROM demo_daily_pool
+            WHERE pool_date = ${poolDate}::date`,
+      );
+      if (!capCheck.rows[0]?.allowed) {
+        return {
+          allowed: false,
+          reason: "pool_cap_exceeded",
+          reservationId: null,
+          poolDate,
+          quota,
+          poolSpentUsd: currentSpent,
+          poolReservedUsd: currentReserved,
+          admissionCapacityUsd: capacityBefore,
+        };
+      }
+
+      const insRes = await tx.execute<{ id: string }>(
+        sql`INSERT INTO budget_reservations
+              (user_id, demo_pool_date, demo_ip_hash, demo_quota_kind,
+               demo_dispatch_state, reserved_usd, status, expires_at)
+            VALUES
+              (NULL, ${poolDate}::date, ${opts.ipHash}, ${opts.kind},
+               'not_dispatched', ${safeEstimate}::NUMERIC(12,6), 'active',
+               NOW() + (${safeTtlMs} * INTERVAL '1 millisecond'))
+            RETURNING id`,
+      );
+
+      const updQuota = await tx.execute<{
+        ip_hash: string;
+        chat_count: number;
+        query_count: number;
+        last_seen_at: Date | string;
+      }>(
+        sql`UPDATE demo_ip_quotas
+            SET chat_count = CASE WHEN ${opts.kind} = 'chat' THEN chat_count + 1 ELSE chat_count END,
+                query_count = CASE WHEN ${opts.kind} = 'query' THEN query_count + 1 ELSE query_count END,
+                last_seen_at = NOW()
+            WHERE ip_hash = ${opts.ipHash}
+            RETURNING ip_hash, chat_count, query_count, last_seen_at`,
+      );
+
+      const updPool = await tx.execute<{ spent_usd: string; reserved_usd: string }>(
+        sql`UPDATE demo_daily_pool
+            SET reserved_usd = reserved_usd + ${safeEstimate}::NUMERIC(12,6),
+                updated_at = NOW()
+            WHERE pool_date = ${poolDate}::date
+            RETURNING spent_usd::text, reserved_usd::text`,
+      );
+
+      const nextSpent = normalizeUsd6(updPool.rows[0].spent_usd, "pool.spent_usd");
+      const nextReserved = normalizeUsd6(updPool.rows[0].reserved_usd, "pool.reserved_usd");
+      const qRow = updQuota.rows[0];
+
+      return {
+        allowed: true,
+        reservationId: insRes.rows[0].id,
+        poolDate,
+        quota: {
+          ipHash: qRow.ip_hash,
+          chatCount: Number(qRow.chat_count),
+          queryCount: Number(qRow.query_count),
+          lastSeenAt:
+            qRow.last_seen_at instanceof Date ? qRow.last_seen_at : new Date(qRow.last_seen_at),
+        },
+        poolSpentUsd: nextSpent,
+        poolReservedUsd: nextReserved,
+        admissionCapacityUsd: subUsd6ClampedZero(safeCap, addUsd6(nextSpent, nextReserved)),
+      };
+    });
+  }
+
+  async markDemoDispatchStarted(reservationId: string): Promise<boolean> {
+    return this.withDemoPoolAccess(async (tx) => {
+      const updated = await tx.execute<{ id: string }>(
+        sql`UPDATE budget_reservations
+            SET demo_dispatch_state = 'dispatch_started',
+                demo_dispatch_started_at = NOW(),
+                updated_at = NOW()
+            WHERE id = ${reservationId}::uuid
+              AND user_id IS NULL
+              AND status = 'active'
+              AND demo_dispatch_state = 'not_dispatched'
+            RETURNING id`,
+      );
+      return updated.rows.length > 0;
+    });
+  }
+
+  async finalizeDemoReservation(
+    reservationId: string,
+    action: DemoFinalizationAction,
+  ): Promise<DemoFinalizationResult> {
+    const meta = await this.withDemoPoolAccess(async (tx) => {
+      const res = await tx.execute<{
+        id: string;
+        demo_pool_date: string | null;
+        status: string;
+        user_id: string | null;
+      }>(
+        sql`SELECT id, demo_pool_date::text, status, user_id
+            FROM budget_reservations
+            WHERE id = ${reservationId}::uuid AND user_id IS NULL`,
+      );
+      return res.rows[0] ?? null;
+    });
+
+    if (!meta || !meta.demo_pool_date) {
+      return { outcome: "not_found", changed: false, status: null, poolDate: null };
+    }
+
+    class PoolInvariantRollback extends Error {
+      constructor(message: string) {
+        super(message);
+      }
+    }
+
+    try {
+      return await this.withDemoPoolAccess(async (tx) => {
+        const poolLock = await tx.execute<{
+          pool_date: string;
+          spent_usd: string;
+          reserved_usd: string;
+        }>(
+          sql`SELECT pool_date::text, spent_usd::text, reserved_usd::text
+              FROM demo_daily_pool
+              WHERE pool_date = ${meta.demo_pool_date}::date
+              FOR UPDATE`,
+        );
+        if (poolLock.rows.length === 0) {
+          throw new PoolInvariantRollback(
+            `Missing demo_daily_pool row for date ${meta.demo_pool_date}`,
+          );
+        }
+
+        const resLock = await tx.execute<{
+          id: string;
+          user_id: string | null;
+          demo_pool_date: string | null;
+          status: string;
+          reserved_usd: string;
+          provider_generation_id: string | null;
+          demo_dispatch_state: string | null;
+          demo_dispatch_started_at: Date | string | null;
+        }>(
+          sql`SELECT id, user_id, demo_pool_date::text, status, reserved_usd::text,
+                     provider_generation_id, demo_dispatch_state, demo_dispatch_started_at
+              FROM budget_reservations
+              WHERE id = ${reservationId}::uuid
+              FOR UPDATE`,
+        );
+        const row = resLock.rows[0];
+        if (!row || row.user_id !== null || !row.demo_pool_date) {
+          return { outcome: "not_found", changed: false, status: null, poolDate: null };
+        }
+
+        const poolSpentBefore = normalizeUsd6(poolLock.rows[0].spent_usd, "pool.spent_usd");
+        const poolReservedBefore = normalizeUsd6(
+          poolLock.rows[0].reserved_usd,
+          "pool.reserved_usd",
+        );
+
+        if (row.status === "reconciled" || row.status === "released") {
+          return {
+            outcome: "no_change",
+            changed: false,
+            status: row.status,
+            poolDate: row.demo_pool_date,
+            poolSpentUsd: poolSpentBefore,
+            poolReservedUsd: poolReservedBefore,
+          };
+        }
+
+        const origReserved = normalizeUsd6(row.reserved_usd, "reserved_usd");
+
+        if (action.kind === "reconcile") {
+          const genId = action.providerGenerationId?.trim();
+          if (!genId) {
+            return {
+              outcome: "evidence_required",
+              changed: false,
+              status: row.status,
+              poolDate: row.demo_pool_date,
+              detail: "providerGenerationId is required for demo reconciliation.",
+            };
+          }
+          if (row.demo_dispatch_state !== "dispatch_started" || !row.demo_dispatch_started_at) {
+            return {
+              outcome: "evidence_unverified",
+              changed: false,
+              status: row.status,
+              poolDate: row.demo_pool_date,
+              detail: "provider_settlement requires durable dispatch_started state.",
+            };
+          }
+          const actualCost = normalizeUsd6(action.actualCostUsd, "actualCostUsd");
+
+          const poolUpd = await tx.execute<{ spent_usd: string; reserved_usd: string }>(
+            sql`UPDATE demo_daily_pool
+                SET reserved_usd = reserved_usd - ${origReserved}::NUMERIC(12,6),
+                    spent_usd = spent_usd + ${actualCost}::NUMERIC(12,6),
+                    updated_at = NOW()
+                WHERE pool_date = ${row.demo_pool_date}::date
+                  AND reserved_usd >= ${origReserved}::NUMERIC(12,6)
+                RETURNING spent_usd::text, reserved_usd::text`,
+          );
+          if (poolUpd.rows.length === 0) {
+            throw new PoolInvariantRollback(
+              `Pool underflow on reconcile for reservation ${row.id} (${row.demo_pool_date})`,
+            );
+          }
+
+          await tx.execute(
+            sql`UPDATE budget_reservations
+                SET status = 'reconciled',
+                    actual_cost_usd = ${actualCost}::NUMERIC(12,6),
+                    provider_generation_id = COALESCE(provider_generation_id, ${genId}),
+                    resolution_evidence_type = 'provider_settlement',
+                    resolution_evidence_reference = ${genId},
+                    resolved_at = NOW(),
+                    resolution_reason = ${action.reason ?? "usage_reported"},
+                    updated_at = NOW()
+                WHERE id = ${row.id}::uuid`,
+          );
+
+          return {
+            outcome: "settled",
+            changed: true,
+            status: "reconciled",
+            poolDate: row.demo_pool_date,
+            poolSpentUsd: normalizeUsd6(poolUpd.rows[0].spent_usd),
+            poolReservedUsd: normalizeUsd6(poolUpd.rows[0].reserved_usd),
+          };
+        }
+
+        if (action.kind === "release") {
+          let evidenceRef: string;
+          if (action.evidenceType === "not_dispatched") {
+            const expectedRef = `reservation:${row.id}`;
+            if (action.evidenceReference !== undefined && action.evidenceReference !== expectedRef) {
+              return {
+                outcome: "evidence_unverified",
+                changed: false,
+                status: row.status,
+                poolDate: row.demo_pool_date,
+                detail: "not_dispatched reference must match internal reservation:<id>.",
+              };
+            }
+            if (row.demo_dispatch_state !== "not_dispatched" || row.demo_dispatch_started_at !== null) {
+              return {
+                outcome: "evidence_unverified",
+                changed: false,
+                status: row.status,
+                poolDate: row.demo_pool_date,
+                detail: "Reservation is dispatch_started and cannot be released as not_dispatched.",
+              };
+            }
+            evidenceRef = expectedRef;
+          } else if (action.evidenceType === "provider_confirmed_unbilled") {
+            const ref = action.evidenceReference?.trim() ?? "";
+            if (!ref) {
+              return {
+                outcome: "evidence_required",
+                changed: false,
+                status: row.status,
+                poolDate: row.demo_pool_date,
+                detail: "provider_confirmed_unbilled requires a non-empty provider reference.",
+              };
+            }
+            if (row.demo_dispatch_state !== "dispatch_started" || !row.demo_dispatch_started_at) {
+              return {
+                outcome: "evidence_unverified",
+                changed: false,
+                status: row.status,
+                poolDate: row.demo_pool_date,
+                detail: "provider_confirmed_unbilled requires durable dispatch_started state.",
+              };
+            }
+            evidenceRef = ref;
+          } else {
+            return {
+              outcome: "evidence_required",
+              changed: false,
+              status: row.status,
+              poolDate: row.demo_pool_date,
+            };
+          }
+
+          const poolUpd = await tx.execute<{ spent_usd: string; reserved_usd: string }>(
+            sql`UPDATE demo_daily_pool
+                SET reserved_usd = reserved_usd - ${origReserved}::NUMERIC(12,6),
+                    updated_at = NOW()
+                WHERE pool_date = ${row.demo_pool_date}::date
+                  AND reserved_usd >= ${origReserved}::NUMERIC(12,6)
+                RETURNING spent_usd::text, reserved_usd::text`,
+          );
+          if (poolUpd.rows.length === 0) {
+            throw new PoolInvariantRollback(
+              `Pool underflow on release for reservation ${row.id} (${row.demo_pool_date})`,
+            );
+          }
+
+          await tx.execute(
+            sql`UPDATE budget_reservations
+                SET status = 'released',
+                    resolution_evidence_type = ${action.evidenceType},
+                    resolution_evidence_reference = ${evidenceRef},
+                    resolved_at = NOW(),
+                    resolution_reason = ${action.reason ?? action.evidenceType},
+                    updated_at = NOW()
+                WHERE id = ${row.id}::uuid`,
+          );
+
+          return {
+            outcome: "released",
+            changed: true,
+            status: "released",
+            poolDate: row.demo_pool_date,
+            poolSpentUsd: normalizeUsd6(poolUpd.rows[0].spent_usd),
+            poolReservedUsd: normalizeUsd6(poolUpd.rows[0].reserved_usd),
+          };
+        }
+
+        const genId = action.providerGenerationId?.trim() || null;
+        if (row.status === "unknown_cost") {
+          await tx.execute(
+            sql`UPDATE budget_reservations
+                SET provider_generation_id = COALESCE(provider_generation_id, ${genId}),
+                    resolution_reason = COALESCE(${action.reason ?? null}, resolution_reason),
+                    updated_at = NOW()
+                WHERE id = ${row.id}::uuid`,
+          );
+          return {
+            outcome: "no_change",
+            changed: false,
+            status: "unknown_cost",
+            poolDate: row.demo_pool_date,
+            poolSpentUsd: poolSpentBefore,
+            poolReservedUsd: poolReservedBefore,
+          };
+        }
+
+        await tx.execute(
+          sql`UPDATE budget_reservations
+              SET status = 'unknown_cost',
+                  provider_generation_id = COALESCE(provider_generation_id, ${genId}),
+                  resolution_reason = ${action.reason ?? "missing_usage_metadata"},
+                  updated_at = NOW()
+              WHERE id = ${row.id}::uuid`,
+        );
+
+        return {
+          outcome: "unknown_recorded",
+          changed: true,
+          status: "unknown_cost",
+          poolDate: row.demo_pool_date,
+          poolSpentUsd: poolSpentBefore,
+          poolReservedUsd: poolReservedBefore,
+        };
+      });
+    } catch (err) {
+      if (err instanceof PoolInvariantRollback) {
+        return {
+          outcome: "invariant_violation",
+          changed: false,
+          status: null,
+          poolDate: meta.demo_pool_date,
+          detail: err.message,
+        };
+      }
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : "";
+      if (code === "23505") {
+        return {
+          outcome: "invariant_violation",
+          changed: false,
+          status: null,
+          poolDate: meta.demo_pool_date,
+          detail: "Duplicate provider_generation_id rejected by unique index.",
+        };
+      }
+      throw err;
+    }
+  }
+
+  async expireDemoReservations(): Promise<number> {
+    return this.withDemoPoolAccess(async (tx) => {
+      const updated = await tx.execute<{ id: string }>(
+        sql`UPDATE budget_reservations
+            SET status = 'expired',
+                resolution_reason = COALESCE(resolution_reason, 'ttl_elapsed_before_finalization'),
+                updated_at = NOW()
+            WHERE demo_pool_date IS NOT NULL
+              AND user_id IS NULL
+              AND status = 'active'
+              AND expires_at <= NOW()
+            RETURNING id`,
+      );
+      return updated.rows.length;
+    });
+  }
+
+  async getDemoPoolSnapshot(dailyCapUsd: Usd6, poolDate?: string): Promise<DemoPoolSnapshot> {
+    const safeCap = normalizeUsd6(dailyCapUsd, "dailyCapUsd");
+    return this.withDemoPoolAccess(async (tx) => {
+      const targetDate =
+        poolDate ??
+        (
+          await tx.execute<{ pool_date: string }>(
+            sql`SELECT (NOW() AT TIME ZONE 'UTC')::DATE::TEXT AS pool_date`,
+          )
+        ).rows[0].pool_date;
+
+      const poolRes = await tx.execute<{ spent_usd: string; reserved_usd: string }>(
+        sql`SELECT spent_usd::text, reserved_usd::text
+            FROM demo_daily_pool
+            WHERE pool_date = ${targetDate}::date`,
+      );
+      const spentUsd = poolRes.rows[0]
+        ? normalizeUsd6(poolRes.rows[0].spent_usd, "pool.spent_usd")
+        : "0.000000";
+      const reservedUsd = poolRes.rows[0]
+        ? normalizeUsd6(poolRes.rows[0].reserved_usd, "pool.reserved_usd")
+        : "0.000000";
+
+      const statsRes = await tx.execute<{
+        status: string;
+        cnt: string;
+        total_usd: string;
+      }>(
+        sql`SELECT status, COUNT(*)::text AS cnt, COALESCE(SUM(reserved_usd), 0)::text AS total_usd
+            FROM budget_reservations
+            WHERE user_id IS NULL AND demo_pool_date = ${targetDate}::date
+            GROUP BY status`,
+      );
+
+      let unknownCostCount = 0;
+      let unknownCostUsd: Usd6 = "0.000000";
+      let expiredCount = 0;
+      let expiredUsd: Usd6 = "0.000000";
+      let activeCount = 0;
+
+      for (const row of statsRes.rows) {
+        if (row.status === "unknown_cost") {
+          unknownCostCount = Number(row.cnt);
+          unknownCostUsd = normalizeUsd6(row.total_usd);
+        } else if (row.status === "expired") {
+          expiredCount = Number(row.cnt);
+          expiredUsd = normalizeUsd6(row.total_usd);
+        } else if (row.status === "active") {
+          activeCount = Number(row.cnt);
+        }
+      }
+
+      const unresolvedUsd = addUsd6(unknownCostUsd, expiredUsd);
+      const admissionCapacityUsd = subUsd6ClampedZero(safeCap, addUsd6(spentUsd, reservedUsd));
+
+      return {
+        poolDate: targetDate,
+        spentUsd,
+        reservedUsd,
+        unresolvedUsd,
+        unknownCostCount,
+        unknownCostUsd,
+        expiredCount,
+        expiredUsd,
+        activeCount,
+        admissionCapacityUsd,
+      };
+    });
+  }
+
+  async getDemoPoolDiagnostics(staleThresholdSeconds = 300): Promise<DemoPoolDiagnostics> {
+    const threshold = Math.max(1, Math.floor(staleThresholdSeconds));
+    return this.withDemoPoolAccess(async (tx) => {
+      const res = await tx.execute<{
+        stale_not_dispatched: string;
+        oldest_unresolved_age_sec: string | null;
+      }>(
+        sql`SELECT
+              COUNT(*) FILTER (
+                WHERE demo_dispatch_state = 'not_dispatched'
+                  AND status IN ('active', 'expired', 'unknown_cost')
+                  AND created_at <= NOW() - (${threshold} * INTERVAL '1 second')
+              )::text AS stale_not_dispatched,
+              FLOOR(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (
+                WHERE status IN ('active', 'expired', 'unknown_cost')
+              ))))::text AS oldest_unresolved_age_sec
+            FROM budget_reservations
+            WHERE user_id IS NULL AND demo_pool_date IS NOT NULL`,
+      );
+      const poolCountRes = await tx.execute<{ cnt: string }>(
+        sql`SELECT COUNT(*)::text AS cnt FROM demo_daily_pool`,
+      );
+      const row = res.rows[0];
+      return {
+        staleNotDispatchedCount: Number(row?.stale_not_dispatched ?? 0),
+        oldestUnresolvedAgeSeconds:
+          row?.oldest_unresolved_age_sec !== null && row?.oldest_unresolved_age_sec !== undefined
+            ? Number(row.oldest_unresolved_age_sec)
+            : null,
+        poolCount: Number(poolCountRes.rows[0]?.cnt ?? 0),
+      };
+    });
+  }
+
   async logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void> {
     const insertRow = {
       userId: record.userId,
@@ -550,11 +1275,12 @@ export class PostgresRepository implements CloudRepository {
     ttlMs = 120_000,
   ): Promise<boolean> {
     const safeTtlMs = assertValidTtlMs(ttlMs);
+    const newExpiresAt = new Date(Date.now() + safeTtlMs);
     return this.withTenant(userId, async (tx) => {
       const updated = await tx
         .update(schema.budgetReservations)
         .set({
-          expiresAt: new Date(Date.now() + safeTtlMs),
+          expiresAt: newExpiresAt,
           updatedAt: new Date(),
         })
         .where(
@@ -563,6 +1289,7 @@ export class PostgresRepository implements CloudRepository {
             eq(schema.budgetReservations.userId, userId),
             eq(schema.budgetReservations.status, "active"),
             sql`${schema.budgetReservations.expiresAt} > now()`,
+            sql`${schema.budgetReservations.expiresAt} < ${newExpiresAt}`,
           ),
         )
         .returning({ id: schema.budgetReservations.id });
@@ -992,6 +1719,37 @@ export class InMemoryRepository implements CloudRepository {
   requests: RequestRecord[] = [];
   jobs = new Map<string, CloudJobRecord>();
   private revoked = new Map<string, number>();
+  private demoPools = new Map<
+    string,
+    { poolDate: string; spentUsd: Usd6; reservedUsd: Usd6; updatedAt: number }
+  >();
+  private demoReservations = new Map<
+    string,
+    {
+      id: string;
+      demoPoolDate: string;
+      demoIpHash: string;
+      demoQuotaKind: DemoQuotaKind;
+      demoDispatchState: "not_dispatched" | "dispatch_started";
+      demoDispatchStartedAt: number | null;
+      reservedUsd: Usd6;
+      actualCostUsd: Usd6 | null;
+      providerGenerationId: string | null;
+      resolutionEvidenceType:
+        | "not_dispatched"
+        | "provider_confirmed_unbilled"
+        | "provider_settlement"
+        | null;
+      resolutionEvidenceReference: string | null;
+      resolvedAt: number | null;
+      status: ReservationStatusType;
+      resolutionReason: string | null;
+      createdAt: number;
+      updatedAt: number;
+      expiresAt: number;
+    }
+  >();
+  private demoGenerationIds = new Set<string>();
   private reservations = new Map<
     string,
     {
@@ -1102,6 +1860,412 @@ export class InMemoryRepository implements CloudRepository {
     return this.requests
       .filter((r) => r.userId === null && r.createdAt.toISOString().slice(0, 10) === today)
       .reduce((sum, r) => sum + r.costUsd, 0);
+  }
+
+  async reserveDemoAdmission(opts: {
+    ipHash: string;
+    kind: DemoQuotaKind;
+    maxChats: number;
+    maxQueries: number;
+    estimatedUsd: Usd6;
+    dailyCapUsd: Usd6;
+    ttlMs?: number;
+  }): Promise<DemoAdmissionResult> {
+    const safeEstimate = normalizeUsd6(opts.estimatedUsd, "estimatedUsd");
+    const safeCap = normalizeUsd6(opts.dailyCapUsd, "dailyCapUsd");
+    const safeTtlMs = assertValidTtlMs(opts.ttlMs ?? 120_000);
+    const poolDate = new Date().toISOString().slice(0, 10);
+
+    const pool = this.demoPools.get(poolDate) ?? {
+      poolDate,
+      spentUsd: "0.000000",
+      reservedUsd: "0.000000",
+      updatedAt: Date.now(),
+    };
+    this.demoPools.set(poolDate, pool);
+
+    const quota = this.quotas.get(opts.ipHash) ?? {
+      ipHash: opts.ipHash,
+      chatCount: 0,
+      queryCount: 0,
+      lastSeenAt: new Date(),
+    };
+    this.quotas.set(opts.ipHash, quota);
+
+    const capacityBefore = subUsd6ClampedZero(
+      safeCap,
+      addUsd6(pool.spentUsd, pool.reservedUsd),
+    );
+    if (opts.kind === "chat" && quota.chatCount >= opts.maxChats) {
+      return {
+        allowed: false,
+        reason: "quota_exceeded",
+        reservationId: null,
+        poolDate,
+        quota,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+        admissionCapacityUsd: capacityBefore,
+      };
+    }
+    if (opts.kind === "query" && quota.queryCount >= opts.maxQueries) {
+      return {
+        allowed: false,
+        reason: "quota_exceeded",
+        reservationId: null,
+        poolDate,
+        quota,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+        admissionCapacityUsd: capacityBefore,
+      };
+    }
+
+    const totalAfter = addUsd6(addUsd6(pool.spentUsd, pool.reservedUsd), safeEstimate);
+    if (parseUsdToMicros(totalAfter) > parseUsdToMicros(safeCap)) {
+      return {
+        allowed: false,
+        reason: "pool_cap_exceeded",
+        reservationId: null,
+        poolDate,
+        quota,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+        admissionCapacityUsd: capacityBefore,
+      };
+    }
+
+    const now = Date.now();
+    const id = randomUUID();
+    this.demoReservations.set(id, {
+      id,
+      demoPoolDate: poolDate,
+      demoIpHash: opts.ipHash,
+      demoQuotaKind: opts.kind,
+      demoDispatchState: "not_dispatched",
+      demoDispatchStartedAt: null,
+      reservedUsd: safeEstimate,
+      actualCostUsd: null,
+      providerGenerationId: null,
+      resolutionEvidenceType: null,
+      resolutionEvidenceReference: null,
+      resolvedAt: null,
+      status: "active",
+      resolutionReason: null,
+      createdAt: now,
+      updatedAt: now,
+      expiresAt: now + safeTtlMs,
+    });
+
+    if (opts.kind === "chat") quota.chatCount += 1;
+    else quota.queryCount += 1;
+    quota.lastSeenAt = new Date(now);
+
+    pool.reservedUsd = addUsd6(pool.reservedUsd, safeEstimate);
+    pool.updatedAt = now;
+
+    return {
+      allowed: true,
+      reservationId: id,
+      poolDate,
+      quota,
+      poolSpentUsd: pool.spentUsd,
+      poolReservedUsd: pool.reservedUsd,
+      admissionCapacityUsd: subUsd6ClampedZero(
+        safeCap,
+        addUsd6(pool.spentUsd, pool.reservedUsd),
+      ),
+    };
+  }
+
+  async markDemoDispatchStarted(reservationId: string): Promise<boolean> {
+    const rec = this.demoReservations.get(reservationId);
+    if (!rec || rec.status !== "active" || rec.demoDispatchState !== "not_dispatched") {
+      return false;
+    }
+    const now = Date.now();
+    rec.demoDispatchState = "dispatch_started";
+    rec.demoDispatchStartedAt = now;
+    rec.updatedAt = now;
+    return true;
+  }
+
+  async finalizeDemoReservation(
+    reservationId: string,
+    action: DemoFinalizationAction,
+  ): Promise<DemoFinalizationResult> {
+    const rec = this.demoReservations.get(reservationId);
+    if (!rec) {
+      return { outcome: "not_found", changed: false, status: null, poolDate: null };
+    }
+    const pool = this.demoPools.get(rec.demoPoolDate);
+    if (!pool) {
+      return {
+        outcome: "invariant_violation",
+        changed: false,
+        status: null,
+        poolDate: rec.demoPoolDate,
+        detail: `Missing demo_daily_pool row for date ${rec.demoPoolDate}`,
+      };
+    }
+    if (rec.status === "reconciled" || rec.status === "released") {
+      return {
+        outcome: "no_change",
+        changed: false,
+        status: rec.status,
+        poolDate: rec.demoPoolDate,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+      };
+    }
+
+    const now = Date.now();
+    if (action.kind === "reconcile") {
+      const genId = action.providerGenerationId?.trim();
+      if (!genId) {
+        return {
+          outcome: "evidence_required",
+          changed: false,
+          status: rec.status,
+          poolDate: rec.demoPoolDate,
+        };
+      }
+      if (rec.demoDispatchState !== "dispatch_started" || rec.demoDispatchStartedAt === null) {
+        return {
+          outcome: "evidence_unverified",
+          changed: false,
+          status: rec.status,
+          poolDate: rec.demoPoolDate,
+        };
+      }
+      if (rec.providerGenerationId !== genId && this.demoGenerationIds.has(genId)) {
+        return {
+          outcome: "invariant_violation",
+          changed: false,
+          status: null,
+          poolDate: rec.demoPoolDate,
+          detail: "Duplicate provider_generation_id rejected.",
+        };
+      }
+      const actual = normalizeUsd6(action.actualCostUsd, "actualCostUsd");
+      if (compareUsd6(pool.reservedUsd, rec.reservedUsd) < 0) {
+        return {
+          outcome: "invariant_violation",
+          changed: false,
+          status: null,
+          poolDate: rec.demoPoolDate,
+          detail: "Pool underflow on reconcile.",
+        };
+      }
+      pool.reservedUsd = subUsd6ClampedZero(pool.reservedUsd, rec.reservedUsd);
+      pool.spentUsd = addUsd6(pool.spentUsd, actual);
+      pool.updatedAt = now;
+
+      if (!rec.providerGenerationId) {
+        rec.providerGenerationId = genId;
+        this.demoGenerationIds.add(genId);
+      }
+      rec.status = "reconciled";
+      rec.actualCostUsd = actual;
+      rec.resolutionEvidenceType = "provider_settlement";
+      rec.resolutionEvidenceReference = genId;
+      rec.resolvedAt = now;
+      rec.resolutionReason = action.reason ?? "usage_reported";
+      rec.updatedAt = now;
+      return {
+        outcome: "settled",
+        changed: true,
+        status: "reconciled",
+        poolDate: rec.demoPoolDate,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+      };
+    }
+
+    if (action.kind === "release") {
+      let evidenceRef: string;
+      if (action.evidenceType === "not_dispatched") {
+        const expectedRef = `reservation:${rec.id}`;
+        if (action.evidenceReference !== undefined && action.evidenceReference !== expectedRef) {
+          return {
+            outcome: "evidence_unverified",
+            changed: false,
+            status: rec.status,
+            poolDate: rec.demoPoolDate,
+          };
+        }
+        if (rec.demoDispatchState !== "not_dispatched" || rec.demoDispatchStartedAt !== null) {
+          return {
+            outcome: "evidence_unverified",
+            changed: false,
+            status: rec.status,
+            poolDate: rec.demoPoolDate,
+          };
+        }
+        evidenceRef = expectedRef;
+      } else {
+        const ref = action.evidenceReference?.trim() ?? "";
+        if (!ref) {
+          return {
+            outcome: "evidence_required",
+            changed: false,
+            status: rec.status,
+            poolDate: rec.demoPoolDate,
+          };
+        }
+        if (rec.demoDispatchState !== "dispatch_started" || rec.demoDispatchStartedAt === null) {
+          return {
+            outcome: "evidence_unverified",
+            changed: false,
+            status: rec.status,
+            poolDate: rec.demoPoolDate,
+          };
+        }
+        evidenceRef = ref;
+      }
+      if (compareUsd6(pool.reservedUsd, rec.reservedUsd) < 0) {
+        return {
+          outcome: "invariant_violation",
+          changed: false,
+          status: null,
+          poolDate: rec.demoPoolDate,
+          detail: "Pool underflow on release.",
+        };
+      }
+      pool.reservedUsd = subUsd6ClampedZero(pool.reservedUsd, rec.reservedUsd);
+      pool.updatedAt = now;
+      rec.status = "released";
+      rec.resolutionEvidenceType = action.evidenceType;
+      rec.resolutionEvidenceReference = evidenceRef;
+      rec.resolvedAt = now;
+      rec.resolutionReason = action.reason ?? action.evidenceType;
+      rec.updatedAt = now;
+      return {
+        outcome: "released",
+        changed: true,
+        status: "released",
+        poolDate: rec.demoPoolDate,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+      };
+    }
+
+    const genId = action.providerGenerationId?.trim() || null;
+    if (genId && !rec.providerGenerationId) {
+      if (this.demoGenerationIds.has(genId)) {
+        return {
+          outcome: "invariant_violation",
+          changed: false,
+          status: null,
+          poolDate: rec.demoPoolDate,
+          detail: "Duplicate provider_generation_id rejected.",
+        };
+      }
+      rec.providerGenerationId = genId;
+      this.demoGenerationIds.add(genId);
+    }
+    if (rec.status === "unknown_cost") {
+      if (action.reason) rec.resolutionReason = action.reason;
+      rec.updatedAt = now;
+      return {
+        outcome: "no_change",
+        changed: false,
+        status: "unknown_cost",
+        poolDate: rec.demoPoolDate,
+        poolSpentUsd: pool.spentUsd,
+        poolReservedUsd: pool.reservedUsd,
+      };
+    }
+    rec.status = "unknown_cost";
+    rec.resolutionReason = action.reason ?? "missing_usage_metadata";
+    rec.updatedAt = now;
+    return {
+      outcome: "unknown_recorded",
+      changed: true,
+      status: "unknown_cost",
+      poolDate: rec.demoPoolDate,
+      poolSpentUsd: pool.spentUsd,
+      poolReservedUsd: pool.reservedUsd,
+    };
+  }
+
+  async expireDemoReservations(): Promise<number> {
+    const now = Date.now();
+    let count = 0;
+    for (const rec of this.demoReservations.values()) {
+      if (rec.status === "active" && rec.expiresAt <= now) {
+        rec.status = "expired";
+        rec.resolutionReason ??= "ttl_elapsed_before_finalization";
+        rec.updatedAt = now;
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  async getDemoPoolSnapshot(dailyCapUsd: Usd6, poolDate?: string): Promise<DemoPoolSnapshot> {
+    const safeCap = normalizeUsd6(dailyCapUsd, "dailyCapUsd");
+    const targetDate = poolDate ?? new Date().toISOString().slice(0, 10);
+    const pool = this.demoPools.get(targetDate);
+    const spentUsd = pool?.spentUsd ?? "0.000000";
+    const reservedUsd = pool?.reservedUsd ?? "0.000000";
+
+    let unknownCostCount = 0;
+    let unknownCostUsd: Usd6 = "0.000000";
+    let expiredCount = 0;
+    let expiredUsd: Usd6 = "0.000000";
+    let activeCount = 0;
+
+    for (const rec of this.demoReservations.values()) {
+      if (rec.demoPoolDate !== targetDate) continue;
+      if (rec.status === "unknown_cost") {
+        unknownCostCount += 1;
+        unknownCostUsd = addUsd6(unknownCostUsd, rec.reservedUsd);
+      } else if (rec.status === "expired") {
+        expiredCount += 1;
+        expiredUsd = addUsd6(expiredUsd, rec.reservedUsd);
+      } else if (rec.status === "active") {
+        activeCount += 1;
+      }
+    }
+
+    return {
+      poolDate: targetDate,
+      spentUsd,
+      reservedUsd,
+      unresolvedUsd: addUsd6(unknownCostUsd, expiredUsd),
+      unknownCostCount,
+      unknownCostUsd,
+      expiredCount,
+      expiredUsd,
+      activeCount,
+      admissionCapacityUsd: subUsd6ClampedZero(safeCap, addUsd6(spentUsd, reservedUsd)),
+    };
+  }
+
+  async getDemoPoolDiagnostics(staleThresholdSeconds = 300): Promise<DemoPoolDiagnostics> {
+    const now = Date.now();
+    const thresholdMs = Math.max(1, Math.floor(staleThresholdSeconds)) * 1000;
+    let staleNotDispatchedCount = 0;
+    let oldestCreatedAt: number | null = null;
+
+    for (const rec of this.demoReservations.values()) {
+      if (rec.status === "active" || rec.status === "expired" || rec.status === "unknown_cost") {
+        if (rec.demoDispatchState === "not_dispatched" && now - rec.createdAt >= thresholdMs) {
+          staleNotDispatchedCount += 1;
+        }
+        if (oldestCreatedAt === null || rec.createdAt < oldestCreatedAt) {
+          oldestCreatedAt = rec.createdAt;
+        }
+      }
+    }
+
+    return {
+      staleNotDispatchedCount,
+      oldestUnresolvedAgeSeconds:
+        oldestCreatedAt !== null ? Math.floor((now - oldestCreatedAt) / 1000) : null,
+      poolCount: this.demoPools.size,
+    };
   }
 
   async logRequest(record: Omit<RequestRecord, "createdAt">): Promise<void> {
