@@ -12,10 +12,12 @@ import {
   KeyRound,
   Layers,
   Lock,
+  Maximize2,
   Play,
   Server,
   ShieldCheck,
   Terminal,
+  X,
 } from "lucide-react";
 import { PlatformFooter } from "./PlatformFooter";
 import { TerminalCodeBlock } from "./TerminalCodeBlock";
@@ -182,9 +184,19 @@ const DEPLOYMENT_OPTIONS = [
 
 function CapabilitiesShowcase() {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const [parallaxY, setParallaxY] = useState(0);
   const sectionRef = useRef<HTMLElement | null>(null);
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (expandedIndex === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpandedIndex(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expandedIndex]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -205,7 +217,7 @@ function CapabilitiesShowcase() {
 
       // Only drive active step from scroll when desktop two-column sticky layout is active
       if (window.innerWidth >= 1024) {
-        const focalY = vh * 0.34;
+        const focalY = vh * 0.38;
         let bestIdx = 0;
         let bestDist = Infinity;
         stepRefs.current.forEach((btn, idx) => {
@@ -258,7 +270,7 @@ function CapabilitiesShowcase() {
 
         <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
           {/* Left: Scrolling / Clickable Capability Steps */}
-          <div className="space-y-6 lg:col-span-5">
+          <div className="space-y-6 lg:col-span-5 lg:pb-56">
             {CAPABILITY_STORIES.map((story, idx) => {
               const isActive = idx === activeIndex;
               return (
@@ -273,7 +285,7 @@ function CapabilitiesShowcase() {
                     onClick={() => setActiveIndex(idx)}
                     className={`w-full rounded-xl border-l-2 p-5 text-left transition-all duration-200 ${
                       isActive
-                        ? "border-emerald-500 bg-white shadow-sm dark:bg-zinc-900/70"
+                        ? "border-emerald-500 bg-white shadow-sm ring-1 ring-emerald-500/25 dark:bg-zinc-900/80"
                         : "border-zinc-200 bg-transparent opacity-75 hover:opacity-100 dark:border-zinc-800"
                     }`}
                   >
@@ -329,11 +341,27 @@ function CapabilitiesShowcase() {
                 <span className="font-mono text-[11px] text-zinc-400">
                   orp-cloud · {activeStory.eyebrow}
                 </span>
-                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                  0{activeIndex + 1} / 0{CAPABILITY_STORIES.length}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedIndex(activeIndex)}
+                    aria-label={`Expand ${activeStory.eyebrow} preview`}
+                    className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+                  >
+                    <Maximize2 className="h-2.5 w-2.5" />
+                    Expand
+                  </button>
+                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                    0{activeIndex + 1} / 0{CAPABILITY_STORIES.length}
+                  </span>
+                </div>
               </div>
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-950">
+              <button
+                type="button"
+                onClick={() => setExpandedIndex(activeIndex)}
+                aria-label={`Open full-size ${activeStory.eyebrow} screenshot`}
+                className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden bg-zinc-950 text-left"
+              >
                 {CAPABILITY_STORIES.map((story, idx) => {
                   const isActive = idx === activeIndex;
                   return (
@@ -353,11 +381,51 @@ function CapabilitiesShowcase() {
                     />
                   );
                 })}
-              </div>
+                <span className="pointer-events-none absolute right-3 bottom-3 rounded-md border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-1 font-mono text-[11px] text-zinc-200 opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+                  Click to zoom
+                </span>
+              </button>
             </div>
           </div>
         </div>
       </div>
+
+      {expandedIndex !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${CAPABILITY_STORIES[expandedIndex].eyebrow} full preview`}
+          onClick={() => setExpandedIndex(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-5xl overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-3">
+              <span className="font-mono text-xs text-zinc-300">
+                0{expandedIndex + 1} · {CAPABILITY_STORIES[expandedIndex].eyebrow}
+              </span>
+              <button
+                type="button"
+                onClick={() => setExpandedIndex(null)}
+                aria-label="Close full preview"
+                className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1 font-mono text-xs text-zinc-200 hover:bg-zinc-700"
+              >
+                <X className="h-3.5 w-3.5" />
+                Close
+              </button>
+            </div>
+            <img
+              src={CAPABILITY_STORIES[expandedIndex].image}
+              alt={CAPABILITY_STORIES[expandedIndex].alt}
+              width={1280}
+              height={800}
+              className="block h-auto w-full"
+            />
+          </div>
+        </div>
+      )}
     </section>
   );
 }
