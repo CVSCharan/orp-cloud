@@ -187,53 +187,53 @@ function CapabilitiesShowcase() {
   const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const idx = Number((entry.target as HTMLElement).dataset.capIndex);
-            if (!Number.isNaN(idx)) {
-              setActiveIndex(idx);
-            }
-          }
-        }
-      },
-      { rootMargin: "-35% 0px -45% 0px", threshold: 0.1 },
-    );
-
-    for (const el of stepRefs.current) {
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
     if (typeof window === "undefined") return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
 
     let rafId = 0;
-    const updateParallax = () => {
+    const updateOnScroll = () => {
       rafId = 0;
       const el = sectionRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 800;
-      const progress = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
-      setParallaxY(Math.round((progress - 0.5) * 28));
+
+      if (!reduced) {
+        const progress = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
+        setParallaxY(Math.round((progress - 0.5) * 28));
+      }
+
+      // Only drive active step from scroll when desktop two-column sticky layout is active
+      if (window.innerWidth >= 1024) {
+        const focalY = vh * 0.34;
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        stepRefs.current.forEach((btn, idx) => {
+          if (!btn) return;
+          const bRect = btn.getBoundingClientRect();
+          const center = bRect.top + bRect.height / 2;
+          const dist = Math.abs(center - focalY);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = idx;
+          }
+        });
+        setActiveIndex(bestIdx);
+      }
     };
 
     const onScroll = () => {
       if (!rafId) {
-        rafId = window.requestAnimationFrame(updateParallax);
+        rafId = window.requestAnimationFrame(updateOnScroll);
       }
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
-    updateParallax();
+    window.addEventListener("resize", onScroll, { passive: true });
+    updateOnScroll();
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -274,7 +274,7 @@ function CapabilitiesShowcase() {
                     className={`w-full rounded-xl border-l-2 p-5 text-left transition-all duration-200 ${
                       isActive
                         ? "border-emerald-500 bg-white shadow-sm dark:bg-zinc-900/70"
-                        : "border-zinc-200 bg-transparent opacity-65 hover:opacity-100 dark:border-zinc-800"
+                        : "border-zinc-200 bg-transparent opacity-75 hover:opacity-100 dark:border-zinc-800"
                     }`}
                   >
                     <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
