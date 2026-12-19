@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
+import { registerConversationRoutes } from "./conversations";
 import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
 import { handleMcpRequest } from "./mcp";
 import {
@@ -1275,6 +1276,19 @@ export function createApp(deps: {
       });
     },
   );
+
+  registerConversationRoutes(app, {
+    repo,
+    config,
+    fetchImpl: fetchFn,
+    reservationTtlMs,
+    heartbeatIntervalMs,
+    upstreamTimeoutMs,
+    pricing: {
+      catalog: deps.budgetOptions?.pricingCatalog,
+      policy: deps.budgetOptions?.pricingPolicy,
+    },
+  });
 
   app.post("/mcp", async (c) => {
     const actor = c.get("actor");
