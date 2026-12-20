@@ -185,4 +185,125 @@ describe("Conversational workspace API", () => {
     });
     expect(msgRes.status).toBe(402);
   });
+  it("persists an aborted stream and does not leak the budget reservation", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    // Upstream that emits one chunk and then never closes, so we can abort mid-stream.
+    const hangingFetch = (async () => {
+      const chunk = JSON.stringify({
+        id: "gen-abort",
+        model: "openai/gpt-4o-mini",
+        choices: [{ index: 0, delta: { content: "partial" } }],
+      });
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(`data: ${chunk}\n\n`));
+        },
+      });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+
+    const app = createApp({ repo, config, fetchImpl: hangingFetch });
+    const auth = {
+      Authorization: `Bearer ${await tokenFor(userA, "member", config.jwtSecret)}`,
+      "Content-Type": "application/json",
+    };
+    const key = encryptApiKey("sk-or-v1-usersecret-key-1234567", config.orpMasterKey, userA);
+    await repo.upsertUserKey(userA, "sk-or-v1-...4567", key.nonce, key.ciphertext);
+    const convRes = await app.request("/api/conversations", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ model: "openai/gpt-4o-mini" }),
+    });
+    const { conversation } = await convRes.json();
+
+    const msgRes = await app.request(`/api/conversations/${conversation.id}/messages`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ content: "Go" }),
+    });
+    const reader = msgRes.body!.getReader();
+    await reader.read();
+    await reader.cancel(); // client abort
+    await new Promise((r) => setTimeout(r, 25));
+
+    const page = await repo.listMessages(userA, conversation.id);
+    const assistant = page.messages.find((m) => m.role === "assistant");
+    expect(assistant?.status).toBe("aborted");
+    expect(assistant?.content).toBe("partial");
+    const spend = await repo.getUserMonthlySpendUsd(userA);
+    expect(spend).toBe(0);
+  });
+
+  it("retry re-sends the last user turn without duplicating it", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const captured: Array<Record<string, unknown>> = [];
+    const app = createApp({ repo, config, fetchImpl: sseFetch(captured) });
+    const auth = {
+      Authorization: `Bearer ${await tokenFor(userA, "member", config.jwtSecret)}`,
+      "Content-Type": "application/json",
+    };
+    const key = encryptApiKey("sk-or-v1-usersecret-key-1234567", config.orpMasterKey, userA);
+    await repo.upsertUserKey(userA, "sk-or-v1-...4567", key.nonce, key.ciphertext);
+    const convRes = await app.request("/api/conversations", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ model: "openai/gpt-4o-mini" }),
+    });
+    const { conversation } = await convRes.json();
+    const first = await app.request(`/api/conversations/${conversation.id}/messages`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ content: "Explain X" }),
+    });
+    await first.text();
+
+    const retry = await app.request(`/api/conversations/${conversation.id}/messages/retry`, {
+      method: "POST",
+      headers: auth,
+    });
+    expect(retry.status).toBe(200);
+    await retry.text();
+
+    const page = await repo.listMessages(userA, conversation.id);
+    expect(page.messages.filter((m) => m.role === "user")).toHaveLength(1);
+    // retry context: user turn is last, and the previous assistant reply is excluded
+    const sent = captured[1].messages as Array<{ role: string }>;
+    expect(sent[sent.length - 1].role).toBe("user");
+    expect(sent.filter((m) => m.role === "assistant")).toHaveLength(0);
+  });
+
+  it("forwards bounded text attachments inside the user turn", async () => {
+    const repo = new InMemoryRepository();
+    const config = makeConfig();
+    const captured: Array<Record<string, unknown>> = [];
+    const app = createApp({ repo, config, fetchImpl: sseFetch(captured) });
+    const auth = {
+      Authorization: `Bearer ${await tokenFor(userA, "member", config.jwtSecret)}`,
+      "Content-Type": "application/json",
+    };
+    const key = encryptApiKey("sk-or-v1-usersecret-key-1234567", config.orpMasterKey, userA);
+    await repo.upsertUserKey(userA, "sk-or-v1-...4567", key.nonce, key.ciphertext);
+    const convRes = await app.request("/api/conversations", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ model: "openai/gpt-4o-mini" }),
+    });
+    const { conversation } = await convRes.json();
+    const res = await app.request(`/api/conversations/${conversation.id}/messages`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({
+        content: "Summarize",
+        attachments: [{ kind: "file", name: "notes.txt", content: "hello world" }],
+      }),
+    });
+    await res.text();
+    const sent = captured[0].messages as Array<{ role: string; content: string }>;
+    const last = sent[sent.length - 1];
+    expect(last.role).toBe("user");
+    expect(last.content).toContain("<attachment name=\"notes.txt\"");
+    expect(last.content).toContain("hello world");
+  });
 });
