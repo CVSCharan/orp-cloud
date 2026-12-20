@@ -44,23 +44,16 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders Live Demo Account with view-only preview and hides internal role tabs", async () => {
+  it("renders marketing surface on #/ and separates login controls onto #/login", async () => {
+    window.location.hash = "#/";
     render(<App />);
 
-    expect(screen.getByText("Live Demo Account")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "member View" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "admin View" })).not.toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Login as Demo User/i })).toBeInTheDocument();
-    });
-    expect(screen.getByText("FinOps Spend Gauge")).toBeInTheDocument();
-    expect(screen.getByText("BYOK Key Vault")).toBeInTheDocument();
-    expect(screen.getByText("Cloud Runner Queue")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "CLI Token" }));
-    expect(screen.getByPlaceholderText(/Paste JWT Bearer token/i)).toBeInTheDocument();
     expect(screen.getByText(/One control plane for your AI keys, routes, and spend/i)).toBeInTheDocument();
+    expect(screen.getByText("Platform Ecosystem")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "ORP Gateway" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Login as Demo User/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "member View" })).not.toBeInTheDocument();
+
     expect(screen.getByText("ORP Cloud Console · v0.2.1")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "ORP Cloud (Self-Host)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "ORP Gateway (Local CLI)" }));
@@ -70,8 +63,25 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     expect(screen.getByText("01 · BYOK & Model Routing")).toBeInTheDocument();
     expect(screen.getByText("02 · Usage & FinOps")).toBeInTheDocument();
     expect(screen.getByText("03 · Remote MCP & CLI")).toBeInTheDocument();
-    expect(screen.queryByText(/always-on git automation/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/approve live PR diffs/i)).not.toBeInTheDocument();
+
+    window.location.hash = "#/login";
+    fireEvent(window, new HashChangeEvent("hashchange"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Login as Demo User/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Use CLI \/ Bearer JWT Token/i }));
+    expect(screen.getByPlaceholderText(/Paste JWT Bearer token/i)).toBeInTheDocument();
+  });
+
+  it("redirects unauthenticated console routes to #/login", async () => {
+    window.location.hash = "#/dashboard";
+    render(<App />);
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe("#/login");
+      expect(screen.getByText(/Sign in to your workspace/i)).toBeInTheDocument();
+    });
   });
 
   it("shows SessionRestoreScreen instead of flashing landing page while restoring token", async () => {

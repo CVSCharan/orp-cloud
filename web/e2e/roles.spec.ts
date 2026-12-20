@@ -18,10 +18,12 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByText("Live Demo Account")).toBeVisible();
-    await expect(page.getByText("FinOps Spend Gauge")).toBeVisible();
+    await expect(page.getByText("Platform Ecosystem")).toBeVisible();
+    await page.getByRole("link", { name: /Explore the Console/i }).first().click();
 
+    await expect(page.getByText(/Sign in to your workspace/i)).toBeVisible();
     await page.getByRole("button", { name: /Login as Demo User/i }).click();
+    await expect(page.getByText("FinOps Spend Gauge")).toBeVisible();
     await expect(page.getByText("0 / 1").first()).toBeVisible();
 
     const textarea = page.getByPlaceholder(/Ask a question or test prompt redaction/i);
