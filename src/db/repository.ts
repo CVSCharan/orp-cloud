@@ -177,6 +177,24 @@ export interface BudgetReservationResult {
   monthlyCapUsd: number;
 }
 
+export interface UserIdentityRecord {
+  id: string;
+  userId: string;
+  provider: "github" | "google";
+  providerSubject: string;
+  email: string | null;
+  emailVerified: boolean;
+  createdAt: Date;
+}
+
+export interface ProjectMemberRecord {
+  projectId: string;
+  userId: string;
+  role: "owner" | "editor" | "viewer";
+  addedBy: string | null;
+  createdAt: Date;
+}
+
 export interface ProjectRecord {
   id: string;
   userId: string;
@@ -384,6 +402,36 @@ export interface CloudRepository {
     opts?: { cursor?: number; limit?: number },
   ): Promise<MessagePage>;
   searchMessages(userId: string, query: string, limit?: number): Promise<ConversationMessageRecord[]>;
+  listIdentities(userId: string): Promise<UserIdentityRecord[]>;
+  findIdentityBySubject(
+    provider: "github" | "google",
+    providerSubject: string,
+  ): Promise<UserIdentityRecord | null>;
+  linkIdentity(
+    userId: string,
+    provider: "github" | "google",
+    providerSubject: string,
+    email?: string | null,
+    emailVerified?: boolean,
+  ): Promise<UserIdentityRecord>;
+  unlinkIdentity(userId: string, provider: "github" | "google"): Promise<boolean>;
+  listProjectMembers(projectId: string): Promise<ProjectMemberRecord[]>;
+  addProjectMember(
+    projectId: string,
+    userId: string,
+    role: "owner" | "editor" | "viewer",
+    addedBy?: string | null,
+  ): Promise<ProjectMemberRecord>;
+  updateProjectMemberRole(
+    projectId: string,
+    userId: string,
+    role: "owner" | "editor" | "viewer",
+  ): Promise<ProjectMemberRecord | null>;
+  removeProjectMember(projectId: string, userId: string): Promise<boolean>;
+  getProjectMemberRole(
+    projectId: string,
+    userId: string,
+  ): Promise<"owner" | "editor" | "viewer" | null>;
 }
 
 /** Normalize legacy pg sslmode aliases to verify-full to avoid pg-connection-string deprecation warnings. */
@@ -484,6 +532,146 @@ export class PostgresRepository implements CloudRepository {
         .values({ userId, name, instructions: instructions ?? null })
         .returning();
       return row as ProjectRecord;
+    });
+  }
+
+  async listIdentities(userId: string): Promise<UserIdentityRecord[]> {
+    return this.withTenant(userId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(schema.userIdentities)
+        .where(eq(schema.userIdentities.userId, userId))
+        .orderBy(schema.userIdentities.createdAt);
+      return rows as UserIdentityRecord[];
+    });
+  }
+
+  async findIdentityBySubject(
+    provider: "github" | "google",
+    providerSubject: string,
+  ): Promise<UserIdentityRecord | null> {
+    // Pre-auth lookup: no tenant is known yet, so use the explicit system path.
+    return this.withSystemBypass(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(schema.userIdentities)
+        .where(
+          and(
+            eq(schema.userIdentities.provider, provider),
+            eq(schema.userIdentities.providerSubject, providerSubject),
+          ),
+        );
+      return (row as UserIdentityRecord) ?? null;
+    });
+  }
+
+  async linkIdentity(
+    userId: string,
+    provider: "github" | "google",
+    providerSubject: string,
+    email?: string | null,
+    emailVerified = false,
+  ): Promise<UserIdentityRecord> {
+    return this.withTenant(userId, async (tx) => {
+      const [row] = await tx
+        .insert(schema.userIdentities)
+        .values({ userId, provider, providerSubject, email: email ?? null, emailVerified })
+        .returning();
+      return row as UserIdentityRecord;
+    });
+  }
+
+  async unlinkIdentity(userId: string, provider: "github" | "google"): Promise<boolean> {
+    return this.withTenant(userId, async (tx) => {
+      const rows = await tx
+        .delete(schema.userIdentities)
+        .where(
+          and(
+            eq(schema.userIdentities.userId, userId),
+            eq(schema.userIdentities.provider, provider),
+          ),
+        )
+        .returning({ id: schema.userIdentities.id });
+      return rows.length > 0;
+    });
+  }
+
+  async listProjectMembers(projectId: string): Promise<ProjectMemberRecord[]> {
+    return this.withSystemBypass(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(schema.projectMembers)
+        .where(eq(schema.projectMembers.projectId, projectId))
+        .orderBy(schema.projectMembers.createdAt);
+      return rows as ProjectMemberRecord[];
+    });
+  }
+
+  async addProjectMember(
+    projectId: string,
+    userId: string,
+    role: "owner" | "editor" | "viewer",
+    addedBy?: string | null,
+  ): Promise<ProjectMemberRecord> {
+    return this.withSystemBypass(async (tx) => {
+      const [row] = await tx
+        .insert(schema.projectMembers)
+        .values({ projectId, userId, role, addedBy: addedBy ?? null })
+        .returning();
+      return row as ProjectMemberRecord;
+    });
+  }
+
+  async updateProjectMemberRole(
+    projectId: string,
+    userId: string,
+    role: "owner" | "editor" | "viewer",
+  ): Promise<ProjectMemberRecord | null> {
+    return this.withSystemBypass(async (tx) => {
+      const [row] = await tx
+        .update(schema.projectMembers)
+        .set({ role })
+        .where(
+          and(
+            eq(schema.projectMembers.projectId, projectId),
+            eq(schema.projectMembers.userId, userId),
+          ),
+        )
+        .returning();
+      return (row as ProjectMemberRecord) ?? null;
+    });
+  }
+
+  async removeProjectMember(projectId: string, userId: string): Promise<boolean> {
+    return this.withSystemBypass(async (tx) => {
+      const rows = await tx
+        .delete(schema.projectMembers)
+        .where(
+          and(
+            eq(schema.projectMembers.projectId, projectId),
+            eq(schema.projectMembers.userId, userId),
+          ),
+        )
+        .returning({ u: schema.projectMembers.userId });
+      return rows.length > 0;
+    });
+  }
+
+  async getProjectMemberRole(
+    projectId: string,
+    userId: string,
+  ): Promise<"owner" | "editor" | "viewer" | null> {
+    return this.withTenant(userId, async (tx) => {
+      const [row] = await tx
+        .select({ role: schema.projectMembers.role })
+        .from(schema.projectMembers)
+        .where(
+          and(
+            eq(schema.projectMembers.projectId, projectId),
+            eq(schema.projectMembers.userId, userId),
+          ),
+        );
+      return (row?.role as "owner" | "editor" | "viewer") ?? null;
     });
   }
 
@@ -2038,6 +2226,8 @@ export class InMemoryRepository implements CloudRepository {
   jobs = new Map<string, CloudJobRecord>();
   projects = new Map<string, ProjectRecord>();
   conversations = new Map<string, ConversationRecord>();
+  identities: UserIdentityRecord[] = [];
+  members = new Map<string, ProjectMemberRecord>();
   conversationMessages: ConversationMessageRecord[] = [];
   private nextMessageId = 1;
   private revoked = new Map<string, number>();
@@ -2613,6 +2803,101 @@ export class InMemoryRepository implements CloudRepository {
     };
     this.projects.set(rec.id, rec);
     return rec;
+  }
+
+  async listIdentities(userId: string): Promise<UserIdentityRecord[]> {
+    return this.identities.filter((i) => i.userId === userId);
+  }
+
+  async findIdentityBySubject(
+    provider: "github" | "google",
+    providerSubject: string,
+  ): Promise<UserIdentityRecord | null> {
+    return (
+      this.identities.find(
+        (i) => i.provider === provider && i.providerSubject === providerSubject,
+      ) ?? null
+    );
+  }
+
+  async linkIdentity(
+    userId: string,
+    provider: "github" | "google",
+    providerSubject: string,
+    email?: string | null,
+    emailVerified = false,
+  ): Promise<UserIdentityRecord> {
+    if (
+      this.identities.some(
+        (i) => i.provider === provider && i.providerSubject === providerSubject,
+      )
+    ) {
+      throw new Error("identity already linked");
+    }
+    const rec: UserIdentityRecord = {
+      id: randomUUID(),
+      userId,
+      provider,
+      providerSubject,
+      email: email ?? null,
+      emailVerified,
+      createdAt: new Date(),
+    };
+    this.identities.push(rec);
+    return rec;
+  }
+
+  async unlinkIdentity(userId: string, provider: "github" | "google"): Promise<boolean> {
+    const before = this.identities.length;
+    this.identities = this.identities.filter(
+      (i) => !(i.userId === userId && i.provider === provider),
+    );
+    return this.identities.length < before;
+  }
+
+  async listProjectMembers(projectId: string): Promise<ProjectMemberRecord[]> {
+    return [...this.members.values()].filter((m) => m.projectId === projectId);
+  }
+
+  async addProjectMember(
+    projectId: string,
+    userId: string,
+    role: "owner" | "editor" | "viewer",
+    addedBy?: string | null,
+  ): Promise<ProjectMemberRecord> {
+    const rec: ProjectMemberRecord = {
+      projectId,
+      userId,
+      role,
+      addedBy: addedBy ?? null,
+      createdAt: new Date(),
+    };
+    this.members.set(`${projectId}:${userId}`, rec);
+    return rec;
+  }
+
+  async updateProjectMemberRole(
+    projectId: string,
+    userId: string,
+    role: "owner" | "editor" | "viewer",
+  ): Promise<ProjectMemberRecord | null> {
+    const key = `${projectId}:${userId}`;
+    const rec = this.members.get(key);
+    if (!rec) return null;
+    const next = { ...rec, role };
+    this.members.set(key, next);
+    return next;
+  }
+
+  async removeProjectMember(projectId: string, userId: string): Promise<boolean> {
+    return this.members.delete(`${projectId}:${userId}`);
+  }
+
+  async getProjectMemberRole(
+    projectId: string,
+    userId: string,
+  ): Promise<"owner" | "editor" | "viewer" | null> {
+    return this.members.get(`${projectId}:${userId}`)?.role ?? null;
   }
 
   async listProjects(userId: string): Promise<ProjectRecord[]> {
