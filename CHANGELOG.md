@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.2.2] - 2026-12-20
+
+*(Merged to `main` at `b7fcb29`; post-merge `ORP Cloud CI` run `50632234389` green; Neon migration `0005` applied & `orp_app` RLS verified.)*
+
+### Conversational Workspace & Landing Polish
+- **Conversational Workspace (`b7fcb29`, PR #5):** Implemented [docs/v0.2.2-spec.md](./docs/v0.2.2-spec.md):
+  - `drizzle/0005_conversational_workspace.sql`: tenant-isolated `projects`, `conversations`, and `conversation_messages` with `FORCE ROW LEVEL SECURITY` (`USING` + `WITH CHECK`), `orp_app` grants, and role preflight checks.
+  - `src/db/repository.ts` & `src/api/conversations.ts`: project/conversation CRUD, cursor pagination, escaped `ILIKE` search, SSE streaming with abort-safe finalization, non-duplicating `retry`, and bounded text attachments while keeping `requests` metadata-only and `demo` writes `403`.
+  - `web/src/features/playground/WorkspacePage.tsx`: thread sidebar with search/rename/archive/delete, inline project & reusable instructions editor, Stop/Retry controls, bounded text-file attachments, and Playwright E2E coverage (`web/e2e/workspace.spec.ts`).
+- **Capabilities Vertical Stack (`289a7d2`, PR #6):** Replaced the sticky two-pane split in `LandingSections.tsx` with a single-column vertical stack and click-to-zoom modal.
+
+---
+
 ## [0.2.1] - 2026-12-19
 
 *(Merged to `main` at `2222fa8`; post-merge `ORP Cloud CI` run [`50513781297`](https://github.com/CVSCharan/orp-cloud/actions/runs/50513781297) 3/3 green; Neon migrations `0003` & `0004` applied.)*
