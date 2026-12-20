@@ -17,7 +17,6 @@ import type {
   CloudJob,
   ConsoleRoute,
   DemoQuotaState,
-  MemberPlaygroundResult,
   MemberRequestItem,
   RoleView,
 } from "./types";
@@ -25,8 +24,8 @@ import type {
 const DashboardPage = lazy(() =>
   import("./features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })),
 );
-const PlaygroundPage = lazy(() =>
-  import("./features/playground/PlaygroundPage").then((m) => ({ default: m.PlaygroundPage })),
+const WorkspacePage = lazy(() =>
+  import("./features/playground/WorkspacePage").then((m) => ({ default: m.WorkspacePage })),
 );
 const UsagePage = lazy(() =>
   import("./features/usage/UsagePage").then((m) => ({ default: m.UsagePage })),
@@ -403,58 +402,6 @@ export function App() {
     await refreshState();
   }
 
-  async function runMemberPlayground(
-    playgroundPrompt: string,
-    models: string[],
-  ): Promise<MemberPlaygroundResult> {
-    const cleanModels = Array.from(new Set(models.map((m) => m.trim()).filter(Boolean))).slice(0, 3);
-    try {
-      const res = await fetch(`${API_BASE}/v1/chat/completions`, {
-        method: "POST",
-        headers: apiHeaders(),
-        body: JSON.stringify({
-          model: cleanModels[0] ?? "openrouter/auto",
-          ...(cleanModels.length > 0 ? { models: cleanModels, route: "fallback" as const } : {}),
-          kind: "chat",
-          messages: [{ role: "user", content: playgroundPrompt }],
-        }),
-      });
-      const redactions = Number.parseInt(res.headers.get("x-orp-redactions") || "0", 10) || 0;
-      const data = await readJson<{
-        detail?: string | { message?: string };
-        error?: { message?: string };
-        model?: string;
-        choices?: Array<{ message?: { content?: string } }>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
-      }>(res);
-      if (!data) {
-        return {
-          ok: false,
-          error: "Backend API returned an unexpected response. Verify API connectivity.",
-        };
-      }
-      await refreshState();
-      if (!res.ok) {
-        const msg =
-          typeof data.detail === "string"
-            ? data.detail
-            : data.detail?.message || data.error?.message || `HTTP ${res.status}`;
-        return { ok: false, error: msg, redactions };
-      }
-      return {
-        ok: true,
-        content: data.choices?.[0]?.message?.content || JSON.stringify(data),
-        model: data.model ?? cleanModels[0] ?? "openrouter/auto",
-        prompt_tokens: data.usage?.prompt_tokens ?? 0,
-        completion_tokens: data.usage?.completion_tokens ?? 0,
-        cost_usd: data.usage?.cost ?? 0,
-        redactions,
-      };
-    } catch (err) {
-      return { ok: false, error: (err as Error).message };
-    }
-  }
-
   async function saveByokKey() {
     if (!byokInput.trim() || pendingAction === "save-byok") return;
     setPendingAction("save-byok");
@@ -795,9 +742,10 @@ export function App() {
               onRefresh={() => void refreshState()}
             />
           ) : activeRoute === "playground" ? (
-            <PlaygroundPage
+            <WorkspacePage
               authMe={authMe}
-              onRunPlayground={runMemberPlayground}
+              apiBase={API_BASE}
+              headers={apiHeaders}
               onNavigate={navigateConsole}
             />
           ) : activeRoute === "usage" ? (
