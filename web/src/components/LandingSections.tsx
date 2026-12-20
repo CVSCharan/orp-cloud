@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { PlatformFooter } from "./PlatformFooter";
 import { TerminalCodeBlock } from "./TerminalCodeBlock";
+import { PRODUCT_SHOWCASE } from "../data/products";
 
 const PROBLEMS_SOLVED = [
   {
@@ -354,7 +355,7 @@ export function LandingTopSections() {
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <a
-                href="#live-demo"
+                href="#/login"
                 className="inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-500 active:scale-[0.98] dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400"
               >
                 <Play className="h-4 w-4" />
@@ -473,6 +474,82 @@ export function LandingTopSections() {
 
       {/* 04 · Product Capabilities (Sticky Scroll-Parallax Showcase) */}
       <CapabilitiesShowcase />
+
+      {/* 04b · Product Ecosystem (Data-driven) */}
+      <section id="products" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="max-w-2xl space-y-2">
+            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              Platform Ecosystem
+            </div>
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
+              One open-source suite for cloud governance and local developer speed.
+            </h2>
+          </div>
+
+          <div className="mt-10 grid gap-6 md:grid-cols-2">
+            {PRODUCT_SHOWCASE.map((product) => {
+              const isExternal = product.ctaHref.startsWith("http");
+              return (
+                <article
+                  key={product.id}
+                  className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/60 dark:shadow-none"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        {product.eyebrow}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
+                          product.status === "live"
+                            ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "border border-zinc-300 bg-zinc-100 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        }`}
+                      >
+                        {product.status === "live" ? "Live" : "Planned"}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                      {product.name}
+                    </h3>
+                    <p className="mt-1 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      {product.tagline}
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                      {product.description}
+                    </p>
+                    <ul className="mt-4 space-y-1.5 text-xs text-zinc-700 dark:text-zinc-300">
+                      {product.bullets.map((b) => (
+                        <li key={b} className="flex items-start gap-2">
+                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-6 pt-2">
+                    <a
+                      href={product.ctaHref}
+                      target={isExternal ? "_blank" : undefined}
+                      rel={isExternal ? "noreferrer" : undefined}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 transition hover:text-emerald-600 dark:text-emerald-400 dark:hover:text-emerald-300"
+                    >
+                      <span>{product.ctaLabel}</span>
+                      {isExternal ? (
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      )}
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
       {/* 05 · Security & Architecture */}
       <section id="architecture" className="border-b border-zinc-200/80 dark:border-zinc-800/80">

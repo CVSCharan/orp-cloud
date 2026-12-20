@@ -1,5 +1,7 @@
 import type { ConsoleRoute, RoleView } from "../types";
 
+export type AppSurface = "marketing" | "login" | "console";
+
 export interface RouteMeta {
   id: ConsoleRoute;
   label: string;
@@ -55,6 +57,13 @@ export const CONSOLE_ROUTES: RouteMeta[] = [
 ];
 
 const VALID_ROUTES = new Set<ConsoleRoute>(CONSOLE_ROUTES.map((r) => r.id));
+
+export function parseSurface(hash: string): AppSurface {
+  const cleaned = hash.replace(/^#\/?/, "").split("?")[0].trim();
+  if (cleaned === "login") return "login";
+  if (VALID_ROUTES.has(cleaned as ConsoleRoute)) return "console";
+  return "marketing";
+}
 
 export function parseConsoleHash(hash: string, role?: RoleView): ConsoleRoute {
   const cleaned = hash.replace(/^#\/?/, "").split("?")[0].trim() as ConsoleRoute;

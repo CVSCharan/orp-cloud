@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { Coins, GitBranch, KeyRound, Menu, Moon, RefreshCw, Send, Sun, X } from "lucide-react";
-import { parseConsoleHash } from "./app/router";
+import { parseConsoleHash, parseSurface, type AppSurface } from "./app/router";
+import { LoginPage } from "./features/auth/LoginPage";
 import { ErrorState } from "./components/feedback/ErrorState";
 import { SessionRestoreScreen, WorkspacePageSkeleton } from "./components/feedback/Skeleton";
 import type { ToastMessage } from "./components/feedback/Toast";
@@ -122,6 +123,9 @@ export function App() {
   const [activeRoute, setActiveRoute] = useState<ConsoleRoute>(() =>
     typeof window !== "undefined" ? parseConsoleHash(window.location.hash) : "dashboard",
   );
+  const [surface, setSurface] = useState<AppSurface>(() =>
+    typeof window !== "undefined" ? parseSurface(window.location.hash) : "marketing",
+  );
   const [apiConnected, setApiConnected] = useState<boolean | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [demoQuota, setDemoQuota] = useState<DemoQuotaState | null>(null);
@@ -184,11 +188,20 @@ export function App() {
 
   useEffect(() => {
     const onHashChange = () => {
+      const nextSurface = parseSurface(window.location.hash);
+      setSurface(nextSurface);
       setActiveRoute(parseConsoleHash(window.location.hash, authMe?.role));
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, [authMe?.role]);
+
+  useEffect(() => {
+    if (authStatus === "unauthenticated" && surface === "console" && typeof window !== "undefined") {
+      window.location.hash = "#/login";
+      setSurface("login");
+    }
+  }, [authStatus, surface]);
 
   const refreshState = useCallback(async () => {
     const seq = ++refreshSeqRef.current;
@@ -223,6 +236,10 @@ export function App() {
         setApiConnected(true);
         setStatusBanner("Session expired — please sign in again.");
         setToast({ text: "Session expired — please sign in again.", variant: "warning" });
+        if (typeof window !== "undefined") {
+          window.location.hash = "#/login";
+          setSurface("login");
+        }
         return;
       }
 
@@ -873,7 +890,7 @@ export function App() {
             </button>
             {!authMe?.authenticated && (
               <a
-                href="#live-demo"
+                href="#/login"
                 className="hidden px-2 py-1 text-xs font-medium text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white sm:inline-flex"
               >
                 Try Demo
@@ -886,6 +903,14 @@ export function App() {
               >
                 <span className="sm:hidden">Sign in</span>
                 <span className="hidden sm:inline">Sign in with GitHub</span>
+              </a>
+            )}
+            {!providers.github_enabled && !authMe?.authenticated && (
+              <a
+                href="#/login"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-500 active:scale-[0.98] dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400"
+              >
+                Sign in
               </a>
             )}
             {providers.dev_login_enabled && !authMe?.authenticated && (
@@ -954,8 +979,31 @@ export function App() {
         )}
       </header>
 
-      {!authMe?.authenticated && <LandingTopSections />}
+      {!authMe?.authenticated && surface === "login" && (
+        <LoginPage
+          apiBase={API_BASE}
+          githubEnabled={providers.github_enabled}
+          devLoginEnabled={providers.dev_login_enabled}
+          token={token}
+          statusBanner={statusBanner}
+          onTokenChange={(next) => {
+            setToken(next);
+            localStorage.setItem("orp_cloud_jwt", next);
+          }}
+          onDemoLogin={demoLogin}
+          onDevLogin={devLogin}
+          onDismissBanner={() => setStatusBanner(null)}
+        />
+      )}
 
+      {!authMe?.authenticated && surface !== "login" && (
+        <>
+          <LandingTopSections />
+          <LandingBottomSections />
+        </>
+      )}
+
+      {authMe?.authenticated && (
       <main id="live-demo" className="mx-auto max-w-7xl space-y-6 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
         {/* Console window toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-none">
@@ -1200,8 +1248,7 @@ export function App() {
           </section>
         )}
       </main>
-
-      {!authMe?.authenticated && <LandingBottomSections />}
+      )}
     </div>
   );
 }
