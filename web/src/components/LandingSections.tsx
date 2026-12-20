@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -183,11 +183,7 @@ const DEPLOYMENT_OPTIONS = [
 ] as const;
 
 function CapabilitiesShowcase() {
-  const [activeIndex, setActiveIndex] = useState(0);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
-  const [parallaxY, setParallaxY] = useState(0);
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const stepRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (expandedIndex === null) return;
@@ -198,63 +194,8 @@ function CapabilitiesShowcase() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [expandedIndex]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-    let rafId = 0;
-    const updateOnScroll = () => {
-      rafId = 0;
-      const el = sectionRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const vh = window.innerHeight || 800;
-
-      if (!reduced) {
-        const progress = Math.min(1, Math.max(0, (vh - rect.top) / (vh + rect.height)));
-        setParallaxY(Math.round((progress - 0.5) * 28));
-      }
-
-      // Only drive active step from scroll when desktop two-column sticky layout is active
-      if (window.innerWidth >= 1024) {
-        const focalY = vh * 0.38;
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        stepRefs.current.forEach((btn, idx) => {
-          if (!btn) return;
-          const bRect = btn.getBoundingClientRect();
-          const center = bRect.top + bRect.height / 2;
-          const dist = Math.abs(center - focalY);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestIdx = idx;
-          }
-        });
-        setActiveIndex(bestIdx);
-      }
-    };
-
-    const onScroll = () => {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(updateOnScroll);
-      }
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    updateOnScroll();
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, []);
-
-  const activeStory = CAPABILITY_STORIES[activeIndex] ?? CAPABILITY_STORIES[0];
-
   return (
     <section
-      ref={sectionRef}
       id="capabilities"
       className="border-b border-zinc-200/80 dark:border-zinc-800/80"
     >
@@ -268,125 +209,76 @@ function CapabilitiesShowcase() {
           </h2>
         </div>
 
-        <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
-          {/* Left: Scrolling / Clickable Capability Steps */}
-          <div className="space-y-6 lg:col-span-5 lg:pb-56">
-            {CAPABILITY_STORIES.map((story, idx) => {
-              const isActive = idx === activeIndex;
-              return (
-                <div key={story.eyebrow} className="space-y-4">
-                  <button
-                    ref={(el) => {
-                      stepRefs.current[idx] = el;
-                    }}
-                    type="button"
-                    data-cap-index={idx}
-                    aria-pressed={isActive}
-                    onClick={() => setActiveIndex(idx)}
-                    className={`w-full rounded-xl border-l-2 p-5 text-left transition-all duration-200 ${
-                      isActive
-                        ? "border-emerald-500 bg-white shadow-sm ring-1 ring-emerald-500/25 dark:bg-zinc-900/80"
-                        : "border-zinc-200 bg-transparent opacity-75 hover:opacity-100 dark:border-zinc-800"
-                    }`}
-                  >
-                    <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                      0{idx + 1} · {story.eyebrow}
-                    </div>
-                    <h3 className="mt-2 text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-                      {story.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                      {story.description}
-                    </p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-zinc-700 dark:text-zinc-300">
-                      {story.bullets.map((b) => (
-                        <li key={b} className="flex items-start gap-2">
-                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          <span>{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </button>
+        {/* Vertical stack: each window scrolls in on the y axis with its story. */}
+        <div className="mt-14 space-y-20 sm:space-y-24">
+          {CAPABILITY_STORIES.map((story, idx) => (
+            <article
+              key={story.eyebrow}
+              className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12"
+            >
+              <div className="space-y-4 lg:col-span-5">
+                <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  0{idx + 1} · {story.eyebrow}
+                </div>
+                <h3 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-2xl">
+                  {story.title}
+                </h3>
+                <p className="text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-400">
+                  {story.description}
+                </p>
+                <ul className="space-y-1.5 text-sm text-zinc-700 dark:text-zinc-300">
+                  {story.bullets.map((b) => (
+                    <li key={b} className="flex items-start gap-2">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span>{b}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-                  {/* Mobile inline preview */}
-                  <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-950 shadow-lg dark:border-zinc-800 lg:hidden">
+              <div className="lg:col-span-7">
+                <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/15 dark:border-zinc-800">
+                  <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                    </div>
+                    <span className="font-mono text-[11px] text-zinc-400">
+                      orp-cloud · {story.eyebrow}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedIndex(idx)}
+                      aria-label={`Expand ${story.eyebrow} preview`}
+                      className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
+                    >
+                      <Maximize2 className="h-2.5 w-2.5" />
+                      Expand
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedIndex(idx)}
+                    aria-label={`Open full-size ${story.eyebrow} screenshot`}
+                    className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden bg-zinc-950 text-left"
+                  >
                     <img
                       src={story.image}
                       alt={story.alt}
                       width={1280}
                       height={800}
                       loading="lazy"
-                      className="block h-auto w-full"
+                      className="absolute inset-0 h-full w-full object-cover object-top"
                     />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Right: Sticky Parallax Console Preview (Desktop) */}
-          <div className="relative hidden lg:sticky lg:top-24 lg:col-span-7 lg:block">
-            <div
-              aria-hidden="true"
-              style={{ transform: `translate3d(0, ${parallaxY}px, 0)` }}
-              className="pointer-events-none absolute -inset-6 -z-10 rounded-3xl bg-radial from-emerald-500/[0.12] via-transparent to-transparent blur-2xl transition-transform duration-150 ease-out motion-reduce:transform-none"
-            />
-            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/15 dark:border-zinc-800">
-              <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                </div>
-                <span className="font-mono text-[11px] text-zinc-400">
-                  orp-cloud · {activeStory.eyebrow}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedIndex(activeIndex)}
-                    aria-label={`Expand ${activeStory.eyebrow} preview`}
-                    className="inline-flex items-center gap-1 rounded border border-zinc-700/80 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] text-zinc-300 transition-colors hover:border-emerald-500/40 hover:text-emerald-300"
-                  >
-                    <Maximize2 className="h-2.5 w-2.5" />
-                    Expand
+                    <span className="pointer-events-none absolute right-3 bottom-3 rounded-md border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-1 font-mono text-[11px] text-zinc-200 opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+                      Click to zoom
+                    </span>
                   </button>
-                  <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                    0{activeIndex + 1} / 0{CAPABILITY_STORIES.length}
-                  </span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setExpandedIndex(activeIndex)}
-                aria-label={`Open full-size ${activeStory.eyebrow} screenshot`}
-                className="group relative block aspect-[16/10] w-full cursor-zoom-in overflow-hidden bg-zinc-950 text-left"
-              >
-                {CAPABILITY_STORIES.map((story, idx) => {
-                  const isActive = idx === activeIndex;
-                  return (
-                    <img
-                      key={story.image}
-                      src={story.image}
-                      alt={story.alt}
-                      width={1280}
-                      height={800}
-                      loading="lazy"
-                      aria-hidden={!isActive}
-                      className={`absolute inset-0 h-full w-full object-cover object-top transition-all duration-300 ease-out motion-reduce:transition-none ${
-                        isActive
-                          ? "translate-y-0 opacity-100"
-                          : "pointer-events-none translate-y-2 opacity-0"
-                      }`}
-                    />
-                  );
-                })}
-                <span className="pointer-events-none absolute right-3 bottom-3 rounded-md border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-1 font-mono text-[11px] text-zinc-200 opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-                  Click to zoom
-                </span>
-              </button>
-            </div>
-          </div>
+            </article>
+          ))}
         </div>
       </div>
 
