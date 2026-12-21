@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.2.3] - 2026-12-22
+
+*(Implemented in `PR #8` on `feat/v0.2.3-identity-and-roles`; Neon migration `0006` & `orp_app` RLS verified.)*
+
+### Identity, Account Linking & Workspace Roles
+- **Data & RLS (`9f10742`):** Added `drizzle/0006_identity_and_collaboration.sql` (`user_identities`, `project_members` with `owner | editor | viewer`, owner backfill, per-command `FORCE ROW LEVEL SECURITY` with `USING` + `WITH CHECK`, and `orp_app` grants), Drizzle schema (`src/db/schema.ts`), repository methods (`src/db/repository.ts`), and 7 Postgres RLS tests (`tests/postgresIdentity.test.ts`).
+- **Google OIDC, Linking & Cookie CSRF (`3a3cc6f`):** Added Google OIDC (PKCE S256 + JWKS ID-token verification), explicit account linking (`409` on cross-user collision, no silent email merge), `/api/identities` with last-identity `400` unlink guard, owner-only `/api/projects/:id/members`, `orp_session` `HttpOnly` cookie + `X-Requested-With` / `Origin` CSRF guard, cookie JWT revocation on `POST /api/auth/logout`, and 7 API tests (`tests/identityApi.test.ts`).
+- **Console UI & E2E (`a2bfa22`):** Added `Sign in with Google` on `#/login` (`LoginPage.tsx`), Linked Login Identities management in `ConnectionsPage.tsx`, Project Members drawer in `WorkspacePage.tsx`, Vitest tests, and Playwright E2E (`web/e2e/identity.spec.ts`).
+
+---
+
 ## [0.2.2] - 2026-12-20
 
 *(Merged to `main` at `b7fcb29`; post-merge `ORP Cloud CI` run `50632234389` green; Neon migration `0005` applied & `orp_app` RLS verified.)*
