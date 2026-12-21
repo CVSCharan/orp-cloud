@@ -6,6 +6,13 @@ export interface Project {
   instructions: string | null;
 }
 
+export interface ProjectMember {
+  user_id: string;
+  role: "owner" | "editor" | "viewer";
+  added_by: string | null;
+  created_at: string;
+}
+
 export interface Conversation {
   id: string;
   projectId: string | null;
@@ -66,6 +73,24 @@ export function workspaceClient(opts: ClientOpts) {
       }),
     deleteProject: (id: string) =>
       req<{ deleted: boolean }>(opts, `/api/projects/${id}`, { method: "DELETE" }),
+    listProjectMembers: (projectId: string) =>
+      req<{ members: ProjectMember[] }>(opts, `/api/projects/${projectId}/members`),
+    addProjectMember: (projectId: string, email: string, role: "editor" | "viewer") =>
+      req<{ member: { user_id: string; role: "editor" | "viewer" }; detail?: string }>(
+        opts,
+        `/api/projects/${projectId}/members`,
+        { method: "POST", body: JSON.stringify({ email, role }) },
+      ),
+    updateProjectMemberRole: (projectId: string, userId: string, role: "editor" | "viewer") =>
+      req<{ member: { user_id: string; role: "editor" | "viewer" } }>(
+        opts,
+        `/api/projects/${projectId}/members/${userId}`,
+        { method: "PATCH", body: JSON.stringify({ role }) },
+      ),
+    removeProjectMember: (projectId: string, userId: string) =>
+      req<{ removed: string }>(opts, `/api/projects/${projectId}/members/${userId}`, {
+        method: "DELETE",
+      }),
     listConversations: (params?: { projectId?: string; q?: string; archived?: boolean }) => {
       const qs = new URLSearchParams();
       if (params?.projectId) qs.set("project_id", params.projectId);

@@ -79,8 +79,13 @@ export function App() {
     }
     return localStorage.getItem("orp_cloud_jwt") || "";
   });
-  const [providers, setProviders] = useState<{ github_enabled: boolean; dev_login_enabled: boolean }>({
+  const [providers, setProviders] = useState<{
+    github_enabled: boolean;
+    google_enabled?: boolean;
+    dev_login_enabled: boolean;
+  }>({
     github_enabled: false,
+    google_enabled: false,
     dev_login_enabled: false,
   });
   const [showTokenInput, setShowTokenInput] = useState(false);
@@ -784,7 +789,12 @@ export function App() {
               pendingAction={pendingAction}
             />
           ) : activeRoute === "connections" ? (
-            <ConnectionsPage apiBase={API_BASE} />
+            <ConnectionsPage
+              apiBase={API_BASE}
+              headers={apiHeaders}
+              googleEnabled={Boolean(providers.google_enabled)}
+              isDemo={isDemoSession}
+            />
           ) : activeRoute === "runner" ? (
             <RunnerPage
               repoUrl={repoUrl}
@@ -983,6 +993,7 @@ export function App() {
         <LoginPage
           apiBase={API_BASE}
           githubEnabled={providers.github_enabled}
+          googleEnabled={Boolean(providers.google_enabled)}
           devLoginEnabled={providers.dev_login_enabled}
           token={token}
           statusBanner={statusBanner}
