@@ -1,6 +1,6 @@
 {
   "name": "orp-cloud",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "license": "MIT",
   "description": "Multi-tenant AI control plane with BYOK, FinOps, remote MCP, and repository sandbox orchestration.",
   "type": "module",
