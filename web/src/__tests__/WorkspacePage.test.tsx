@@ -171,4 +171,84 @@ describe("WorkspacePage", () => {
       ),
     );
   });
+
+  it("manages project members (list, add, change role, remove)", async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    let members: Array<{
+      user_id: string;
+      role: string;
+      added_by: string | null;
+      created_at: string;
+    }> = [
+      {
+        user_id: "u1",
+        role: "owner",
+        added_by: null,
+        created_at: new Date().toISOString(),
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        calls.push({ url, method, body: typeof init?.body === "string" ? init.body : undefined });
+        if (url.endsWith("/api/projects")) {
+          return new Response(
+            JSON.stringify({ projects: [{ id: "p1", name: "Shared", instructions: null }] }),
+          );
+        }
+        if (url.endsWith("/api/projects/p1/members") && method === "GET") {
+          return new Response(JSON.stringify({ members }));
+        }
+        if (url.endsWith("/api/projects/p1/members") && method === "POST") {
+          members = [
+            ...members,
+            {
+              user_id: "u2",
+              role: "editor",
+              added_by: "u1",
+              created_at: new Date().toISOString(),
+            },
+          ];
+          return new Response(JSON.stringify({ member: { user_id: "u2", role: "editor" } }), {
+            status: 201,
+          });
+        }
+        if (url.endsWith("/api/projects/p1/members/u2") && method === "PATCH") {
+          members = members.map((m) => (m.user_id === "u2" ? { ...m, role: "viewer" } : m));
+          return new Response(JSON.stringify({ member: { user_id: "u2", role: "viewer" } }));
+        }
+        if (url.endsWith("/api/projects/p1/members/u2") && method === "DELETE") {
+          members = members.filter((m) => m.user_id !== "u2");
+          return new Response(JSON.stringify({ removed: "u2" }));
+        }
+        return new Response(JSON.stringify(jsonRoute(input)));
+      }),
+    );
+
+    render(<WorkspacePage authMe={memberAuth} apiBase="" headers={headers} onNavigate={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText("Shared")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("Project filter"), { target: { value: "p1" } });
+    fireEvent.click(screen.getByLabelText("Manage project members"));
+
+    expect(await screen.findByText("Members · Shared")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Member email"), {
+      target: { value: "teammate@example.com" },
+    });
+    fireEvent.click(screen.getByText("Add member"));
+
+    expect(await screen.findByLabelText("Role for u2")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Role for u2"), { target: { value: "viewer" } });
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "PATCH" && c.url.endsWith("/members/u2"))).toBe(true),
+    );
+
+    fireEvent.click(screen.getByLabelText("Remove u2"));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/members/u2"))).toBe(true),
+    );
+  });
 });

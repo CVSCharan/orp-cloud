@@ -12,6 +12,7 @@ import {
   Settings2,
   Square,
   Trash2,
+  Users,
 } from "lucide-react";
 import type { AuthMeState } from "../../types";
 import {
@@ -19,6 +20,7 @@ import {
   type Conversation,
   type Message,
   type Project,
+  type ProjectMember,
   workspaceClient,
 } from "../../services/workspace";
 
@@ -66,6 +68,11 @@ export function WorkspacePage({ authMe, apiBase, headers, onNavigate }: Workspac
   const [projectInstrDraft, setProjectInstrDraft] = useState("");
   const [renamingConvId, setRenamingConvId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [memberEmailDraft, setMemberEmailDraft] = useState("");
+  const [memberRoleDraft, setMemberRoleDraft] = useState<"editor" | "viewer">("editor");
+  const [memberError, setMemberError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -80,6 +87,50 @@ export function WorkspacePage({ authMe, apiBase, headers, onNavigate }: Workspac
     const res = await client.listProjects();
     if (res.data) setProjects(res.data.projects);
   }, [client, isMember]);
+
+  const loadMembers = useCallback(
+    async (projectId: string) => {
+      setMemberError(null);
+      const res = await client.listProjectMembers(projectId);
+      if (res.ok && res.data) {
+        setMembers(res.data.members);
+      } else {
+        setMembers([]);
+        setMemberError("Only project owners can view or manage members.");
+      }
+    },
+    [client],
+  );
+
+  async function addMember() {
+    if (!selectedProject || !memberEmailDraft.trim()) return;
+    setMemberError(null);
+    const res = await client.addProjectMember(
+      selectedProject.id,
+      memberEmailDraft.trim(),
+      memberRoleDraft,
+    );
+    if (!res.ok) {
+      setMemberError(res.data?.detail ?? "Could not add project member.");
+      return;
+    }
+    setMemberEmailDraft("");
+    await loadMembers(selectedProject.id);
+  }
+
+  async function changeMemberRole(userId: string, role: "editor" | "viewer") {
+    if (!selectedProject) return;
+    setMemberError(null);
+    await client.updateProjectMemberRole(selectedProject.id, userId, role);
+    await loadMembers(selectedProject.id);
+  }
+
+  async function removeMember(userId: string) {
+    if (!selectedProject) return;
+    setMemberError(null);
+    await client.removeProjectMember(selectedProject.id, userId);
+    await loadMembers(selectedProject.id);
+  }
 
   const loadConversations = useCallback(
     async (projectId: string | null, q: string, archived: boolean) => {
@@ -276,16 +327,116 @@ export function WorkspacePage({ authMe, apiBase, headers, onNavigate }: Workspac
             <FolderPlus className="h-3.5 w-3.5" /> New project
           </button>
           {selectedProject && (
-            <button
-              type="button"
-              aria-label="Edit project instructions"
-              onClick={openEditProject}
-              className="inline-flex items-center justify-center rounded-lg border border-zinc-200 p-1.5 text-xs hover:border-emerald-500/40 dark:border-zinc-700"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-            </button>
+            <>
+              <button
+                type="button"
+                aria-label="Edit project instructions"
+                onClick={openEditProject}
+                className="inline-flex items-center justify-center rounded-lg border border-zinc-200 p-1.5 text-xs hover:border-emerald-500/40 dark:border-zinc-700"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Manage project members"
+                onClick={() => {
+                  const next = !membersOpen;
+                  setMembersOpen(next);
+                  if (next) void loadMembers(selectedProject.id);
+                }}
+                className="inline-flex items-center justify-center rounded-lg border border-zinc-200 p-1.5 text-xs hover:border-emerald-500/40 dark:border-zinc-700"
+              >
+                <Users className="h-3.5 w-3.5" />
+              </button>
+            </>
           )}
         </div>
+
+        {membersOpen && selectedProject && (
+          <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-700 dark:text-zinc-200">
+              <span>Members · {selectedProject.name}</span>
+              <button
+                type="button"
+                onClick={() => setMembersOpen(false)}
+                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                Close
+              </button>
+            </div>
+            <div className="flex gap-1">
+              <input
+                type="email"
+                aria-label="Member email"
+                placeholder="teammate@example.com"
+                value={memberEmailDraft}
+                onChange={(e) => setMemberEmailDraft(e.target.value)}
+                className="min-w-0 flex-1 rounded border border-zinc-200 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <select
+                aria-label="Member role"
+                value={memberRoleDraft}
+                onChange={(e) => setMemberRoleDraft(e.target.value as "editor" | "viewer")}
+                className="rounded border border-zinc-200 bg-white px-1.5 py-1 text-[11px] dark:border-zinc-700 dark:bg-zinc-900"
+              >
+                <option value="editor">editor</option>
+                <option value="viewer">viewer</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={!memberEmailDraft.trim()}
+              onClick={() => void addMember()}
+              className="w-full rounded bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              Add member
+            </button>
+            {memberError && (
+              <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">
+                {memberError}
+              </p>
+            )}
+            <ul className="space-y-1">
+              {members.map((m) => (
+                <li
+                  key={m.user_id}
+                  className="flex items-center justify-between gap-1 rounded bg-white px-2 py-1 text-[11px] dark:bg-zinc-900"
+                >
+                  <span className="truncate font-mono text-zinc-700 dark:text-zinc-300">
+                    {m.user_id.slice(0, 8)}
+                  </span>
+                  {m.role === "owner" ? (
+                    <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                      owner
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <select
+                        aria-label={`Role for ${m.user_id}`}
+                        value={m.role}
+                        onChange={(e) =>
+                          void changeMemberRole(m.user_id, e.target.value as "editor" | "viewer")
+                        }
+                        className="rounded border border-zinc-200 bg-zinc-50 px-1 py-0.5 text-[10px] dark:border-zinc-700 dark:bg-zinc-950"
+                      >
+                        <option value="editor">editor</option>
+                        <option value="viewer">viewer</option>
+                      </select>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${m.user_id}`}
+                        onClick={() => void removeMember(m.user_id)}
+                        className="text-zinc-400 hover:text-red-500"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {projectPanelMode !== "closed" && (
           <div className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-950">
@@ -331,6 +482,7 @@ export function WorkspacePage({ authMe, apiBase, headers, onNavigate }: Workspac
           onChange={(e) => {
             setActiveProject(e.target.value || null);
             setProjectPanelMode("closed");
+            setMembersOpen(false);
           }}
           className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950"
         >

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LoginPage } from "../features/auth/LoginPage";
 import { ByokPage } from "../features/byok/ByokPage";
 import { ConnectionsPage } from "../features/connections/ConnectionsPage";
 import { PlaygroundPage } from "../features/playground/PlaygroundPage";
@@ -192,5 +193,73 @@ describe("Dedicated Console Route Pages", () => {
     expect(
       screen.getByText(/Estimates are conservative operational controls, not a guarantee/i),
     ).toBeInTheDocument();
+  });
+
+  it("LoginPage shows Google OIDC button when googleEnabled and ConnectionsPage manages linked identities", async () => {
+    render(
+      <LoginPage
+        apiBase="https://orp-cloud-api.onrender.com"
+        githubEnabled
+        googleEnabled
+        devLoginEnabled={false}
+        token=""
+        statusBanner={null}
+        onTokenChange={vi.fn()}
+        onDemoLogin={vi.fn(async () => {})}
+        onDevLogin={vi.fn(async () => {})}
+        onDismissBanner={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("link", { name: /Sign in with Google/i })).toHaveAttribute(
+      "href",
+      "https://orp-cloud-api.onrender.com/api/auth/google",
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/api/identities") && (!init?.method || init.method === "GET")) {
+          return new Response(
+            JSON.stringify({
+              identities: [
+                {
+                  provider: "github",
+                  email: "m@example.com",
+                  email_verified: true,
+                  created_at: new Date().toISOString(),
+                },
+              ],
+            }),
+          );
+        }
+        if (url.endsWith("/api/identities/github") && init?.method === "DELETE") {
+          return new Response(
+            JSON.stringify({ detail: "Cannot unlink your last remaining login identity." }),
+            { status: 400 },
+          );
+        }
+        return new Response("{}");
+      }),
+    );
+
+    render(
+      <ConnectionsPage
+        apiBase="https://orp-cloud-api.onrender.com"
+        headers={() => ({ Authorization: "Bearer test" })}
+        googleEnabled
+      />,
+    );
+
+    expect(await screen.findByText("m@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Link Google Account/i })).toHaveAttribute(
+      "href",
+      "https://orp-cloud-api.onrender.com/api/auth/google?link=1",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Unlink github/i }));
+    expect(
+      await screen.findByText(/Cannot unlink your last remaining login identity/i),
+    ).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });

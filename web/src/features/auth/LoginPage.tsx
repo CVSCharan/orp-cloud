@@ -4,6 +4,7 @@ import { ArrowLeft, KeyRound, Lock, ShieldCheck, Terminal } from "lucide-react";
 interface LoginPageProps {
   apiBase: string;
   githubEnabled: boolean;
+  googleEnabled?: boolean;
   devLoginEnabled: boolean;
   token: string;
   statusBanner: string | null;
@@ -16,6 +17,7 @@ interface LoginPageProps {
 export function LoginPage({
   apiBase,
   githubEnabled,
+  googleEnabled = false,
   devLoginEnabled,
   token,
   statusBanner,
@@ -70,6 +72,15 @@ export function LoginPage({
               className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
             >
               Sign in with GitHub
+            </a>
+          )}
+
+          {googleEnabled && (
+            <a
+              href={`${apiBase}/api/auth/google`}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:hover:bg-zinc-800"
+            >
+              Sign in with Google
             </a>
           )}
 

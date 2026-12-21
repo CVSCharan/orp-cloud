@@ -3,15 +3,28 @@ import { isIP } from "node:net";
 import { jwtVerify, SignJWT } from "jose";
 import type { RoleType } from "../db/repository";
 
-export async function createOAuthStateToken(opts: {
-  jwtSecret: string;
-  cliPort?: number;
-  cliNonce?: string;
-}): Promise<{ state: string; nonce: string }> {
+export interface OAuthStateClaims {
+  provider: "github" | "google";
+  intent?: "login" | "link";
+  linkUserId?: string;
+  codeVerifier?: string;
+}
+
+export async function createOAuthStateToken(
+  opts: {
+    jwtSecret: string;
+    cliPort?: number;
+    cliNonce?: string;
+  } & OAuthStateClaims,
+): Promise<{ state: string; nonce: string }> {
   const nonce = randomUUID();
   const secret = new TextEncoder().encode(opts.jwtSecret);
   const state = await new SignJWT({
     purpose: "github_oauth_state",
+    provider: opts.provider,
+    intent: opts.intent ?? "login",
+    ...(opts.linkUserId ? { link_user_id: opts.linkUserId } : {}),
+    ...(opts.codeVerifier ? { code_verifier: opts.codeVerifier } : {}),
     ...(opts.cliPort ? { cli_port: opts.cliPort } : {}),
     ...(opts.cliNonce ? { cli_nonce: opts.cliNonce } : {}),
   })
@@ -26,7 +39,15 @@ export async function createOAuthStateToken(opts: {
 export async function verifyOAuthStateToken(
   state: string,
   jwtSecret: string,
-): Promise<{ nonce: string; cliPort: number | null; cliNonce: string | null }> {
+): Promise<{
+  nonce: string;
+  cliPort: number | null;
+  cliNonce: string | null;
+  provider: "github" | "google";
+  intent: "login" | "link";
+  linkUserId: string | null;
+  codeVerifier: string | null;
+}> {
   const secret = new TextEncoder().encode(jwtSecret);
   const { payload } = await jwtVerify(state, secret);
   if (payload.purpose !== "github_oauth_state" || typeof payload.jti !== "string" || !payload.jti) {
@@ -38,7 +59,15 @@ export async function verifyOAuthStateToken(
     typeof payload.cli_nonce === "string" && payload.cli_nonce.length >= 8
       ? payload.cli_nonce
       : null;
-  return { nonce: payload.jti, cliPort, cliNonce };
+  return {
+    nonce: payload.jti,
+    cliPort,
+    cliNonce,
+    provider: payload.provider === "google" ? "google" : "github",
+    intent: payload.intent === "link" ? "link" : "login",
+    linkUserId: typeof payload.link_user_id === "string" ? payload.link_user_id : null,
+    codeVerifier: typeof payload.code_verifier === "string" ? payload.code_verifier : null,
+  };
 }
 
 const revokedTokens = new Map<string, number>();
@@ -211,13 +240,21 @@ export async function resolveActor(
   });
   const deviceHash = hashDeviceId(headers, opts.ipHashSalt);
   const authHeader = headers.get("authorization") ?? "";
-  if (!authHeader) {
-    return { userId: null, email: null, role: "demo", ipHash, deviceHash, isAuthenticated: false };
-  }
-
-  const [scheme, token] = authHeader.split(" ", 2);
-  if (scheme?.toLowerCase() !== "bearer" || !token) {
-    throw new AuthError("Authorization header must use Bearer scheme.");
+  let token = "";
+  if (authHeader) {
+    const [scheme, bearer] = authHeader.split(" ", 2);
+    if (scheme?.toLowerCase() !== "bearer" || !bearer) {
+      throw new AuthError("Authorization header must use Bearer scheme.");
+    }
+    token = bearer;
+  } else {
+    // Browser sessions may authenticate with the HttpOnly orp_session cookie.
+    const cookieHeader = headers.get("cookie") ?? "";
+    const match = /(?:^|;\s*)orp_session=([^;]+)/.exec(cookieHeader);
+    if (!match?.[1]) {
+      return { userId: null, email: null, role: "demo", ipHash, deviceHash, isAuthenticated: false };
+    }
+    token = decodeURIComponent(match[1]);
   }
 
   let payload: Record<string, unknown>;
