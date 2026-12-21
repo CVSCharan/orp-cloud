@@ -432,7 +432,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
 
     const oauthApp = createApp({ repo, config: oauthCfg, fetchImpl: mockFetch });
     const prov = await (await oauthApp.request("/api/auth/providers")).json();
-    expect(prov).toEqual({ github_enabled: true, dev_login_enabled: true });
+    expect(prov).toEqual({ github_enabled: true, google_enabled: false, dev_login_enabled: true });
 
     // Preflight CORS allows PATCH for admin endpoints
     const preflight = await oauthApp.request("/api/admin/users/111", {

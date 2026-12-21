@@ -1,7 +1,8 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { registerConversationRoutes } from "./conversations";
 import { buildOpenApiSpec, renderApiLandingHtml, renderScalarDocsHtml } from "./docs";
@@ -24,7 +25,7 @@ import {
   type PricingPolicy,
 } from "./pricing";
 import type { AppConfig } from "../config";
-import type { CloudJobRecord, CloudRepository } from "../db/repository";
+import type { CloudJobRecord, CloudRepository, RoleType } from "../db/repository";
 import {
   type AuthenticatedActor,
   AuthError,
@@ -83,9 +84,13 @@ const DevLoginSchema = z.object({
   role: z.enum(["member", "admin"]).default("member"),
 });
 
-function githubIdToUuid(ghId: string | number): string {
-  const hex = createHash("sha256").update(`github:${ghId}`).digest("hex").slice(0, 32);
+function providerSubjectToUuid(provider: string, subject: string | number): string {
+  const hex = createHash("sha256").update(`${provider}:${subject}`).digest("hex").slice(0, 32);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+function githubIdToUuid(ghId: string | number): string {
+  return providerSubjectToUuid("github", ghId);
 }
 
 function serializeJob(job: CloudJobRecord) {
@@ -172,6 +177,21 @@ export function createApp(deps: {
           return dbUser ? dbUser.role : "member";
         },
       });
+      // Cookie-authenticated state-changing requests must prove same-origin via
+      // an Origin header or the X-Requested-With marker (double-submit guard).
+      const usingCookieAuth =
+        !c.req.header("authorization") && /(?:^|;\s*)orp_session=/.test(c.req.header("cookie") ?? "");
+      if (
+        usingCookieAuth &&
+        !["GET", "HEAD", "OPTIONS"].includes(c.req.method) &&
+        !c.req.header("x-requested-with")
+      ) {
+        const origin = c.req.header("origin");
+        const allowed = config.corsOriginList;
+        if (!origin || !allowed.includes(origin)) {
+          return c.json({ detail: "Cross-site request rejected (CSRF guard)." }, 403);
+        }
+      }
       c.set("actor", actor);
       await next();
     } catch (err) {
@@ -240,6 +260,7 @@ export function createApp(deps: {
     return c.json(
       {
         github_enabled: Boolean(config.githubClientId && config.githubClientSecret),
+        google_enabled: Boolean(config.googleClientId && config.googleClientSecret),
         dev_login_enabled: config.enableDevLogin,
       },
       200,
@@ -249,8 +270,18 @@ export function createApp(deps: {
 
   app.post("/api/auth/logout", async (c) => {
     const authHeader = c.req.raw.headers.get("authorization") ?? "";
-    const [scheme, token] = authHeader.split(" ", 2);
-    if (scheme?.toLowerCase() !== "bearer" || !token) {
+    const [scheme, bearerToken] = authHeader.split(" ", 2);
+    const cookieHeader = c.req.raw.headers.get("cookie") ?? "";
+    const cookieMatch = /(?:^|;\s*)orp_session=([^;]+)/.exec(cookieHeader);
+    const cookieToken = cookieMatch ? decodeURIComponent(cookieMatch[1]) : "";
+    const token =
+      scheme?.toLowerCase() === "bearer" && bearerToken ? bearerToken : cookieToken;
+    const isHttps = c.req.url.startsWith("https://") || config.frontendUrl.startsWith("https://");
+    c.header(
+      "Set-Cookie",
+      `orp_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? "; Secure" : ""}`,
+    );
+    if (!token) {
       return c.json({ ok: true, revoked: false });
     }
     try {
@@ -284,6 +315,7 @@ export function createApp(deps: {
       cliPort && rawCliNonce.length >= 8 && rawCliNonce.length <= 128 ? rawCliNonce : undefined;
     const { state, nonce } = await createOAuthStateToken({
       jwtSecret: config.jwtSecret,
+      provider: "github",
       cliPort,
       cliNonce,
     });
@@ -401,6 +433,278 @@ export function createApp(deps: {
     }
     const target = `${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`;
     return c.redirect(target);
+  });
+
+  // ---------- Google OIDC (PKCE) with explicit linking ----------
+  const googleRedirectUri = (c: { req: { url: string } }) =>
+    `${new URL(c.req.url).origin}/api/auth/google/callback`;
+
+  app.get("/api/auth/google", async (c) => {
+    if (!config.googleClientId) {
+      return c.json({ detail: "Google OIDC is not configured on this server." }, 501);
+    }
+    // Linking is only allowed from an authenticated member session.
+    const actor = c.get("actor");
+    const wantsLink = c.req.query("link") === "1";
+    if (wantsLink && (!actor?.isAuthenticated || !actor.userId || actor.role === "demo")) {
+      return c.json({ detail: "Sign in required to link an identity." }, 401);
+    }
+    const codeVerifier = randomBytes(32).toString("base64url");
+    const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+    const { state, nonce } = await createOAuthStateToken({
+      jwtSecret: config.jwtSecret,
+      provider: "google",
+      intent: wantsLink ? "link" : "login",
+      linkUserId: wantsLink && actor?.userId ? actor.userId : undefined,
+      codeVerifier,
+    });
+    const params = new URLSearchParams({
+      client_id: config.googleClientId,
+      redirect_uri: googleRedirectUri(c),
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256",
+      prompt: "select_account",
+    });
+    const isHttps = c.req.url.startsWith("https://") || config.frontendUrl.startsWith("https://");
+    c.header(
+      "Set-Cookie",
+      `orp_google_state=${nonce}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${isHttps ? "; Secure" : ""}`,
+    );
+    return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  });
+
+  app.get("/api/auth/google/callback", async (c) => {
+    const code = c.req.query("code");
+    const state = c.req.query("state") ?? "";
+    if (!code || !state || !config.googleClientId || !config.googleClientSecret) {
+      return c.json({ detail: "Missing OIDC code, state, or Google configuration." }, 400);
+    }
+    let oauthState: Awaited<ReturnType<typeof verifyOAuthStateToken>>;
+    try {
+      oauthState = await verifyOAuthStateToken(state, config.jwtSecret);
+    } catch {
+      return c.json({ detail: "Invalid or expired OIDC state." }, 403);
+    }
+    if (oauthState.provider !== "google") {
+      return c.json({ detail: "OIDC state provider mismatch." }, 403);
+    }
+    if (await repo.isTokenRevoked(`oauth_state:${oauthState.nonce}`)) {
+      return c.json({ detail: "OIDC state has already been used." }, 403);
+    }
+    const cookieHeader = c.req.header("cookie") ?? "";
+    const match = /(?:^|;\s*)orp_google_state=([^;]+)/.exec(cookieHeader);
+    if (!match?.[1] || decodeURIComponent(match[1]) !== oauthState.nonce) {
+      return c.json({ detail: "OIDC state cookie mismatch." }, 403);
+    }
+    c.header("Set-Cookie", "orp_google_state=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0");
+    await repo.revokeToken(`oauth_state:${oauthState.nonce}`, new Date(Date.now() + 15 * 60_000));
+
+    const tokenRes = await fetchFn("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: config.googleClientId,
+        client_secret: config.googleClientSecret,
+        redirect_uri: googleRedirectUri(c),
+        grant_type: "authorization_code",
+        code_verifier: oauthState.codeVerifier ?? "",
+      }).toString(),
+    });
+    if (!tokenRes.ok) {
+      return c.json({ detail: "Google token exchange failed." }, 502);
+    }
+    const tokenJson = (await tokenRes.json()) as { id_token?: string; access_token?: string };
+    if (!tokenJson.id_token || !tokenJson.access_token) {
+      return c.json({ detail: "Google OIDC did not return tokens." }, 401);
+    }
+    // Verify the ID token against Google's published JWKS, including audience.
+    const jwks = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
+    let claims: { sub?: string; email?: string; email_verified?: boolean };
+    try {
+      const { payload } = await jwtVerify(tokenJson.id_token, jwks, {
+        issuer: ["https://accounts.google.com", "accounts.google.com"],
+        audience: config.googleClientId,
+      });
+      claims = payload as typeof claims;
+    } catch {
+      return c.json({ detail: "Google ID token verification failed." }, 403);
+    }
+    if (!claims.sub) return c.json({ detail: "Google ID token has no subject." }, 403);
+    const email = (claims.email ?? "").toLowerCase();
+    const verifiedEmail = claims.email_verified ? email || null : null;
+    const providerSubject = claims.sub;
+
+    // ---- Linking path: bind to the already-authenticated user ----
+    if (oauthState.intent === "link" && oauthState.linkUserId) {
+      const existing = await repo.findIdentityBySubject("google", providerSubject);
+      if (existing && existing.userId !== oauthState.linkUserId) {
+        return c.json({ detail: "This Google account is already linked to another user." }, 409);
+      }
+      if (!existing) {
+        await repo.linkIdentity(oauthState.linkUserId, "google", providerSubject, email, Boolean(claims.email_verified));
+      }
+      return c.redirect(`${config.frontendUrl.replace(/\/+$/, "")}/#/connections?linked=google`);
+    }
+
+    // ---- Login path: resolve only by (provider, subject); never merge by email ----
+    let identity = await repo.findIdentityBySubject("google", providerSubject);
+    let userId: string;
+    let userEmail: string;
+    let role: RoleType;
+    if (identity) {
+      userId = identity.userId;
+      const user = await repo.getUser(userId);
+      if (!user) return c.json({ detail: "Linked user no longer exists." }, 401);
+      userEmail = user.email;
+      role = user.role;
+    } else {
+      userId = providerSubjectToUuid("google", providerSubject);
+      const bootstrapRole =
+        verifiedEmail && config.adminEmailList.includes(verifiedEmail) ? "admin" : "member";
+      const user = await repo.ensureUserExists(
+        userId,
+        verifiedEmail || `${providerSubject}@users.noreply.google.com`,
+        bootstrapRole,
+      );
+      await repo.linkIdentity(userId, "google", providerSubject, email, Boolean(claims.email_verified));
+      userEmail = user.email;
+      role = user.role;
+    }
+
+    const jwt = await createAccessToken({ userId, email: userEmail, role, jwtSecret: config.jwtSecret });
+    const isHttps = c.req.url.startsWith("https://") || config.frontendUrl.startsWith("https://");
+    c.header(
+      "Set-Cookie",
+      `orp_session=${encodeURIComponent(jwt)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${isHttps ? "; Secure" : ""}`,
+    );
+    return c.redirect(`${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`);
+  });
+
+  // ---------- Linked identities ----------
+  app.get("/api/identities", async (c) => {
+    const actor = c.get("actor");
+    if (!actor?.isAuthenticated || !actor.userId) return c.json({ identities: [] });
+    if (actor.role === "demo") return c.json({ identities: [] });
+    const identities = await repo.listIdentities(actor.userId);
+    return c.json({
+      identities: identities.map((i) => ({
+        provider: i.provider,
+        email: i.email,
+        email_verified: i.emailVerified,
+        created_at: i.createdAt.toISOString(),
+      })),
+    });
+  });
+
+  app.delete("/api/identities/:provider", async (c) => {
+    const actor = c.get("actor");
+    if (actor?.role === "demo") return c.json({ detail: "Demo accounts are view-only." }, 403);
+    if (!actor?.isAuthenticated || !actor.userId) return c.json({ detail: "Sign in required." }, 401);
+    const provider = c.req.param("provider");
+    if (provider !== "github" && provider !== "google") {
+      return c.json({ detail: "Unknown provider." }, 400);
+    }
+    const all = await repo.listIdentities(actor.userId);
+    if (all.length <= 1) {
+      return c.json({ detail: "Cannot unlink your last remaining login identity." }, 400);
+    }
+    const removed = await repo.unlinkIdentity(actor.userId, provider);
+    if (!removed) return c.json({ detail: "Identity not found." }, 404);
+    return c.json({ unlinked: provider });
+  });
+
+  // ---------- Project members (owner-managed) ----------
+  const assertProjectOwner = async (userId: string, projectId: string) => {
+    const role = await repo.getProjectMemberRole(projectId, userId);
+    return role === "owner";
+  };
+
+  app.get("/api/projects/:id/members", async (c) => {
+    const actor = c.get("actor");
+    if (!actor?.isAuthenticated || !actor.userId) return c.json({ detail: "Sign in required." }, 401);
+    if (!(await assertProjectOwner(actor.userId, c.req.param("id")))) {
+      return c.json({ detail: "Project not found." }, 404);
+    }
+    const members = await repo.listProjectMembers(c.req.param("id"));
+    return c.json({
+      members: members.map((m) => ({
+        user_id: m.userId,
+        role: m.role,
+        added_by: m.addedBy,
+        created_at: m.createdAt.toISOString(),
+      })),
+    });
+  });
+
+  app.post(
+    "/api/projects/:id/members",
+    zValidator(
+      "json",
+      z.object({
+        email: z.string().email(),
+        role: z.enum(["editor", "viewer"]),
+      }),
+    ),
+    async (c) => {
+      const actor = c.get("actor");
+      if (actor?.role === "demo") return c.json({ detail: "Demo accounts are view-only." }, 403);
+      if (!actor?.isAuthenticated || !actor.userId) return c.json({ detail: "Sign in required." }, 401);
+      const projectId = c.req.param("id");
+      if (!(await assertProjectOwner(actor.userId, projectId))) {
+        return c.json({ detail: "Project not found." }, 404);
+      }
+      const body = c.req.valid("json");
+      const invitee = await repo.getUserByEmail(body.email.toLowerCase());
+      if (!invitee) {
+        return c.json(
+          { detail: "No ORP Cloud account for that email. Pending invites are not supported yet." },
+          404,
+        );
+      }
+      if (invitee.id === actor.userId) return c.json({ detail: "You already own this project." }, 400);
+      const member = await repo.addProjectMember(projectId, invitee.id, body.role, actor.userId);
+      return c.json({ member: { user_id: member.userId, role: member.role } }, 201);
+    },
+  );
+
+  app.patch(
+    "/api/projects/:id/members/:userId",
+    zValidator("json", z.object({ role: z.enum(["editor", "viewer"]) })),
+    async (c) => {
+      const actor = c.get("actor");
+      if (actor?.role === "demo") return c.json({ detail: "Demo accounts are view-only." }, 403);
+      if (!actor?.isAuthenticated || !actor.userId) return c.json({ detail: "Sign in required." }, 401);
+      const projectId = c.req.param("id");
+      if (!(await assertProjectOwner(actor.userId, projectId))) {
+        return c.json({ detail: "Project not found." }, 404);
+      }
+      const updated = await repo.updateProjectMemberRole(
+        projectId,
+        c.req.param("userId"),
+        c.req.valid("json").role,
+      );
+      if (!updated) return c.json({ detail: "Member not found." }, 404);
+      return c.json({ member: { user_id: updated.userId, role: updated.role } });
+    },
+  );
+
+  app.delete("/api/projects/:id/members/:userId", async (c) => {
+    const actor = c.get("actor");
+    if (actor?.role === "demo") return c.json({ detail: "Demo accounts are view-only." }, 403);
+    if (!actor?.isAuthenticated || !actor.userId) return c.json({ detail: "Sign in required." }, 401);
+    const projectId = c.req.param("id");
+    if (!(await assertProjectOwner(actor.userId, projectId))) {
+      return c.json({ detail: "Project not found." }, 404);
+    }
+    const target = c.req.param("userId");
+    if (target === actor.userId) return c.json({ detail: "Owners cannot remove themselves." }, 400);
+    const removed = await repo.removeProjectMember(projectId, target);
+    if (!removed) return c.json({ detail: "Member not found." }, 404);
+    return c.json({ removed: target });
   });
 
   app.post("/api/auth/demo-login", zValidator("json", DemoLoginSchema), async (c) => {

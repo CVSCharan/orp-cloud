@@ -33,6 +33,8 @@ const ConfigSchema = z.object({
   turnstileSecretKey: z.string().default(""),
   githubClientId: z.string().default(""),
   githubClientSecret: z.string().default(""),
+  googleClientId: z.string().default(""),
+  googleClientSecret: z.string().default(""),
   frontendUrl: z.string().default("http://localhost:5173"),
   adminEmails: z.string().default(""),
   enableDevLogin: z
@@ -161,6 +163,14 @@ function validateProductionConfig(
     }
   }
 
+  const hasGoogleId = Boolean(config.googleClientId.trim());
+  const hasGoogleSecret = Boolean(config.googleClientSecret.trim());
+  if (hasGoogleId !== hasGoogleSecret) {
+    errors.push(
+      "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set when Google OIDC is configured.",
+    );
+  }
+
   const hasGhId = Boolean(config.githubClientId.trim());
   const hasGhSecret = Boolean(config.githubClientSecret.trim());
   if (hasGhId !== hasGhSecret) {
@@ -192,6 +202,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     demoMaxQueriesPerIp: env.DEMO_MAX_QUERIES_PER_IP,
     turnstileSecretKey: env.TURNSTILE_SECRET_KEY,
     githubClientId: env.GITHUB_CLIENT_ID,
+    googleClientId: env.GOOGLE_CLIENT_ID,
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET,
     githubClientSecret: env.GITHUB_CLIENT_SECRET,
     frontendUrl: env.FRONTEND_URL,
     adminEmails: env.ADMIN_EMAILS,

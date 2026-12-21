@@ -262,6 +262,7 @@ export interface CloudRepository {
   upsertUser(userId: string, email: string, role?: RoleType): Promise<UserRecord>;
   ensureUserExists(userId: string, email: string, defaultRole?: RoleType): Promise<UserRecord>;
   getUser(userId: string): Promise<UserRecord | null>;
+  getUserByEmail(email: string): Promise<UserRecord | null>;
 
   upsertUserKey(
     userId: string,
@@ -928,6 +929,21 @@ export class PostgresRepository implements CloudRepository {
 
   async getUser(userId: string): Promise<UserRecord | null> {
     const [row] = await this.db.select().from(schema.users).where(eq(schema.users.id, userId));
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      role: row.role,
+      monthlyCapUsd: Number(row.monthlyCapUsd),
+      createdAt: row.createdAt,
+    };
+  }
+
+  async getUserByEmail(email: string): Promise<UserRecord | null> {
+    const [row] = await this.db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.email, email.toLowerCase()));
     if (!row) return null;
     return {
       id: row.id,
@@ -2321,6 +2337,11 @@ export class InMemoryRepository implements CloudRepository {
 
   async getUser(userId: string): Promise<UserRecord | null> {
     return this.users.get(userId) ?? null;
+  }
+
+  async getUserByEmail(email: string): Promise<UserRecord | null> {
+    const needle = email.toLowerCase();
+    return [...this.users.values()].find((u) => u.email.toLowerCase() === needle) ?? null;
   }
 
   async upsertUserKey(
