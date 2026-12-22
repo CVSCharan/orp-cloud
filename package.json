@@ -17,7 +17,7 @@
     "test": "bun test ./tests",
     "typecheck": "tsc --noEmit",
     "db:generate": "bun --bun drizzle-kit generate",
-    "db:migrate": "bun --bun drizzle-kit push && bun run scripts/applyRls.ts"
+    "db:migrate": "bun run scripts/migrate.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.4.3",
