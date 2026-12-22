@@ -54,7 +54,7 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
     expect(screen.queryByRole("button", { name: /Login as Demo User/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "member View" })).not.toBeInTheDocument();
 
-    expect(screen.getByText("ORP Cloud Console · v0.2.1")).toBeInTheDocument();
+    expect(screen.getByText("ORP Cloud Console · v0.2.3")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "ORP Cloud (Self-Host)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "ORP Gateway (Local CLI)" }));
     expect(screen.getByText(/uv tool install orp-gateway/i)).toBeInTheDocument();
