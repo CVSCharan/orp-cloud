@@ -344,16 +344,16 @@ export function LandingTopSections() {
               <span>OPEN SOURCE · MIT</span>
             </div>
 
-            <h1 className="mt-5 text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-5xl lg:text-[3.35rem] lg:leading-[1.08]">
+            <h1 className="mt-5 text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-5xl lg:text-[3.75rem] lg:leading-[1.06]">
               One control plane for your AI keys, routes, and spend.
             </h1>
 
-            <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
-              Bring your own OpenRouter key, set a monthly budget cap, and share one
-              OpenAI-compatible endpoint across your web console, CLI, and MCP tools.
+            <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
+              Bring your own OpenRouter key, enforce monthly spend limits before requests run, and
+              share one OpenAI-compatible endpoint across your web workspace, CLI, and MCP tools.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
               <a
                 href="#/login"
                 className="inline-flex h-11 items-center gap-2 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all duration-150 hover:bg-emerald-500 active:scale-[0.98] dark:bg-emerald-500 dark:text-zinc-950 dark:shadow-emerald-500/20 dark:hover:bg-emerald-400"
@@ -366,20 +366,16 @@ export function LandingTopSections() {
                 href="https://github.com/CVSCharan/orp-cloud"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-800 transition-all duration-150 hover:border-zinc-400 hover:bg-zinc-50 active:scale-[0.98] dark:border-zinc-700/80 dark:bg-zinc-900/80 dark:text-zinc-200 dark:hover:border-zinc-600 dark:hover:bg-zinc-900"
+                className="inline-flex h-11 items-center gap-1.5 px-3 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
               >
                 View on GitHub
-                <ExternalLink className="h-4 w-4" />
+                <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>
-
-            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
-              Independent open-source project. Not affiliated with or endorsed by OpenRouter.
-            </p>
           </div>
 
-          <div className="mx-auto mt-12 max-w-5xl">
-            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/20 transition-transform duration-300 ease-out hover:-translate-y-0.5 motion-reduce:transform-none dark:border-zinc-800">
+          <div className="orp-rise mx-auto mt-12 max-w-5xl">
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-2xl shadow-emerald-950/20 dark:border-zinc-800">
               <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
                 <div className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
@@ -387,7 +383,7 @@ export function LandingTopSections() {
                   <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
                 </div>
                 <span className="font-mono text-[11px] text-zinc-400">
-                  ORP Cloud Console · v0.2.1
+                  ORP Cloud Console · v0.2.3
                 </span>
                 <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
                   Live Preview
@@ -395,7 +391,7 @@ export function LandingTopSections() {
               </div>
               <img
                 src="/screenshots/dashboard.png"
-                alt="ORP Cloud v0.2.1 Dashboard showing monthly spend, BYOK vault status, active model route, and recent activity"
+                alt="ORP Cloud v0.2.3 Dashboard showing monthly spend, BYOK vault status, active model route, and recent activity"
                 width={1280}
                 height={800}
                 fetchPriority="high"
@@ -403,34 +399,67 @@ export function LandingTopSections() {
               />
             </div>
           </div>
+
+          {/* Proof Strip */}
+          <dl className="mx-auto mt-12 grid max-w-5xl grid-cols-2 gap-6 border-t border-zinc-200/80 pt-8 dark:border-zinc-800/80 sm:grid-cols-4">
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Token Markup
+              </dt>
+              <dd className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-50">
+                $0.00
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Ledger Prompts Saved
+              </dt>
+              <dd className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-50">
+                Zero
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Tenant Isolation
+              </dt>
+              <dd className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-50">
+                FORCE RLS
+              </dd>
+            </div>
+            <div>
+              <dt className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                Public Sandbox
+              </dt>
+              <dd className="mt-1 font-mono text-xl font-bold text-zinc-900 dark:text-zinc-50">
+                1 / 1 IP Cap
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
 
-      {/* 02 · Problem -> Solution */}
+      {/* 02 · Problem -> Solution (Editorial hairlines, no card boxes) */}
       <section id="problem" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
-          <div className="max-w-2xl space-y-2">
-            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              Why ORP Cloud
-            </div>
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
               Stop pasting API keys into every repo and guessing what your team spent.
             </h2>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2">
+          <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
             {PROBLEMS_SOLVED.map((item) => (
               <div
                 key={item.problem}
-                className="rounded-xl border border-zinc-200 bg-white/70 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 motion-reduce:transform-none dark:border-zinc-800 dark:bg-zinc-900/40"
+                className="border-t border-zinc-200 pt-5 dark:border-zinc-800"
               >
                 <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
                   {item.eyebrow}
                 </div>
-                <div className="mt-2 font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="mt-1.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                   {item.problem}
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-800 dark:text-zinc-200">
+                <p className="mt-1.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
                   {item.solution}
                 </p>
               </div>
@@ -439,25 +468,22 @@ export function LandingTopSections() {
         </div>
       </section>
 
-      {/* 03 · How ORP Cloud Works */}
-      <section id="how-it-works" className="border-b border-zinc-200/80 dark:border-zinc-800/80">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
-          <div className="max-w-2xl space-y-2">
-            <div className="font-mono text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-              How It Works
-            </div>
+      {/* 03 · How ORP Cloud Works (3-column numbered timeline) */}
+      <section id="how-it-works" className="border-b border-zinc-200/80 bg-zinc-50/60 dark:border-zinc-800/80 dark:bg-zinc-900/20">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-3xl">
               Three steps from API key to governed requests.
             </h2>
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
+          <div className="mt-10 grid gap-8 md:grid-cols-3">
             {HOW_IT_WORKS.map((stage) => (
               <div
                 key={stage.step}
-                className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 motion-reduce:transform-none dark:border-zinc-800 dark:bg-zinc-900/40"
+                className="border-t-2 border-emerald-500/40 pt-5"
               >
-                <div className="font-mono text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                <div className="font-mono text-2xl font-bold text-emerald-600 dark:text-emerald-400">
                   {stage.step}
                 </div>
                 <h3 className="mt-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">

@@ -18,14 +18,14 @@ export const PRODUCT_SHOWCASE: ProductShowcaseItem[] = [
   {
     id: "orp-cloud",
     name: "ORP Cloud",
-    eyebrow: "CONTROL PLANE · v0.2.2",
+    eyebrow: "CONTROL PLANE · v0.2.3",
     tagline: "Multi-tenant AI control plane for teams and self-hosters.",
     description:
-      "Centralize OpenRouter BYOK keys with AES-256-GCM, enforce atomic Postgres budget reservations, and run persistent workspaces across web, CLI, and Remote MCP.",
+      "Store OpenRouter keys in an encrypted vault, enforce monthly spend caps before calls leave your server, and work across the web workspace, CLI, and Remote MCP.",
     bullets: [
-      "AES-256-GCM BYOK vault with per-tenant AAD",
-      "Atomic pre-request budget reservation & usage.cost reconciliation",
-      "Persistent projects, threads, and Remote MCP (POST /mcp)",
+      "Encrypted BYOK vault with per-user tenant isolation",
+      "Pre-request budget checks reconciled against actual provider cost",
+      "Persistent projects, team roles, and Remote MCP (POST /mcp)",
     ],
     ctaLabel: "Explore Console",
     ctaHref: "#/login",

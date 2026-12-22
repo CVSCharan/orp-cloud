@@ -152,7 +152,7 @@ test.describe("ORP Cloud Demo Account & Authenticated Workspaces", () => {
         }),
       ).toBeVisible();
       await expect(page.getByRole("link", { name: /Explore the Console/i })).toBeVisible();
-      await expect(page.getByRole("img", { name: /ORP Cloud v0\.2\.1 Dashboard/i })).toBeVisible();
+      await expect(page.getByRole("img", { name: /ORP Cloud v0\.2\.3 Dashboard/i })).toBeVisible();
       await expect(page.getByRole("contentinfo")).toBeVisible();
 
       const overflow = await page.evaluate(
