@@ -51,8 +51,10 @@
 bun install
 cp .env.example .env
 bun run db:migrate
-bun run dev
+bun run dev        # API only (:8080)
+bun run dev:all    # API (:8080) + Web UI (:5173) in one command
 ```
+
 
 ## CLI Usage (`orp-cloud`)
 ```bash
@@ -64,7 +66,11 @@ bun run build:cli   # builds standalone ./dist/orp-cloud binary (or ./dist/orp-c
 
 # Or run directly via Bun without compiling:
 bun run cli -- whoami
+
+# Verbose request/auth/config diagnostics — no tabs skipped, all requests shown:
+./dist/orp-cloud --debug login --api-url https://your-orp-cloud-api.example.com
 ```
+
 
 ## Testing & Verification
 ```bash

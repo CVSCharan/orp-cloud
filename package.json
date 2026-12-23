@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "bun --watch src/index.ts",
+    "dev:all": "bun scripts/devAll.ts",
     "start": "bun src/index.ts",
     "worker": "bun src/worker/cli.ts",
     "cli": "bun src/cli/main.ts",

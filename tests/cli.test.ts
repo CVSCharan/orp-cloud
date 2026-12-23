@@ -97,6 +97,13 @@ describe("orp-cloud gh-style CLI", () => {
       const cbCode = await runCli(["login", "--api-url", "https://api.orp.test"], {
         env,
         stdout,
+        fetchImpl: (async (input: RequestInfo | URL) => {
+          const url = new URL(String(input));
+          if (url.pathname === "/api/auth/providers") {
+            return Response.json({ github_enabled: true, google_enabled: false, dev_login_enabled: false });
+          }
+          return app.request(`${url.pathname}${url.search}`);
+        }) as unknown as typeof fetch,
         openBrowser(url) {
           const parsed = new URL(url);
           const port = parsed.searchParams.get("cli_port");
@@ -119,6 +126,95 @@ describe("orp-cloud gh-style CLI", () => {
       });
       expect(cbCode).toBe(0);
       expect(lines.at(-1)).toContain("Saved credentials to");
+    } finally {
+      rmSync(tmpCfg, { recursive: true, force: true });
+    }
+  });
+
+  it("preflight blocks browser login when server is unreachable", async () => {
+    const tmpCfg = mkdtempSync(join(tmpdir(), "orp-cloud-cli-preflight-"));
+    try {
+      const lines: string[] = [];
+      const stdout = (msg: string) => lines.push(msg);
+      let browserOpened = false;
+      const code = await runCli(["login", "--api-url", "http://127.0.0.1:65534"], {
+        env: { ORP_CLOUD_CONFIG_DIR: tmpCfg },
+        stdout,
+        fetchImpl: (async () => {
+          throw new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED") });
+        }) as unknown as typeof fetch,
+        openBrowser: () => {
+          browserOpened = true;
+        },
+      });
+      expect(code).toBe(1);
+      expect(browserOpened).toBe(false);
+      expect(lines.join("\n")).toContain("Cannot reach ORP Cloud");
+      expect(lines.join("\n")).toContain("ECONNREFUSED");
+    } finally {
+      rmSync(tmpCfg, { recursive: true, force: true });
+    }
+  });
+
+  it("preflight blocks browser login when GitHub OAuth is disabled", async () => {
+    const tmpCfg = mkdtempSync(join(tmpdir(), "orp-cloud-cli-preflight-"));
+    try {
+      const lines: string[] = [];
+      const stdout = (msg: string) => lines.push(msg);
+      let browserOpened = false;
+      const code = await runCli(["login", "--api-url", "http://127.0.0.1:8080"], {
+        env: { ORP_CLOUD_CONFIG_DIR: tmpCfg },
+        stdout,
+        fetchImpl: (async () =>
+          Response.json({
+            github_enabled: false,
+            google_enabled: false,
+            dev_login_enabled: false,
+          })) as unknown as typeof fetch,
+        openBrowser: () => {
+          browserOpened = true;
+        },
+      });
+      expect(code).toBe(1);
+      expect(browserOpened).toBe(false);
+      const text = lines.join("\n");
+      expect(text).toContain("GitHub OAuth is not configured");
+      expect(text).toContain("GITHUB_CLIENT_ID");
+      expect(text).toContain("--token");
+    } finally {
+      rmSync(tmpCfg, { recursive: true, force: true });
+    }
+  });
+
+  it("prints --debug diagnostics without leaking the bearer token", async () => {
+    const tmpCfg = mkdtempSync(join(tmpdir(), "orp-cloud-cli-debug-"));
+    try {
+      const lines: string[] = [];
+      const stdout = (msg: string) => lines.push(msg);
+      const token = "super-secret-token-1234567890";
+      expect(
+        await runCli(["login", "--api-url", "https://api.orp.test", "--token", token], {
+          env: { ORP_CLOUD_CONFIG_DIR: tmpCfg },
+          stdout,
+        }),
+      ).toBe(0);
+
+      const code = await runCli(["--debug", "whoami"], {
+        env: { ORP_CLOUD_CONFIG_DIR: tmpCfg },
+        stdout,
+        fetchImpl: (async () =>
+          Response.json({
+            email: "cli@orp.cloud",
+            role: "member",
+            has_byok_key: false,
+            key_prefix: null,
+          })) as unknown as typeof fetch,
+      });
+      expect(code).toBe(0);
+      const text = lines.join("\n");
+      expect(text).toContain("[debug] command=whoami");
+      expect(text).toContain("GET https://api.orp.test/api/auth/me");
+      expect(text).not.toContain(token);
     } finally {
       rmSync(tmpCfg, { recursive: true, force: true });
     }
