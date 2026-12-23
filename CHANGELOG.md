@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.2.3] - 2026-12-22
 
-*(Implemented in `PR #8` on `feat/v0.2.3-identity-and-roles`; Neon migration `0006` & `orp_app` RLS verified.)*
+*(Merged to `main` at `556d06d`, tagged `v0.2.3` at `9ec04b4`; Neon migration `0006` & `orp_app` RLS verified. Followed on `main` by PR #9 SQL migration runner `68e9cb7`, PR #10 marketing redesign `f8cf9dd`, and PR #11 CLI preflight/`--debug`/`dev:all` `2d055a2`.)*
 
 ### Identity, Account Linking & Workspace Roles
 - **Data & RLS (`9f10742`):** Added `drizzle/0006_identity_and_collaboration.sql` (`user_identities`, `project_members` with `owner | editor | viewer`, owner backfill, per-command `FORCE ROW LEVEL SECURITY` with `USING` + `WITH CHECK`, and `orp_app` grants), Drizzle schema (`src/db/schema.ts`), repository methods (`src/db/repository.ts`), and 7 Postgres RLS tests (`tests/postgresIdentity.test.ts`).
