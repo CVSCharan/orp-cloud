@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { resolveCloudConfigDir, resolveCompatEnv } from "../brandCompat.js";
 import { join } from "node:path";
 import { APP_VERSION } from "../version";
 
@@ -99,7 +100,7 @@ function renderCliAuthSuccessHtml(): string {
 }
 
 export function getConfigDir(env: Record<string, string | undefined> = process.env): string {
-  return env.ORP_CLOUD_CONFIG_DIR || join(homedir(), ".config", "orp-cloud");
+  return resolveCloudConfigDir(env, homedir());
 }
 
 export function getCredentialsPath(env: Record<string, string | undefined> = process.env): string {
@@ -215,7 +216,8 @@ export async function runCli(
       rawArgs.push(arg);
     }
   }
-  const debug = debugFlags.size > 0 || env.ORP_CLOUD_DEBUG === "1";
+  const debug =
+    debugFlags.size > 0 || resolveCompatEnv(env, "CVSTHRA_CLOUD_DEBUG", "ORP_CLOUD_DEBUG") === "1";
   const dbg = (msg: string) => {
     if (debug) out(`[debug] ${msg}`);
   };
@@ -253,7 +255,11 @@ export async function runCli(
 
   if (cmd === "login") {
     const { flags } = parseFlags([sub, ...rest].filter(Boolean));
-    const apiUrl = String(flags["api-url"] || env.ORP_CLOUD_API_URL || "http://127.0.0.1:8080").replace(
+    const apiUrl = String(
+      flags["api-url"] ||
+        resolveCompatEnv(env, "CVSTHRA_CLOUD_API_URL", "ORP_CLOUD_API_URL") ||
+        "http://127.0.0.1:8080",
+    ).replace(
       /\/+$/,
       "",
     );

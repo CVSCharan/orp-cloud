@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { extractSessionCookie, hasSessionCookie } from "../brandCompat";
 import { cors } from "hono/cors";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
@@ -180,7 +181,7 @@ export function createApp(deps: {
       // Cookie-authenticated state-changing requests must prove same-origin via
       // an Origin header or the X-Requested-With marker (double-submit guard).
       const usingCookieAuth =
-        !c.req.header("authorization") && /(?:^|;\s*)orp_session=/.test(c.req.header("cookie") ?? "");
+        !c.req.header("authorization") && hasSessionCookie(c.req.header("cookie") ?? "");
       if (
         usingCookieAuth &&
         !["GET", "HEAD", "OPTIONS"].includes(c.req.method) &&
@@ -272,14 +273,16 @@ export function createApp(deps: {
     const authHeader = c.req.raw.headers.get("authorization") ?? "";
     const [scheme, bearerToken] = authHeader.split(" ", 2);
     const cookieHeader = c.req.raw.headers.get("cookie") ?? "";
-    const cookieMatch = /(?:^|;\s*)orp_session=([^;]+)/.exec(cookieHeader);
-    const cookieToken = cookieMatch ? decodeURIComponent(cookieMatch[1]) : "";
+    const cookieToken = extractSessionCookie(cookieHeader) ?? "";
     const token =
       scheme?.toLowerCase() === "bearer" && bearerToken ? bearerToken : cookieToken;
     const isHttps = c.req.url.startsWith("https://") || config.frontendUrl.startsWith("https://");
+    const secureFlag = isHttps ? "; Secure" : "";
+    c.header("Set-Cookie", `cvsthra_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`);
     c.header(
       "Set-Cookie",
-      `orp_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? "; Secure" : ""}`,
+      `orp_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`,
+      { append: true },
     );
     if (!token) {
       return c.json({ ok: true, revoked: false });
@@ -577,9 +580,15 @@ export function createApp(deps: {
 
     const jwt = await createAccessToken({ userId, email: userEmail, role, jwtSecret: config.jwtSecret });
     const isHttps = c.req.url.startsWith("https://") || config.frontendUrl.startsWith("https://");
+    const secureFlag = isHttps ? "; Secure" : "";
     c.header(
       "Set-Cookie",
-      `orp_session=${encodeURIComponent(jwt)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${isHttps ? "; Secure" : ""}`,
+      `cvsthra_session=${encodeURIComponent(jwt)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secureFlag}`,
+    );
+    c.header(
+      "Set-Cookie",
+      `orp_session=${encodeURIComponent(jwt)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${secureFlag}`,
+      { append: true },
     );
     return c.redirect(`${config.frontendUrl.replace(/\/+$/, "")}/#token=${encodeURIComponent(jwt)}`);
   });

@@ -5,6 +5,7 @@
   "description": "Multi-tenant AI control plane with BYOK, FinOps, remote MCP, and repository sandbox orchestration.",
   "type": "module",
   "bin": {
+    "cvsthra-cloud": "./src/cli/main.ts",
     "orp-cloud": "./src/cli/main.ts"
   },
   "scripts": {

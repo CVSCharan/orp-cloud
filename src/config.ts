@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveCompatEnv } from "./brandCompat.js";
 import { normalizeUsd6, type Usd6 } from "./api/money";
 
 const DEV_JWT_SECRET = "dev-insecure-jwt-secret-change-me-32-bytes";
@@ -193,7 +194,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseUrl: env.DATABASE_URL,
     directDatabaseUrl: env.DATABASE_URL_UNPOOLED || env.DIRECT_DATABASE_URL,
     jwtSecret: env.JWT_SECRET,
-    orpMasterKey: env.ORP_MASTER_KEY,
+    orpMasterKey: resolveCompatEnv(env, "CVSTHRA_MASTER_KEY", "ORP_MASTER_KEY"),
     ipHashSalt: env.IP_HASH_SALT,
     openrouterBaseUrl: env.OPENROUTER_BASE_URL,
     demoOpenrouterApiKey: env.DEMO_OPENROUTER_API_KEY,
@@ -211,7 +212,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     corsOrigins: env.CORS_ORIGINS,
     trustedProxyHops: env.TRUSTED_PROXY_HOPS,
     trustedProxyIps: env.TRUSTED_PROXY_IPS,
-    alertWebhookUrl: env.ORP_ALERT_WEBHOOK_URL,
+    alertWebhookUrl: resolveCompatEnv(env, "CVSTHRA_ALERT_WEBHOOK_URL", "ORP_ALERT_WEBHOOK_URL"),
     port: env.PORT,
   });
 
