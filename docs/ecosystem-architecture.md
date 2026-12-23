@@ -3,7 +3,7 @@
 > **Status:** `GATE 0 APPROVED` (Baseline Frozen — Zero Runtime Changes).
 > **Baselines (Verified):** `orp-cloud` `main` @ `ba98624` (docs-only over `5ed8d2b` `v0.2.3`), `orp-gateway` `main` @ `0c26bbc` (docs-only over `bd1f73a` `v0.7.2`), `stablyai/orca` @ `b9bdae7e` (`1.4.214`, MIT).
 > **Purpose:** Single context-retrieval document for keeping **`orp-cloud`**, **`orp-gateway`**, **`orp-desktop`**, and **`orp-mobile`** synchronized with zero schema drift and strict zero-trust secret boundaries.
-> **Gate 0 Doc Suite:** [ADR-0001](./adr/0001-three-repo-boundaries-and-agent-runtime.md) · [Free-First Routing](./free-first-routing-architecture.md) · [Provider Pool](./provider-account-pool.md) · [Agent Runtime](./agent-runtime-architecture.md) · [Mobile Architecture](./mobile-architecture.md) · [Contracts & Sync](./contract-versioning-and-sync.md) · [Orca Mapping](./orca-feature-mapping.md) · [8-Phase Roadmap](./implementation-roadmap.md)
+> **Gate 0 Doc Suite:** [ADR-0001](./adr/0001-three-repo-boundaries-and-agent-runtime.md) · [Free-First Routing](./free-first-routing-architecture.md) · [Provider Pool](./provider-account-pool.md) · [Agent Runtime](./agent-runtime-architecture.md) · [Council Engine](./council-engine-architecture.md) · [Mobile Architecture](./mobile-architecture.md) · [Contracts & Sync](./contract-versioning-and-sync.md) · [Orca Mapping](./orca-feature-mapping.md) · [8-Phase Roadmap](./implementation-roadmap.md)
 
 ---
 

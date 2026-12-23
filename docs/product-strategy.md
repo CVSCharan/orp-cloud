@@ -16,5 +16,5 @@
 ## 2. Product Family Hierarchy (Conceptual Identities, Not Premature Repos)
 - **Infrastructure:** `Gateway` · `Cloud` (routing, providers, security, quotas, FinOps)
 - **Workspace:** `Studio` · `Mobile` (developer experience & remote supervision)
-- **Intelligence:** `Runtime` · `Council` · `Lab` (agent execution, deliberation, benchmarking)
+- **Intelligence:** `Runtime` · `Council` · `Lab` (agent execution, governed multi-agent debate/delegation/consensus, benchmarking — `Council Engine` planned in Phase 3 inside `Agent Runtime`)
 - **Automation:** `Flow` · `Hub` (workflows, MCP, plugins)
