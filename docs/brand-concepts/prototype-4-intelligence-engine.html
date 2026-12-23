@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CVSTHRA — Direction 4: The Intelligence Engine</title>
+  <style>
+    :root {
+      --bg: #09090b; --surface: #111114; --surface-2: #18181b;
+      --fg: #fafafa; --muted: #a1a1aa; --line: #27272a; --indigo: #6366f1;
+    }
+    [data-theme="light"] {
+      --bg: #fafafa; --surface: #ffffff; --surface-2: #f4f4f5;
+      --fg: #09090b; --muted: #52525b; --line: #e4e4e7;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; background: var(--bg); color: var(--fg);
+      font-family: "Geist", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      line-height: 1.55; overflow-x: hidden; transition: background .25s, color .25s;
+    }
+    .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+    header {
+      position: sticky; top: 0; z-index: 30; backdrop-filter: blur(10px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -0.03em; }
+    .nav-links { display: flex; gap: 24px; align-items: center; font-size: 13px; color: var(--muted); }
+    @media (max-width: 720px) { .nav-links .hide-sm { display: none; } }
+    .btn { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 13px; font-weight: 500; }
+    .btn.primary { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+    section { padding: 84px 0; border-bottom: 1px solid var(--line); }
+    .kicker { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--indigo); }
+    h1 { font-size: clamp(2.5rem, 5.4vw, 4.4rem); line-height: 1.02; letter-spacing: -0.045em; margin: 14px 0 18px; }
+    h2 { font-size: clamp(1.7rem, 3vw, 2.5rem); line-height: 1.1; letter-spacing: -0.03em; margin: 10px 0 14px; }
+    .hero-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 40px; align-items: center; }
+    .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+    @media (max-width: 900px) { .hero-grid, .split-2 { grid-template-columns: 1fr; } section { padding: 56px 0; } }
+    .pillars { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+    .perspective-stage {
+      perspective: 900px; border-radius: 12px; overflow: hidden;
+      background: var(--surface-2); border: 1px solid var(--line); padding: 14px;
+    }
+    canvas { width: 100%; height: 240px; display: block; transform: rotateX(6deg); transform-origin: center; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12px; }
+    .tab.active { background: rgba(99,102,241,0.16); border-color: var(--indigo); color: var(--fg); }
+    .term-out { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 14px; font-size: 12px; line-height: 1.65; min-height: 120px; }
+    .shot-frame { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+    .shot-frame img { width: 100%; display: block; height: auto; }
+    .roadmap-row { display: grid; grid-template-columns: 140px 1fr 140px; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); align-items: center; font-size: 14px; }
+    @media (max-width: 680px) { .roadmap-row { grid-template-columns: 1fr; gap: 4px; } }
+    .pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+    .pill.live { border-color: #22c55e; color: #4ade80; }
+    .pill.dev { border-color: var(--indigo); color: #818cf8; }
+    .reveal { opacity: 0; transform: translateY(14px); transition: opacity .45s ease, transform .45s ease; }
+    .reveal.in { opacity: 1; transform: none; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+      canvas { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav-inner">
+      <a href="#top" class="brand">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M23.5 9.25H13.75C9.74594 9.25 6.5 12.2721 6.5 16C6.5 19.7279 9.74594 22.75 13.75 22.75H23.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M14.5 16H17.25" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.45"/>
+          <circle cx="22.75" cy="16" r="3.1" fill="#6366F1"/>
+        </svg>
+        <span>cvsthra.</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="hide-sm" href="#simulator">Meta-Router</a>
+        <a class="hide-sm" href="#product">Product</a>
+        <a class="hide-sm" href="#architecture">Architecture</a>
+        <a class="hide-sm" href="#roadmap">Roadmap</a>
+        <button class="btn" id="themeBtn" aria-label="Toggle color theme">Light / Dark</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- 01 HERO -->
+    <section>
+      <div class="wrap hero-grid">
+        <div>
+          <div class="kicker mono">01 / THE INTELLIGENCE ENGINE</div>
+          <h1>The infrastructure behind intelligence.</h1>
+          <p style="font-size:18px;color:var(--muted);max-width:52ch;">Open routing. Unified intelligence. OpenRouter-first discovery paired with an independent free-first Meta-Router, atomic FinOps reservations, and agent execution.</p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;">
+            <a href="#simulator" class="btn primary">Explore Meta-Router</a>
+            <a href="#product" class="btn">Inspect Live Product</a>
+          </div>
+          <div class="pillars mono">
+            <span>01 / Route</span><span>02 / Execute</span><span>03 / Orchestrate</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="perspective-stage">
+            <canvas id="heroCanvas" width="460" height="240" aria-label="3D-perspective model routing visualization"></canvas>
+          </div>
+          <p class="mono" style="font-size:11px;color:var(--muted);margin:10px 0 0;">Illustrative routing topology · Gateway v0.7.2 + Cloud v0.2.3 shipped</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 INTERACTIVE SIMULATOR + DEVELOPER INSTRUMENT -->
+    <section id="simulator" class="reveal">
+      <div class="wrap split-2">
+        <div>
+          <div class="kicker mono">02 / FREE-FIRST META-ROUTER</div>
+          <h2>Never burn a paid token when free capacity delivers.</h2>
+          <p style="color:var(--muted);">CVSTHRA sits above OpenRouter, direct free tiers, and local inference. It tracks verified vs. estimated quotas, classifies 429/402/403 failures, and gates paid fallback behind explicit budget authorization.</p>
+          <div class="tabs" role="tablist" aria-label="Routing scenario selector">
+            <button class="tab active" data-sim="free">Free-first</button>
+            <button class="tab" data-sim="failover">429 Cooldown Failover</button>
+            <button class="tab" data-sim="blocked">Paid Fallback Blocked</button>
+            <button class="tab" data-sim="local">Local-first (Ollama)</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-bottom:10px;">cvsthra meta-router --explain (illustrative simulation)</div>
+          <div class="term-out mono" id="simOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 REAL PRODUCT SCREENSHOTS -->
+    <section id="product" class="reveal">
+      <div class="wrap">
+        <div class="kicker mono">03 / SHIPPED PRODUCT SURFACES</div>
+        <h2>Expressive outside. Focused workspace inside.</h2>
+        <p style="color:var(--muted);max-width:62ch;">Actual screenshots from the shipped ORP Cloud console (`v0.2.3`) prior to `0.1F` CVSTHRA UI token migration.</p>
+        <div class="tabs" style="margin-top:18px;">
+          <button class="tab active" data-shot="../../web/public/screenshots/dashboard.png">Overview</button>
+          <button class="tab" data-shot="../../web/public/screenshots/byok-routing.png">BYOK &amp; Routing</button>
+          <button class="tab" data-shot="../../web/public/screenshots/usage-finops.png">FinOps &amp; Ledger</button>
+          <button class="tab" data-shot="../../web/public/screenshots/connections-mcp.png">MCP &amp; CLI</button>
+          <button class="tab" data-shot="../../web/public/screenshots/cloud-runner.png">Cloud Runner</button>
+        </div>
+        <div class="shot-frame">
+          <img id="shotImg" src="../../web/public/screenshots/dashboard.png" alt="CVSTHRA shipped console screenshot" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 ARCHITECTURE & ROADMAP -->
+    <section id="architecture" class="reveal">
+      <div class="wrap">
+        <div class="kicker mono">04 / ECOSYSTEM ARCHITECTURE &amp; ROADMAP</div>
+        <h2>Independent surfaces. Shared contracts.</h2>
+        <div id="roadmap" style="margin-top:20px;">
+          <div class="roadmap-row">
+            <span class="pill live mono">SHIPPED</span>
+            <strong>Gateway v0.7.2 &amp; Cloud v0.2.3</strong>
+            <span class="mono" style="color:var(--muted);">SQLite + FORCE RLS</span>
+          </div>
+          <div class="roadmap-row">
+            <span class="pill dev mono">IN DEVELOPMENT</span>
+            <strong>Phase 1A — @cvsthra/contracts, Provider Accounts &amp; Free-First Meta-Router</strong>
+            <span class="mono" style="color:var(--muted);">Gateway v0.8.0 / Cloud v0.2.4</span>
+          </div>
+          <div class="roadmap-row">
+            <span class="pill mono">PLANNED</span>
+            <strong>Phases 2–3 — Agent Runtime, Task Replay &amp; Multi-Model Council</strong>
+            <span class="mono" style="color:var(--muted);">Gateway Runtime</span>
+          </div>
+          <div class="roadmap-row">
+            <span class="pill mono">PLANNED</span>
+            <strong>Phases 4–5 — CVSTHRA Studio (Tauri v2) &amp; Mobile (React Native CLI)</strong>
+            <span class="mono" style="color:var(--muted);">Desktop &amp; Mobile</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap" style="padding:36px 24px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);">
+    <span class="mono">cvsthra. — Open routing. Unified intelligence.</span>
+    <span class="mono">Standalone Direction 4 Prototype · Zero Production Changes</span>
+  </footer>
+
+  <script>
+    document.getElementById("themeBtn").onclick = () => {
+      document.documentElement.dataset.theme = document.documentElement.dataset.theme === "light" ? "" : "light";
+    };
+    const sims = {
+      free: '$ cvsthra route --policy free_first\n[select] openrouter/free · billing=free_inference · quota=verified\n[guard] allow_paid_fallback=false · cost=$0.0000',
+      failover: '$ cvsthra route --policy free_first --on-429\n[429] openrouter/free → cooldown_until=+60s (0 bytes upstream)\n[failover] gemini-free (direct) · idempotent=true · cost=$0.0000',
+      blocked: '$ cvsthra route --policy free_first --free-exhausted\n[reject] openrouter/free (cooldown), gemini-free (daily cap)\n[halt] HTTP 429 · paid BYOK skipped (allow_paid_fallback=false)',
+      local: '$ cvsthra route --policy local_first\n[select] ollama/qwen2.5-coder:7b (127.0.0.1)\n[privacy] 0 external tokens sent · cost=$0.0000'
+    };
+    const simOut = document.getElementById("simOut");
+    function setSim(k) { simOut.textContent = sims[k]; }
+    setSim("free");
+    document.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => {
+      document.querySelectorAll("[data-sim]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); setSim(b.dataset.sim);
+    });
+    document.querySelectorAll("[data-shot]").forEach(b => b.onclick = () => {
+      document.querySelectorAll("[data-shot]").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      document.getElementById("shotImg").src = b.dataset.shot;
+    });
+    const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && e.target.classList.add("in")), { threshold: 0.12 });
+    document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+
+    const ctx = document.getElementById("heroCanvas").getContext("2d");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let tick = 0;
+    function frame() {
+      ctx.clearRect(0, 0, 460, 240);
+      [48, 120, 192].forEach((y, i) => {
+        ctx.strokeStyle = i === 0 ? "#6366f1" : "#52525b";
+        ctx.lineWidth = i === 0 ? 2.5 : 1.25;
+        ctx.beginPath(); ctx.moveTo(44, 120); ctx.bezierCurveTo(170, 120, 250, y, 412, y); ctx.stroke();
+        ctx.fillStyle = i === 0 ? "#6366f1" : "#a1a1aa";
+        ctx.beginPath(); ctx.arc(412, y, 5, 0, Math.PI * 2); ctx.fill();
+      });
+      if (!reduced) {
+        const p = (tick % 100) / 100;
+        ctx.fillStyle = "#fafafa";
+        ctx.beginPath(); ctx.arc(44 + 368 * p, 120 + (48 - 120) * p, 4.5, 0, Math.PI * 2); ctx.fill();
+        tick += 1.2; requestAnimationFrame(frame);
+      }
+    }
+    frame();
+  </script>
+</body>
+</html>

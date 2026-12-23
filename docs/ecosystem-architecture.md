@@ -35,7 +35,7 @@
   3. **Human-in-the-Loop ("Needs You") + Line-Level Diff Review:** `needs_input` state + Q&A and diff-line annotation on `cloud_jobs` and `.worktrees/`.
   4. **Multi-Model Deliberation MCP (`orp_ask_model` + `orp_create_deliberation`):** `mumo`-style second opinions and panels governed by ORP's secret firewall and budget caps.
   5. **Portable `AGENTS.md` / `MEMORY.md` Project Instructions & Budget-Capped Automations.**
-- **Features explicitly out of scope:** Electron split-pane IDE, mobile companion apps, iOS/Android emulators, dictation, computer use, and browser design mode.
+- **Deferred to Phases 4–5 (not in `v0.2.x`/`v0.8.0`):** Dedicated `cvsthra-studio` (Tauri v2) & `cvsthra-mobile` (React Native CLI) apps, iOS/Android emulators, dictation, computer use, and browser design mode.
 
 ---
 

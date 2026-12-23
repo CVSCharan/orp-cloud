@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CVSTHRA — Direction 1: Intelligence in Motion</title>
+  <style>
+    :root { --bg: #09090b; --surface: #18181b; --fg: #fafafa; --muted: #a1a1aa; --border: #27272a; --indigo: #6366f1; }
+    [data-theme="light"] { --bg: #fafafa; --surface: #ffffff; --fg: #09090b; --muted: #52525b; --border: #e4e4e7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif; overflow-x: hidden; transition: background .25s, color .25s; }
+    .mono { font-family: "Geist Mono", ui-monospace, monospace; }
+    nav { max-width: 1200px; margin: 0 auto; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -0.03em; }
+    .nav-links { display: flex; gap: 24px; align-items: center; font-size: 13px; color: var(--muted); }
+    button { cursor: pointer; font: inherit; }
+    .btn { padding: 10px 18px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 13px; font-weight: 500; }
+    .btn.primary { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+    .hero { position: relative; max-width: 1200px; margin: 0 auto; padding: 64px 24px 88px; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; align-items: center; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; } }
+    .eyebrow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--indigo); margin-bottom: 14px; }
+    h1 { font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 1.03; letter-spacing: -0.04em; margin: 0 0 18px; }
+    .sub { font-size: 17px; color: var(--muted); max-width: 52ch; margin: 0 0 28px; }
+    .sim-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; position: relative; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12px; }
+    .tab.active { background: rgba(99,102,241,0.16); border-color: var(--indigo); color: var(--fg); }
+    canvas { width: 100%; height: 220px; display: block; border-radius: 10px; background: rgba(9,9,11,0.45); border: 1px solid var(--border); }
+    [data-theme="light"] canvas { background: #f4f4f5; }
+    .trace { margin-top: 14px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 12px; line-height: 1.6; }
+    .note { font-size: 11px; color: var(--muted); margin-top: 10px; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#18181B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+      <span>cvsthra.</span>
+    </div>
+    <div class="nav-links">
+      <span>Platform</span><span>Developers</span><span>Docs</span>
+      <button class="btn" id="themeBtn">Light / Dark</button>
+    </div>
+  </nav>
+
+  <main class="hero">
+    <div>
+      <div class="eyebrow mono">THE OPEN AI INFRASTRUCTURE PLATFORM</div>
+      <h1>Intelligence without boundaries.</h1>
+      <p class="sub">Every model. Any provider. One ecosystem. OpenRouter-first discovery paired with an independent free-first Meta-Router, FinOps reservations, and agent execution.</p>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <button class="btn primary">Explore CVSTHRA</button>
+        <button class="btn">View GitHub</button>
+      </div>
+      <p class="note mono">Shipped: Gateway v0.7.2 · Cloud v0.2.3 &nbsp;|&nbsp; In Development: Phase 1A Meta-Router &nbsp;|&nbsp; Planned: Studio · Mobile</p>
+    </div>
+
+    <div class="sim-card">
+      <div class="tabs">
+        <button class="tab active" data-mode="free">Free-first</button>
+        <button class="tab" data-mode="perf">Performance</button>
+        <button class="tab" data-mode="local">Local-first</button>
+      </div>
+      <canvas id="net" width="460" height="220" aria-label="Interactive routing visualization"></canvas>
+      <div class="trace mono" id="traceBox">
+        Policy: <strong>free_first</strong> → Selected: <code>openrouter/free</code> (Tier 1)<br/>
+        Paid fallback: <code>disabled (authorization-gated)</code>
+      </div>
+      <p class="note">Illustrative interactive demo, not connected to real provider accounts.</p>
+    </div>
+  </main>
+
+  <script>
+    const modes = {
+      free: { color: "#6366f1", text: 'Policy: <strong>free_first</strong> → Selected: <code>openrouter/free</code> (Tier 1)<br/>Paid fallback: <code>disabled (authorization-gated)</code>' },
+      perf: { color: "#22c55e", text: 'Policy: <strong>highest_quality</strong> → Selected: <code>anthropic/claude</code> via OpenRouter<br/>Budget reservation: <code>atomic pre-check active</code>' },
+      local: { color: "#f59e0b", text: 'Policy: <strong>local_first</strong> → Selected: <code>ollama/qwen2.5-coder:7b</code> (127.0.0.1)<br/>Outbound network: <code>0 external tokens</code>' }
+    };
+    let current = "free", t = 0;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("themeBtn").onclick = () => {
+      document.documentElement.dataset.theme = document.documentElement.dataset.theme === "light" ? "" : "light";
+    };
+    document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
+      document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+      b.classList.add("active"); current = b.dataset.mode;
+      document.getElementById("traceBox").innerHTML = modes[current].text;
+    });
+    const ctx = document.getElementById("net").getContext("2d");
+    function draw() {
+      ctx.clearRect(0, 0, 460, 220);
+      const targets = [45, 110, 175];
+      targets.forEach((y, i) => {
+        ctx.strokeStyle = i === (current === "free" ? 0 : current === "perf" ? 1 : 2) ? modes[current].color : "#52525b";
+        ctx.lineWidth = i === (current === "free" ? 0 : current === "perf" ? 1 : 2) ? 2.5 : 1;
+        ctx.beginPath(); ctx.moveTo(60, 110); ctx.bezierCurveTo(180, 110, 240, y, 390, y); ctx.stroke();
+      });
+      if (!reduced) {
+        const activeY = targets[current === "free" ? 0 : current === "perf" ? 1 : 2];
+        const p = (t % 100) / 100;
+        const x = 60 + 330 * p, y = 110 + (activeY - 110) * p;
+        ctx.fillStyle = modes[current].color;
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+        t += 1.4; requestAnimationFrame(draw);
+      }
+    }
+    draw();
+  </script>
+</body>
+</html>

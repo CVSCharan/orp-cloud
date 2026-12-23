@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CVSTHRA — Gate 0.1B Brand Comparison Board</title>
+  <style>
+    :root {
+      --obsidian: #09090b;
+      --graphite: #18181b;
+      --zinc: #71717a;
+      --border: #27272a;
+      --indigo: #6366f1;
+      --porcelain: #fafafa;
+      --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 32px; background: var(--obsidian); color: var(--porcelain);
+      font-family: var(--font-sans); line-height: 1.5;
+    }
+    h1, h2, h3 { margin: 0 0 8px; letter-spacing: -0.02em; }
+    p { margin: 0 0 16px; color: #a1a1aa; font-size: 14px; }
+    .container { max-width: 1200px; margin: 0 auto; display: grid; gap: 32px; }
+    .badge {
+      display: inline-block; font-family: var(--font-mono); font-size: 11px;
+      padding: 2px 8px; border-radius: 999px; border: 1px solid var(--indigo);
+      color: #a5b4fc; background: rgba(99, 102, 241, 0.12);
+    }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--graphite); border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+    }
+    .card.preferred { border-color: var(--indigo); box-shadow: 0 0 0 1px rgba(99,102,241,0.35); }
+    .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .surface-light {
+      background: var(--porcelain); color: var(--obsidian); border-radius: 8px; padding: 14px;
+      border: 1px solid #e4e4e7;
+    }
+    .surface-dark {
+      background: var(--obsidian); color: var(--porcelain); border-radius: 8px; padding: 14px;
+      border: 1px solid var(--border);
+    }
+    .wordmark { font-weight: 600; font-size: 20px; letter-spacing: -0.03em; }
+    .mono { font-family: var(--font-mono); font-size: 12px; color: var(--zinc); }
+    .nav-mock {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--obsidian);
+    }
+    .sidebar-mock {
+      width: 220px; padding: 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--obsidian); display: grid; gap: 8px; font-size: 13px;
+    }
+    .sidebar-item { padding: 6px 10px; border-radius: 6px; color: #a1a1aa; }
+    .sidebar-item.active { background: var(--graphite); color: var(--porcelain); }
+    .og-card {
+      aspect-ratio: 1200 / 630; background: var(--obsidian); border: 1px solid var(--border);
+      border-radius: 12px; padding: 36px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .squircle {
+      width: 96px; height: 96px; border-radius: 22px; display: grid; place-items: center;
+      background: var(--obsidian); border: 1px solid var(--border); box-shadow: 0 12px 28px rgba(0,0,0,0.45);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">GATE 0.1B VISUAL COMPARISON BOARD (PRELIMINARY)</span>
+      <h1 style="margin-top:8px;">cvsthra. — Logo &amp; Surface Comparison</h1>
+      <p>Side-by-side comparison of Concept 1 (Route Prism), Concept 2 (Split-Gate C — preliminary preferred), and Concept 3 (Dual-Plane Switch) across dark/light, monochrome, favicon sizes (16–48px), UI lockups, desktop icon, and GitHub social preview.</p>
+    </header>
+
+    <section class="grid-3">
+      <!-- Concept 1 -->
+      <div class="card">
+        <h3>Concept 1 — Route Prism</h3>
+        <p class="mono">Multi-provider convergence into routing node</p>
+        <div class="row" style="margin:12px 0;">
+          <div class="surface-dark row">
+            <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M6 9H13L18 16L13 23H6" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 16H17.5" stroke="#71717A" stroke-width="2.75" stroke-linecap="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#6366F1"/></svg>
+            <span class="wordmark">cvsthra.</span>
+          </div>
+          <div class="surface-light row">
+            <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#FAFAFA" stroke="#E4E4E7"/><path d="M6 9H13L18 16L13 23H6" stroke="#09090B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 16H17.5" stroke="#71717A" stroke-width="2.75" stroke-linecap="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#6366F1"/></svg>
+            <span class="wordmark">cvsthra.</span>
+          </div>
+        </div>
+        <div class="row" style="margin:12px 0;">
+          <span class="mono">Mono:</span>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#FAFAFA"/><path d="M6 9H13L18 16L13 23H6" stroke="#09090B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 16H17.5" stroke="#09090B" stroke-width="2.75" stroke-linecap="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#09090B"/></svg>
+          <span class="mono">Favicons:</span>
+          <svg width="16" height="16" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M6 9H13L18 16L13 23H6" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#6366F1"/></svg>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M6 9H13L18 16L13 23H6" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#6366F1"/></svg>
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M6 9H13L18 16L13 23H6" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#6366F1"/></svg>
+          <svg width="48" height="48" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M6 9H13L18 16L13 23H6" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><rect x="20.5" y="13.25" width="5.5" height="5.5" rx="1.5" fill="#6366F1"/></svg>
+        </div>
+      </div>
+
+      <!-- Concept 2 -->
+      <div class="card preferred">
+        <div class="row" style="justify-content:space-between;">
+          <h3>Concept 2 — Split-Gate C</h3>
+          <span class="badge">PRELIMINARY PREFERRED</span>
+        </div>
+        <p class="mono">Geometric C monogram + active switch node</p>
+        <div class="row" style="margin:12px 0;">
+          <div class="surface-dark row">
+            <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+            <span class="wordmark">cvsthra.</span>
+          </div>
+          <div class="surface-light row">
+            <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#FAFAFA" stroke="#E4E4E7"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#09090B" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+            <span class="wordmark">cvsthra.</span>
+          </div>
+        </div>
+        <div class="row" style="margin:12px 0;">
+          <span class="mono">Mono:</span>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#FAFAFA"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#09090B" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#09090B"/></svg>
+          <span class="mono">Favicons:</span>
+          <svg width="16" height="16" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+          <svg width="48" height="48" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+        </div>
+      </div>
+
+      <!-- Concept 3 -->
+      <div class="card">
+        <h3>Concept 3 — Dual-Plane Switch</h3>
+        <p class="mono">Interlocking local/cloud failover chevrons</p>
+        <div class="row" style="margin:12px 0;">
+          <div class="surface-dark row">
+            <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#6366F1" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.25" fill="#FAFAFA"/></svg>
+            <span class="wordmark">cvsthra.</span>
+          </div>
+          <div class="surface-light row">
+            <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#FAFAFA" stroke="#E4E4E7"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#09090B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#6366F1" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.25" fill="#09090B"/></svg>
+            <span class="wordmark">cvsthra.</span>
+          </div>
+        </div>
+        <div class="row" style="margin:12px 0;">
+          <span class="mono">Mono:</span>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#FAFAFA"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#09090B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#09090B" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.25" fill="#09090B"/></svg>
+          <span class="mono">Favicons:</span>
+          <svg width="16" height="16" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#6366F1" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#6366F1" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#6366F1" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg width="48" height="48" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#09090B"/><path d="M8 12.5L15 7.5L22 12.5" stroke="#FAFAFA" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 19.5L17 24.5L10 19.5" stroke="#6366F1" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <!-- UI Context Mockups (using Concept 2) -->
+      <div class="card">
+        <h3>Product Family Lockups &amp; UI Mockups (Concept 2)</h3>
+        <div class="nav-mock" style="margin:12px 0;">
+          <div class="row">
+            <svg width="24" height="24" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#18181B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+            <strong style="font-size:15px;">cvsthra.</strong>
+          </div>
+          <div class="row mono"><span>Gateway</span><span>Cloud</span><span>Docs</span></div>
+        </div>
+        <div class="row" style="align-items:flex-start; gap:20px;">
+          <div class="sidebar-mock">
+            <div class="row" style="padding:4px 6px;"><svg width="18" height="18" viewBox="0 0 32 32" fill="none"><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3.2" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3.2" fill="#6366F1"/></svg><strong>cvsthra cloud</strong></div>
+            <div class="sidebar-item active">Overview</div>
+            <div class="sidebar-item">Routing Engine</div>
+            <div class="sidebar-item">Provider Accounts</div>
+            <div class="sidebar-item">FinOps &amp; Quotas</div>
+          </div>
+          <div style="display:grid; gap:10px;">
+            <div class="squircle"><svg width="64" height="64" viewBox="0 0 32 32" fill="none"><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg></div>
+            <div class="mono">cvsthra Gateway · Cloud · Studio · Mobile</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GitHub Social Preview -->
+      <div class="card">
+        <h3>GitHub Repository Social Preview (1200×630)</h3>
+        <div class="og-card" style="margin-top:12px;">
+          <div class="row">
+            <svg width="42" height="42" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="7" fill="#18181B"/><path d="M23 9.5H13.5C9.91015 9.5 7 12.4101 7 16C7 19.5899 9.91015 22.5 13.5 22.5H23" stroke="#FAFAFA" stroke-width="3" stroke-linecap="round"/><circle cx="22.5" cy="16" r="3" fill="#6366F1"/></svg>
+            <span class="wordmark" style="font-size:26px;">cvsthra.</span>
+          </div>
+          <div>
+            <h2 style="font-size:24px;">Open routing. Unified intelligence.</h2>
+            <p style="margin:6px 0 0;">OpenRouter-first, provider-independent AI infrastructure, free-first routing, FinOps, and agent orchestration.</p>
+          </div>
+          <div class="mono">cvsthra-gateway · cvsthra-cloud · cvsthra.charan-cvs.dev</div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
