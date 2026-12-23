@@ -152,6 +152,8 @@ export function normalizeGitHubRemoteUrl(remoteUrl: string): string {
   return trimmed;
 }
 
+const BOOLEAN_FLAGS = new Set(["debug", "verbose", "json", "watch", "no-browser", "help"]);
+
 function parseFlags(args: string[]): { positionals: string[]; flags: Record<string, string | boolean> } {
   const positionals: string[] = [];
   const flags: Record<string, string | boolean> = {};
@@ -160,7 +162,7 @@ function parseFlags(args: string[]): { positionals: string[]; flags: Record<stri
     if (arg.startsWith("--")) {
       const key = arg.slice(2);
       const next = args[i + 1];
-      if (next !== undefined && !next.startsWith("--")) {
+      if (!BOOLEAN_FLAGS.has(key) && next !== undefined && !next.startsWith("--")) {
         flags[key] = next;
         i += 1;
       } else {
@@ -171,6 +173,22 @@ function parseFlags(args: string[]): { positionals: string[]; flags: Record<stri
     }
   }
   return { positionals, flags };
+}
+
+function describeError(err: unknown): string {
+  if (err instanceof Error) {
+    const cause = (err as Error & { cause?: unknown }).cause;
+    if (cause instanceof Error && cause.message) {
+      return `${err.message} (${cause.message})`;
+    }
+    return err.message;
+  }
+  return String(err);
+}
+
+function redactToken(token: string): string {
+  if (token.length <= 8) return "***";
+  return `${token.slice(0, 4)}...${token.slice(-4)}`;
 }
 
 export const CLI_VERSION = APP_VERSION;
@@ -188,7 +206,21 @@ export async function runCli(
   const env = deps.env ?? process.env;
   const fetchFn = deps.fetchImpl ?? fetch;
   const out = deps.stdout ?? ((msg: string) => console.log(msg));
-  const [cmd, sub, ...rest] = argv;
+  const debugFlags = new Set<string>();
+  const rawArgs: string[] = [];
+  for (const arg of argv) {
+    if (arg === "--debug" || arg === "--verbose" || arg === "-d") {
+      debugFlags.add(arg);
+    } else {
+      rawArgs.push(arg);
+    }
+  }
+  const debug = debugFlags.size > 0 || env.ORP_CLOUD_DEBUG === "1";
+  const dbg = (msg: string) => {
+    if (debug) out(`[debug] ${msg}`);
+  };
+  const [cmd, sub, ...rest] = rawArgs;
+  dbg(`command=${cmd ?? "(none)"} args=${JSON.stringify(rawArgs)} debug=${debug}`);
 
   if (cmd === "--version" || cmd === "-V" || cmd === "version") {
     out(`orp-cloud ${CLI_VERSION}`);
@@ -211,6 +243,9 @@ export async function runCli(
         "  jobs [--json]                           List Cloud Runner jobs",
         "  approve <job-id> [--json]               Approve awaiting_review job",
         "  --version                               Print CLI version",
+        "",
+        "Global flags:",
+        "  --debug, --verbose                      Print request/auth/config diagnostics (or ORP_CLOUD_DEBUG=1)",
       ].join("\n"),
     );
     return 0;
@@ -225,8 +260,77 @@ export async function runCli(
     const token = typeof flags.token === "string" ? flags.token.trim() : "";
     if (token) {
       const path = saveCredentials({ apiUrl, token }, env);
+      dbg(`saved credentials to ${path} for ${apiUrl} token=${redactToken(token)}`);
       out(`Saved credentials to ${path} (${apiUrl})`);
       return 0;
+    }
+
+    // Preflight: verify the server is reachable and GitHub OAuth is actually configured
+    // before opening a browser tab that would otherwise show ERR_CONNECTION_REFUSED / 501.
+    const providersUrl = `${apiUrl}/api/auth/providers`;
+    dbg(`preflight GET ${providersUrl}`);
+    let providersResp: Response | null = null;
+    let providersError: string | null = null;
+    try {
+      providersResp = await fetchFn(providersUrl, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(5_000),
+      });
+    } catch (err) {
+      providersError = describeError(err);
+    }
+    if (!providersResp) {
+      dbg(`preflight error: ${providersError}`);
+      out(
+        [
+          `Cannot reach ORP Cloud at ${apiUrl}.`,
+          `  ${providersError}`,
+          "",
+          "Start the API server first (local dev: from orp-cloud run `bun run dev:all`,",
+          "or `bun run dev` for just :8080), or pass --api-url <url>.",
+          "",
+          "Skipping browser login to avoid a dead tab.",
+        ].join("\n"),
+      );
+      return 1;
+    }
+    let providers: { github_enabled?: boolean; dev_login_enabled?: boolean } = {};
+    try {
+      providers = (await providersResp.json()) as typeof providers;
+    } catch (err) {
+      dbg(`preflight JSON parse error: ${describeError(err)}`);
+    }
+    dbg(
+      `preflight status=${providersResp.status} github_enabled=${String(providers.github_enabled)} dev_login_enabled=${String(providers.dev_login_enabled)}`,
+    );
+    if (!providersResp.ok) {
+      out(
+        `Server at ${apiUrl} responded HTTP ${providersResp.status} to /api/auth/providers.\n` +
+          "Check that --api-url points at an orp-cloud API server.",
+      );
+      return 1;
+    }
+    if (!providers.github_enabled) {
+      const hint = providers.dev_login_enabled
+        ? [
+            "Dev login is enabled on this server. Get a token with:",
+            `  ${apiUrl}/api/auth/demo-login`,
+            "or set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in orp-cloud/.env and restart the server.",
+          ]
+        : [
+            "Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in orp-cloud/.env and restart the server,",
+            "or use token login: orp-cloud login --api-url <url> --token <YOUR_JWT>",
+          ];
+      out(
+        [
+          `GitHub OAuth is not configured on ${apiUrl} (HTTP 501 if opened).`,
+          ...hint.map((line) => `  ${line}`),
+          "",
+          "Skipping browser login to avoid a dead tab.",
+        ].join("\n"),
+      );
+      return 1;
     }
 
     if (flags["no-browser"]) {
@@ -266,6 +370,7 @@ export async function runCli(
       },
     });
     const authUrl = `${apiUrl}/api/auth/github?cli_port=${server.port}&cli_nonce=${encodeURIComponent(cliNonce)}`;
+    dbg(`authUrl=${authUrl}`);
     out(`Opening browser for GitHub login: ${authUrl}`);
     if (deps.openBrowser) {
       deps.openBrowser(authUrl);
@@ -275,19 +380,23 @@ export async function runCli(
       const openArgs = process.platform === "win32" ? ["/c", "start", "", authUrl] : [authUrl];
       try {
         Bun.spawn([opener, ...openArgs], { stdout: "ignore", stderr: "ignore" });
-      } catch {
+      } catch (err) {
+        dbg(`browser open failed: ${describeError(err)}`);
         // user can open printed URL manually
       }
     }
+    dbg("waiting for callback on loopback...");
     const timer = setTimeout(() => resolveToken(null), 120_000);
     const received = await tokenPromise;
     clearTimeout(timer);
     await Bun.sleep(150);
     server.stop(false);
     if (!received) {
+      dbg("login timed out or failed");
       out("Login timed out or failed. You can also run: orp-cloud login --token <YOUR_JWT>");
       return 1;
     }
+    dbg(`login succeeded, token=${redactToken(received)}`);
     const path = saveCredentials({ apiUrl, token: received }, env);
     out(`Saved credentials to ${path} (${apiUrl})`);
     return 0;
@@ -296,12 +405,14 @@ export async function runCli(
   if (cmd === "logout") {
     const existing = loadCredentials(env);
     if (existing) {
+      dbg(`logging out from ${existing.apiUrl} token=${redactToken(existing.token)}`);
       try {
         await fetchFn(`${existing.apiUrl}/api/auth/logout`, {
           method: "POST",
           headers: { Authorization: `Bearer ${existing.token}` },
         });
-      } catch {
+      } catch (err) {
+        dbg(`logout server call failed: ${describeError(err)} (local credentials cleared anyway)`);
         // best-effort server revocation; always clear local credentials
       }
     }
@@ -320,11 +431,14 @@ export async function runCli(
     Authorization: `Bearer ${creds.token}`,
     "Content-Type": "application/json",
   };
+  dbg(`using credentials from ${getCredentialsPath(env)} apiUrl=${creds.apiUrl}`);
 
   if (cmd === "whoami") {
     const { flags } = parseFlags([sub, ...rest].filter(Boolean));
+    dbg(`GET ${creds.apiUrl}/api/auth/me`);
     const res = await fetchFn(`${creds.apiUrl}/api/auth/me`, { headers: authHeaders });
     const data = (await res.json()) as Record<string, unknown>;
+    dbg(`response status=${res.status}`);
     if (!res.ok) {
       out(`Error (${res.status}): ${JSON.stringify(data)}`);
       return 1;
