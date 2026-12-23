@@ -1,25 +1,27 @@
 # ORP Ecosystem Architecture — Cloud, Gateway & Desktop
 
-> **Status:** `ARCHITECTURAL BASELINE` (Decision & Gap Audit complete).
-> **Baselines:** `orp-cloud` `main` @ `5ed8d2b` (`v0.2.3`), `orp-gateway` `main` @ `bd1f73a` (`v0.7.2`).
-> **Purpose:** Single context-retrieval document for keeping **`orp-cloud`**, **`orp-gateway`**, and a future **`orp-desktop`** client synchronized with zero schema drift and strict zero-trust secret boundaries.
+> **Status:** `GATE 0 APPROVED` (Baseline Frozen — Zero Runtime Changes).
+> **Baselines (Verified):** `orp-cloud` `main` @ `ba98624` (docs-only over `5ed8d2b` `v0.2.3`), `orp-gateway` `main` @ `0c26bbc` (docs-only over `bd1f73a` `v0.7.2`), `stablyai/orca` @ `b9bdae7e` (`1.4.214`, MIT).
+> **Purpose:** Single context-retrieval document for keeping **`orp-cloud`**, **`orp-gateway`**, **`orp-desktop`**, and **`orp-mobile`** synchronized with zero schema drift and strict zero-trust secret boundaries.
+> **Gate 0 Doc Suite:** [ADR-0001](./adr/0001-three-repo-boundaries-and-agent-runtime.md) · [Free-First Routing](./free-first-routing-architecture.md) · [Provider Pool](./provider-account-pool.md) · [Agent Runtime](./agent-runtime-architecture.md) · [Mobile Architecture](./mobile-architecture.md) · [Contracts & Sync](./contract-versioning-and-sync.md) · [Orca Mapping](./orca-feature-mapping.md) · [8-Phase Roadmap](./implementation-roadmap.md)
 
 ---
 
-## 1. Three-Surface Topology
+## 1. Four-Surface Ecosystem Topology
 
 ```text
-  orp-desktop (Separate Tauri v2 / Electron client)
-     ├── Local mode  ──► HTTP + SSE + Stdio MCP ──► orp-gateway (127.0.0.1:4000, SQLite)
-     └── Cloud mode  ──► HTTPS + SSE + POST /mcp ──► orp-cloud   (Postgres FORCE RLS)
-                              ▲
-                              │ optional sync (routes, projects, spend — never raw keys)
-                              └──────────────────────┘
+  orp-desktop (Tauri v2 / React / TS)
+     ├── Local mode  ──► HTTP + SSE + Stdio MCP ──► orp-gateway (127.0.0.1:4000, SQLite + Agent Runtime)
+     └── Cloud mode  ──► HTTPS + SSE + POST /mcp ──► orp-cloud   (Postgres FORCE RLS + Relay)
+                                                          ▲
+  orp-mobile (React Native CLI / TS — iOS & Android)      │
+     └── Remote supervision (cockpit, approvals, FinOps) ─┘ (never 127.0.0.1:4000; APNs/FCM = alert only)
 ```
 
 - **`orp-gateway` (Local Edition):** Loopback proxy (`127.0.0.1:4000`), SQLite FinOps ledger, outbound secret firewall (`secret_guard.py`), OpenAI/Anthropic/Responses adapters, `.worktrees/<task>` isolation, and stdio MCP (`orp_get_budget`, `orp_top_models`, `orp_recommend_model`, `orp_list_worktrees`, `orp_create_worktree`).
 - **`orp-cloud` (Control Plane):** Multi-tenant Postgres (`FORCE ROW LEVEL SECURITY` with `orp_app` `NOBYPASSRLS`), GitHub OAuth + Google OIDC, `user_identities`, `project_members`, AES-256-GCM BYOK vault, atomic `budget_reservations`, persistent `conversations` / `projects`, Cloud Runner (`dry-run | git | docker`), and Streamable HTTP MCP (`POST /mcp`).
-- **`orp-desktop` (Future Separate App):** Thin native shell consuming generated `@orp/contracts` types over `orp-gateway` locally and `orp-cloud` remotely.
+- **`orp-desktop` (Future Separate App):** Thin native shell (Tauri v2) consuming `@orp/contracts` over `orp-gateway` locally and `orp-cloud` remotely.
+- **`orp-mobile` (Future Companion App):** Separate React Native CLI (TypeScript, iOS/Android) app for agent monitoring, human approvals, FinOps/quota checks, and diff review via `orp-cloud` / outbound host pairing (never direct `127.0.0.1:4000`).
 
 ---
 
@@ -41,7 +43,7 @@
 
 | Area | Current State (Verified) | Required Revision |
 | :--- | :--- | :--- |
-| **OpenAPI / Type Contracts** | `orp-cloud` has `33` routes in `src/api/app.ts` vs `13` documented paths in `src/api/docs.ts`; `orp-gateway` has `response_model` on only `3` routes (`src/otel.py`). | Document all routes in `orp-cloud` `/openapi.json` and add Pydantic `response_model`s across `orp-gateway` to generate shared `@orp/contracts` TS types. |
+| **OpenAPI / Type Contracts** | `orp-cloud` has `46` route handlers (`app.ts` + `conversations.ts`) vs `13` documented paths in `src/api/docs.ts`; `orp-gateway` has `47` routes with `response_model` on only `3` (`src/gateway.py`, `src/otel.py`). | Document all routes in `orp-cloud` `/openapi.json` and add Pydantic `response_model`s across `orp-gateway` to generate `@orp/contracts` via OpenAPI + JSON Schema. |
 | **Desktop CORS & Local Auth** | `orp-gateway/src/gateway.py` has no `CORSMiddleware`; `gateway_api_key` defaults to `"local-dev-key-change-me"` in `src/config.py`. | Add `CORSMiddleware` allowlisting loopback + `tauri://localhost` / `http://localhost:*`; keep `127.0.0.1` binding + `sec-fetch-site` on `/api/local-session`; require non-default token. |
 | **Routing Sync** | `orp-cloud` stores `orp_cloud_primary_model` / `secondary` / `fallback` in browser `localStorage` (`ByokPage.tsx`, `PlaygroundPage.tsx`, `DashboardPage.tsx`). | Move routing profiles to Postgres (`user_routing_profiles`) + `GET/PUT /api/routing` so Web, CLI, `orp-gateway`, and `orp-desktop` stay in sync. |
 | **Single-Key Schema** | `orp-cloud` `user_keys` has `user_id` as `PRIMARY KEY`; `orp-gateway` `custom_providers.py` stores 1 key per provider ID. | Upgrade both to a Multi-Account Key Pool (`id` PK, `provider`, `label`, `priority`, `status`, `cooldown_until`, `auto_switch`). |
@@ -58,10 +60,14 @@
 
 ---
 
-## 5. Phased Implementation Roadmap
+## 5. Phased Implementation Roadmap (8 Phases)
 
-| Milestone | Scope | Status |
-| :--- | :--- | :--- |
-| **`orp-cloud` `v0.2.4`** | Complete OpenAPI 3.1 coverage, server-synced `user_routing_profiles`, multi-account `user_keys` + auto-failover + quota bars, `cloud_jobs` `needs_input` + diff-line review, image attachments. | `PLANNED` |
-| **`orp-gateway` `v0.8.0`** | Pydantic `response_model`s, loopback/Tauri `CORSMiddleware`, multi-account provider pool + cooldowns + quota bars, `orp_ask_model` / `orp_create_deliberation` MCP tools, expanded `connect` targets. | `PLANNED` |
-| **`orp-desktop` `v0.1.0`** | Separate Tauri v2 tray + workspace app consuming `@orp/contracts`, OS Keychain auth, unified local (`orp-gateway`) + cloud (`orp-cloud`) cockpit. | `PLANNED` |
+**Positioning:** *OpenRouter-first, provider-independent, free-first* AI engineering & operations platform. See [`implementation-roadmap.md`](./implementation-roadmap.md) for the full 8-phase plan:
+1. **Phase 0 (`DONE`):** Architecture Gate 0 read-only audit & spec suite (`ADR-0001`, Orca mapping, Meta-Router & Free-Credit Intelligence, Agent Runtime, `@orp/contracts` & sync).
+2. **Phase 1A/1B (`PLANNED`, `orp-cloud v0.2.4` / `orp-gateway v0.8.0`):** `@orp/contracts`, `free_first` Meta-Router above OpenRouter + direct/local providers, normalized `provider_accounts` + `verified`/`estimated`/`manual` quotas, credit expiry alerts, Model Benchmark Lab.
+3. **Phase 2A/2B (`PLANNED`, `orp-gateway`):** Decoupled Local Agent Runtime (`AgentTask` / `AgentRun` / `AgentEvent` / `AgentArtifact` / `AgentApproval`, MCP registry, Task Replay, checkpoints).
+4. **Phase 3 (`PLANNED`, `orp-gateway` + `orp-cloud`):** Multi-mode deliberation (`Ask`/`Compare`/`Debate`/`Review`/`Consensus`/`Council`), planner→worker→reviewer→approval graphs, budget-capped automations.
+5. **Phase 4 (`PLANNED`, `orp-desktop v0.1.0`):** Separate Tauri v2 + React + TS client with OAuth PKCE + OS Keychain.
+6. **Phase 5A–D (`PLANNED`, `orp-mobile` & Remote):** Outbound host pairing, React Native CLI `orp-mobile` (`v0.1`–`v0.3`), PR-gated Autonomous Repo Maintenance.
+7. **Phase 6 (`PLANNED`):** AI Ecosystem (provider/MCP plugin SDK, agent/workflow templates, leaderboards, public SDKs).
+8. **Phase 7 (`PLANNED`):** Enterprise Reliability & Governance (SSO/SAML, SCIM, RBAC, audit export, HA workers).
