@@ -1,17 +1,13 @@
-# Gate 0.1F.4 — Controlled Cutover Dry-Run Checklist
+# Gate 0.1F.4 — Phased Production Cutover Plan (`F.4A` → `0.1G`)
 
-- **Status:** `HELD — NOT AUTHORIZED` (Requires separate explicit authorization)
+- **Invariants Across All Checkpoints:** Preserve Neon `orp_app` role, existing Postgres/SQLite schemas, credential compatibility, and trusted-proxy demo activation controls.
 
-## Pre-Cutover Gates
-1. [ ] **Official Trademark Portals:** Direct query on IP India (`tmrsearch.ipindia.gov.in`), WIPO, USPTO, and EUIPO for `CVSTHRA`.
-2. [ ] **DNS & Hosting Prep:** Add `cvsthra.charan-cvs.dev` to Vercel (TLS provisioned) and Render `CORS_ORIGINS` (`https://cvsthra.charan-cvs.dev,https://orp.charan-cvs.dev`).
-3. [ ] **OAuth Callbacks:** Add `https://cvsthra.charan-cvs.dev` / API callback URLs to GitHub OAuth & Google OIDC *before* switching `FRONTEND_URL`.
-4. [ ] **Package Ownership:** Confirm PyPI (`cvsthra-gateway`) and npm (`@cvsthra/contracts`) ownership before publishing; preserve `orp-gateway` upgrade shim.
-
-## Cutover Sequence & Rollback Order
-5. [ ] **GitHub Repo Renames:** Rename `CVSCharan/orp-gateway` → `CVSCharan/cvsthra-gateway` and `CVSCharan/orp-cloud` → `CVSCharan/cvsthra-cloud` (GitHub preserves history, PRs, releases, redirects).
-6. [ ] **Remotes & CI:** Update local `git remote` URLs and workflow badge/repo links.
-7. [ ] **Live `launchd` & MCP:** Unload `com.orp-gateway.gateway` before loading `com.cvsthra.gateway`; keep `orp_*` MCP aliases active in `mcp_config.json` / `src/mcp_server.py`.
-8. [ ] **Database Invariant:** **Keep Neon `orp_app` role and all Postgres/SQLite schemas unchanged.**
-9. [ ] **Telemetry Continuity:** Keep single-span OTel instrumentation (`cvsthra.*` + `orp.*`) with zero duplicate counting.
-10. [ ] **Rollback Order:** Revert `FRONTEND_URL` / `CORS_ORIGINS` → keep `orp.charan-cvs.dev` live → yank broken PyPI release (never delete) → bootout `com.cvsthra.gateway` & reload `com.orp-gateway.gateway` → reverse GitHub rename if needed.
+| Checkpoint | Prerequisites | Exact Changes | Verification | Rollback Trigger & Procedure |
+| :--- | :--- | :--- | :--- | :--- |
+| **F.4A — Pre-Cutover Clearance** (`COMPLETE`) | `0.1F.3` accepted | CLI shebang fix (`src/cli/main.ts`), operational gap closure, trademark/namespace screening | Real CLI aliases, `main↔0.1F` upgrade/downgrade, `PRAGMA integrity_check`, offline fonts, Playwright checks | `git revert` docs/shebang |
+| **F.4B — Remote Branches & CI** (`NEXT`) | `F.4A` approved | Push `feat/gate-0.1f1-local-compat` in both repos, open PRs to `main`, run remote CI (`sync-brand --check`, Postgres, 3-OS pytest) | Remote CI 100% green + PR diff review | Close PRs / do not merge; `main` untouched |
+| **F.4C — Repository Identity** | `F.4B` merged | Rename `CVSCharan/orp-gateway` → `cvsthra-gateway` and `CVSCharan/orp-cloud` → `cvsthra-cloud`; update `git remote` & CI links | `gh repo view` + fresh CI run on renamed repos | Rename repos back in GitHub Settings + restore remotes |
+| **F.4D — Cloud Infra & Parallel Domain** | `F.4C` green | Add `cvsthra.charan-cvs.dev` to Vercel (TLS) & Render `CORS_ORIGINS`, add OAuth callbacks *before* switching `FRONTEND_URL` | `curl /health`, OAuth login + cookie `cvsthra_session`/`orp_session`, logout | Keep `orp.charan-cvs.dev` parallel; revert `FRONTEND_URL` & `CORS_ORIGINS` |
+| **F.4E — Gateway Distribution & Live Service** | `F.4D` green | Publish `cvsthra-gateway` wheel (keeping `orp-gateway` upgrade shim), unload `com.orp-gateway.gateway` → load `com.cvsthra.gateway` | Live `cvsthra doctor`, `/health`, MCP `cvsthra_*`/`orp_*`, single PID check | `launchctl bootout` `com.cvsthra.gateway` → reload `com.orp-gateway.gateway`; yank broken PyPI release |
+| **F.4F — Public Docs & Canonical Identity** | `F.4E` green | Update README install cmds, canonical URLs, social previews, Direction 4.1 marketing evaluation | Link check + social preview + SEO canonical check | Revert doc commit |
+| **0.1G — Final Acceptance** | `F.4F` green | End-to-end regression, legacy client/MCP/OTel check, rollback rehearsal | All suites green; **Resume Phase 1A** | Hold Phase 1A until resolved |
