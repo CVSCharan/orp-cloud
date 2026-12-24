@@ -3,7 +3,7 @@
 > **Status:** `GATE 0 APPROVED` (Baseline Frozen — Zero Runtime Changes).
 > **Baselines (Verified):** `orp-cloud` `main` @ `ba98624` (docs-only over `5ed8d2b` `v0.2.3`), `orp-gateway` `main` @ `0c26bbc` (docs-only over `bd1f73a` `v0.7.2`), `stablyai/orca` @ `b9bdae7e` (`1.4.214`, MIT).
 > **Purpose:** Single context-retrieval document for keeping **`orp-cloud`**, **`orp-gateway`**, **`orp-desktop`**, and **`orp-mobile`** synchronized with zero schema drift and strict zero-trust secret boundaries.
-> **Gate 0 Doc Suite:** [ADR-0001](./adr/0001-three-repo-boundaries-and-agent-runtime.md) · [Free-First Routing](./free-first-routing-architecture.md) · [Provider Pool](./provider-account-pool.md) · [Agent Runtime](./agent-runtime-architecture.md) · [Council Engine](./council-engine-architecture.md) · [Mobile Architecture](./mobile-architecture.md) · [Contracts & Sync](./contract-versioning-and-sync.md) · [Orca Mapping](./orca-feature-mapping.md) · [8-Phase Roadmap](./implementation-roadmap.md)
+> **Gate 0 Doc Suite:** [ADR-0001](../adr/0001-three-repo-boundaries-and-agent-runtime.md) · [Free-First Routing](./free-first-routing-architecture.md) · [Provider Pool](./provider-account-pool.md) · [Agent Runtime](./agent-runtime-architecture.md) · [Council Engine](./council/council-engine-architecture.md) · [Mobile Architecture](./mobile-architecture.md) · [Contracts & Sync](./contract-versioning-and-sync.md) · [Orca Mapping](./orca-feature-mapping.md) · [8-Phase Roadmap](../gates/implementation-roadmap.md)
 
 ---
 
@@ -62,7 +62,7 @@
 
 ## 5. Phased Implementation Roadmap (8 Phases)
 
-**Positioning:** *OpenRouter-first, provider-independent, free-first* AI engineering & operations platform. See [`implementation-roadmap.md`](./implementation-roadmap.md) for the full 8-phase plan:
+**Positioning:** *OpenRouter-first, provider-independent, free-first* AI engineering & operations platform. See [`implementation-roadmap.md`](../gates/implementation-roadmap.md) for the full 8-phase plan:
 1. **Phase 0 (`DONE`):** Architecture Gate 0 read-only audit & spec suite (`ADR-0001`, Orca mapping, Meta-Router & Free-Credit Intelligence, Agent Runtime, `@orp/contracts` & sync).
 2. **Phase 1A/1B (`PLANNED`, `orp-cloud v0.2.4` / `orp-gateway v0.8.0`):** `@orp/contracts`, `free_first` Meta-Router above OpenRouter + direct/local providers, normalized `provider_accounts` + `verified`/`estimated`/`manual` quotas, credit expiry alerts, Model Benchmark Lab.
 3. **Phase 2A/2B (`PLANNED`, `orp-gateway`):** Decoupled Local Agent Runtime (`AgentTask` / `AgentRun` / `AgentEvent` / `AgentArtifact` / `AgentApproval`, MCP registry, Task Replay, checkpoints).

@@ -21,6 +21,6 @@ Evolves existing `.worktrees/` + Hermes runner (`orp-gateway` `0c26bbc`) into fi
 
 ## 2. Multi-Model Deliberation & CVSTHRA Council (Phase 3)
 
-Extends existing MCP servers (`orp-gateway/src/mcp_server.py`: 5 tools; `orp-cloud/src/api/mcp.ts`: 4 tools) with the **Council Engine** subsystem ([`council-engine-architecture.md`](./council-engine-architecture.md)):
+Extends existing MCP servers (`orp-gateway/src/mcp_server.py`: 5 tools; `orp-cloud/src/api/mcp.ts`: 4 tools) with the **Council Engine** subsystem ([`council-engine-architecture.md`](./council/council-engine-architecture.md)):
 - **Modes:** `Ask`, `Compare`, `Debate`, `Review`, `Consensus`, `Council`, `Direct`, `Group`, `Delegation`, `Hierarchical`, `Human-in-the-Loop`, `Observer`.
-- **Mandatory Runtime Guardrails:** Max rounds, max parallel agents, per-agent & group pre-reserved USD budgets (`allow_paid_fallback: false` default), tool permissions, emergency stop, and immutable `CouncilEvent` audit trails ([`council-policy-and-guardrails.md`](./council-policy-and-guardrails.md), [`multi-agent-security-model.md`](./multi-agent-security-model.md)).
+- **Mandatory Runtime Guardrails:** Max rounds, max parallel agents, per-agent & group pre-reserved USD budgets (`allow_paid_fallback: false` default), tool permissions, emergency stop, and immutable `CouncilEvent` audit trails ([`council-policy-and-guardrails.md`](./council/council-policy-and-guardrails.md), [`multi-agent-security-model.md`](./council/multi-agent-security-model.md)).

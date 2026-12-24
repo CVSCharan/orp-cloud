@@ -1,7 +1,7 @@
 # CVSTHRA Brand Guidelines (Working Direction: Concept 2 — Split-Gate C)
 
 - **Status:** `0.1B/0.1C WORKING SPEC` (Provisional until final visual approval of `comparison-board.html`)
-- **Primary Mark:** Concept 2 — Split-Gate `C` ([`brand-concepts/concept-2-refined-master.svg`](./brand-concepts/concept-2-refined-master.svg), transparent adaptive) & Monochrome ([`brand-concepts/concept-2-refined-mono.svg`](./brand-concepts/concept-2-refined-mono.svg))
+- **Primary Mark:** Concept 2 — Split-Gate `C` ([`brand-concepts/concept-2-refined-master.svg`](./concepts/concept-2-refined-master.svg), transparent adaptive) & Monochrome ([`brand-concepts/concept-2-refined-mono.svg`](./concepts/concept-2-refined-mono.svg))
 - **Wordmark:** lowercase `cvsthra.` (`Geist` SemiBold, `-0.03em` tracking)
 - **Motto:** *Open routing. Unified intelligence.*
 
@@ -12,4 +12,4 @@
 - **Product Lockups:** `cvsthra gateway`, `cvsthra cloud`, `cvsthra studio`, `cvsthra mobile` (lowercase `Geist` + `Geist Mono` secondary tag).
 
 ## 2. Visual Comparison Evidence
-See [`brand-concepts/comparison-board.html`](./brand-concepts/comparison-board.html) for all three initial concepts, [`brand-concepts/concept-2-refined-master.svg`](./brand-concepts/concept-2-refined-master.svg) for the transparent master, and [`brand-concepts/prototype-4-intelligence-engine.html`](./brand-concepts/prototype-4-intelligence-engine.html) for Direction 4.
+See [`brand-concepts/comparison-board.html`](./concepts/comparison-board.html) for all three initial concepts, [`brand-concepts/concept-2-refined-master.svg`](./concepts/concept-2-refined-master.svg) for the transparent master, and [`brand-concepts/prototype-4-intelligence-engine.html`](./concepts/prototype-4-intelligence-engine.html) for Direction 4.

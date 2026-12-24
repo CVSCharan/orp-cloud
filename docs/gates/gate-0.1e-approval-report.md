@@ -1,16 +1,16 @@
 # Gate 0.1E Approval Report (Revised) — CVSTHRA Brand & Migration Readiness
 
 - **Status:** `READY FOR 0.1F.1 APPROVAL` (Zero runtime code, repos, packages, domains, or production infra altered)
-- **Visual Direction:** Concept 2 — Split-Gate `C` transparent adaptive master ([`concept-2-refined-master.svg`](./brand-concepts/concept-2-refined-master.svg)) & monochrome ([`concept-2-refined-mono.svg`](./brand-concepts/concept-2-refined-mono.svg)), provisional pending final visual sign-off.
-- **Marketing Workstream (Non-Blocking):** Direction 4 ([`prototype-4-intelligence-engine.html`](./brand-concepts/prototype-4-intelligence-engine.html)) verified via Playwright; **Direction 4.1** (signature 3D object, 9-section editorial storytelling) continues independently without blocking `0.1F` or Phase 1A.
+- **Visual Direction:** Concept 2 — Split-Gate `C` transparent adaptive master ([`concept-2-refined-master.svg`](../brand/concepts/concept-2-refined-master.svg)) & monochrome ([`concept-2-refined-mono.svg`](../brand/concepts/concept-2-refined-mono.svg)), provisional pending final visual sign-off.
+- **Marketing Workstream (Non-Blocking):** Direction 4 ([`prototype-4-intelligence-engine.html`](../brand/concepts/prototype-4-intelligence-engine.html)) verified via Playwright; **Direction 4.1** (signature 3D object, 9-section editorial storytelling) continues independently without blocking `0.1F` or Phase 1A.
 
 ---
 
 ## 1. Consolidated Documentation & Evidence
 - **0.1A Audit:** [`rebranding-audit.md`](./rebranding-audit.md) — `404`s marked unconfirmed; IP India/WIPO/USPTO/EUIPO trademark portals flagged; 10 migration risks documented.
-- **0.1B Visual Identity:** [`brand-concepts/comparison-board.html`](./brand-concepts/comparison-board.html), [`brand-identity.md`](./brand-identity.md), [`brand-guidelines.md`](./brand-guidelines.md).
-- **0.1C Design System & UI Audit:** [`design-system-ui-audit.md`](./design-system-ui-audit.md), [`design-system.md`](./design-system.md) (`brand/manifest.json` + SHA-256 CI sync), [`marketing-experience-audit.md`](./marketing-experience-audit.md).
-- **0.1D Technical Migration & Governance:** [`adr/0002-cvsthra-rebranding.md`](./adr/0002-cvsthra-rebranding.md), [`product-strategy.md`](./product-strategy.md), [`product-naming.md`](./product-naming.md), [`namespace-registry.md`](./namespace-registry.md), [`distribution-strategy.md`](./distribution-strategy.md), [`open-source-strategy.md`](./open-source-strategy.md), [`rebranding-migration-plan.md`](./rebranding-migration-plan.md), [`rebranding-checklist.md`](./rebranding-checklist.md), [`orp-gateway/docs/phase-1a-spec.md`](../../orp-gateway/docs/phase-1a-spec.md).
+- **0.1B Visual Identity:** [`brand-concepts/comparison-board.html`](../brand/concepts/comparison-board.html), [`brand-identity.md`](../brand/brand-identity.md), [`brand-guidelines.md`](../brand/brand-guidelines.md).
+- **0.1C Design System & UI Audit:** [`design-system-ui-audit.md`](../brand/design-system-ui-audit.md), [`design-system.md`](../brand/design-system.md) (`brand/manifest.json` + SHA-256 CI sync), [`marketing-experience-audit.md`](../brand/marketing-experience-audit.md).
+- **0.1D Technical Migration & Governance:** [`adr/0002-cvsthra-rebranding.md`](../adr/0002-cvsthra-rebranding.md), [`product-strategy.md`](../brand/product-strategy.md), [`product-naming.md`](../brand/product-naming.md), [`namespace-registry.md`](../brand/namespace-registry.md), [`distribution-strategy.md`](../brand/distribution-strategy.md), [`open-source-strategy.md`](../brand/open-source-strategy.md), [`rebranding-migration-plan.md`](./rebranding-migration-plan.md), [`rebranding-checklist.md`](./rebranding-checklist.md), [`orp-gateway/docs/phase-1a-spec.md`] (on `orp-gateway` branch `feat/phase-1a-meta-router-and-contracts` @ `de4e8fe`).
 
 ## 2. Playwright Verification Evidence (Direction 4 Prototype)
 Verified in headless Chromium across **12 viewport × theme combinations** (`375, 390, 768, 1024, 1440, 1920` × `dark, light`):
