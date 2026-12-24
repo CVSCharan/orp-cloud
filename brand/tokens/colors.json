@@ -1,0 +1,12 @@
+{
+  "obsidian": "#09090B",
+  "graphite": "#18181B",
+  "zinc": "#71717A",
+  "indigo": "#6366F1",
+  "porcelain": "#FAFAFA",
+  "semantic": {
+    "success": "#22C55E",
+    "warning": "#F59E0B",
+    "destructive": "#EF4444"
+  }
+}
