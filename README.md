@@ -80,7 +80,8 @@ cd web && bun install && bun run lint && bun run test && bun run build && bun ru
 ```
 
 ## Documentation & Governance
-- [Cloud Architecture & Security Standards](./docs/architecture.md)
+- [Documentation & Progress Index (Phase / Feature / Release)](./docs/README.md)
+- [Cloud Architecture & Security Standards](./docs/architecture/architecture.md)
 - [Render Blueprint (`$0` Free Tier)](./render.yaml)
 - [Hostinger KVM 2 Multi-Project VPS Guide](./deploy/vps/README.md)
 - [CHANGELOG.md](./CHANGELOG.md) · [CONTRIBUTING.md](./CONTRIBUTING.md) · [SECURITY.md](./SECURITY.md) · [LICENSE](./LICENSE)
