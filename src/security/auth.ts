@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import { jwtVerify, SignJWT } from "jose";
+import { extractSessionCookie } from "../brandCompat";
 import type { RoleType } from "../db/repository";
 
 export interface OAuthStateClaims {
@@ -248,13 +249,13 @@ export async function resolveActor(
     }
     token = bearer;
   } else {
-    // Browser sessions may authenticate with the HttpOnly orp_session cookie.
+    // Browser sessions may authenticate with HttpOnly cvsthra_session or legacy orp_session cookie.
     const cookieHeader = headers.get("cookie") ?? "";
-    const match = /(?:^|;\s*)orp_session=([^;]+)/.exec(cookieHeader);
-    if (!match?.[1]) {
+    const cookieToken = extractSessionCookie(cookieHeader);
+    if (!cookieToken) {
       return { userId: null, email: null, role: "demo", ipHash, deviceHash, isAuthenticated: false };
     }
-    token = decodeURIComponent(match[1]);
+    token = cookieToken;
   }
 
   let payload: Record<string, unknown>;

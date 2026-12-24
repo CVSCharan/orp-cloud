@@ -5,8 +5,8 @@
   --orp-border: #e4e4e7;
   --orp-text: #18181b;
   --orp-text-muted: #71717a;
-  --orp-accent: #059669;
-  --orp-accent-soft: rgba(5, 150, 105, 0.1);
+  --orp-accent: #4f46e5;
+  --orp-accent-soft: rgba(79, 70, 229, 0.1);
   --orp-sidebar-width: 240px;
   --orp-topbar-height: 56px;
 }
@@ -18,6 +18,6 @@
   --orp-border: #27272a;
   --orp-text: #f4f4f5;
   --orp-text-muted: #a1a1aa;
-  --orp-accent: #10b981;
-  --orp-accent-soft: rgba(16, 185, 129, 0.12);
+  --orp-accent: #6366f1;
+  --orp-accent-soft: rgba(99, 102, 241, 0.14);
 }

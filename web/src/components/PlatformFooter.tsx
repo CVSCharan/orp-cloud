@@ -22,7 +22,7 @@ export function PlatformFooter() {
         <div className="space-y-3 lg:col-span-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            <span>ORP Cloud</span>
+            <span>cvsthra cloud</span>
           </div>
           <p className="max-w-sm text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
             Self-hosted open-source AI control plane for BYOK keys, model routing, spend caps, and
@@ -47,7 +47,7 @@ export function PlatformFooter() {
         <div className="grid grid-cols-2 gap-8 text-xs sm:grid-cols-3 lg:col-span-7">
           <div className="space-y-2.5">
             <div className="font-mono text-[11px] uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              ORP Cloud
+              cvsthra cloud
             </div>
             <ul className="space-y-2 text-zinc-600 dark:text-zinc-400">
               <li>
@@ -198,7 +198,7 @@ export function PlatformFooter() {
       </div>
 
       <div className="flex flex-col items-center justify-between gap-2 border-t border-zinc-200/70 py-6 text-xs text-zinc-500 dark:border-zinc-800/70 dark:text-zinc-400 sm:flex-row">
-        <span>© {new Date().getFullYear()} ORP Cloud · Open Source (MIT)</span>
+        <span>© {new Date().getFullYear()} CVSTHRA · Open Router Platform Philosophy (MIT)</span>
         <span className="font-mono text-[11px]">
           Self-Hosted AI Control Plane · Independent Open-Source Project
         </span>

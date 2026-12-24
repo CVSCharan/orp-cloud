@@ -705,7 +705,7 @@ export function App() {
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 dark:bg-zinc-950">
         <div className="w-full max-w-md space-y-4">
           <ErrorState
-            title="Unable to reach ORP Cloud API"
+            title="Unable to reach CVSTHRA Cloud API"
             message={statusBanner || "Check your connection and retry restoring your session."}
             onRetry={() => {
               setAuthStatus("initializing");
@@ -848,7 +848,7 @@ export function App() {
           <a href="#top" className="group flex items-center gap-2.5">
             <OrpLogo className="h-7 w-7 transition-transform duration-200 group-hover:scale-105" />
             <span className="text-sm font-semibold tracking-tight text-zinc-900 transition-colors group-hover:text-emerald-600 dark:text-zinc-100 dark:group-hover:text-emerald-400">
-              ORP Cloud
+              CVSTHRA Cloud
             </span>
           </a>
 
@@ -1021,7 +1021,7 @@ export function App() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                {authMe?.authenticated ? "ORP Cloud Console" : "Live Demo Account"}
+                {authMe?.authenticated ? "CVSTHRA Cloud Console" : "Live Demo Account"}
               </h1>
               {!authMe?.authenticated && (
                 <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-300">

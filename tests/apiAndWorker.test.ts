@@ -679,7 +679,7 @@ describe("ORP Cloud Control Plane & Worker", () => {
     const htmlRoot = await app.request("/", { headers: { Accept: "text/html" } });
     expect(htmlRoot.status).toBe(200);
     const htmlBody = await htmlRoot.text();
-    expect(htmlBody).toContain("ORP Cloud API");
+    expect(htmlBody).toContain("CVSTHRA Cloud API");
     expect(htmlBody).toContain("/docs");
 
     const jsonRoot = await app.request("/", { headers: { Accept: "application/json" } });

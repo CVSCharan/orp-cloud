@@ -19,8 +19,8 @@ Evolves existing `.worktrees/` + Hermes runner (`orp-gateway` `0c26bbc`) into fi
 - Pre-operation Git/workspace checkpoints so bad agent edits can be diffed or rolled back.
 - Execution host owns runtime state; `orp-desktop` and `orp-cloud` never become process authorities.
 
-## 2. Multi-Model Deliberation (`orp_ask_model` & `orp_create_deliberation`)
+## 2. Multi-Model Deliberation & CVSTHRA Council (Phase 3)
 
-Extends existing MCP servers (`orp-gateway/src/mcp_server.py`: 5 tools; `orp-cloud/src/api/mcp.ts`: 4 tools):
-- **Modes:** `Ask` (single model), `Compare` (parallel independent), `Debate` (critique rounds), `Review` (evaluate artifact), `Consensus` (synthesizer consolidation), `Council` (specialist roles).
-- **Mandatory Controls:** Max parallel models, max rounds, per-model token caps, global pre-reserved USD budget, per-model timeouts, cancellation propagation, partial-result handling, and structured disagreement attribution.
+Extends existing MCP servers (`orp-gateway/src/mcp_server.py`: 5 tools; `orp-cloud/src/api/mcp.ts`: 4 tools) with the **Council Engine** subsystem ([`council-engine-architecture.md`](./council/council-engine-architecture.md)):
+- **Modes:** `Ask`, `Compare`, `Debate`, `Review`, `Consensus`, `Council`, `Direct`, `Group`, `Delegation`, `Hierarchical`, `Human-in-the-Loop`, `Observer`.
+- **Mandatory Runtime Guardrails:** Max rounds, max parallel agents, per-agent & group pre-reserved USD budgets (`allow_paid_fallback: false` default), tool permissions, emergency stop, and immutable `CouncilEvent` audit trails ([`council-policy-and-guardrails.md`](./council/council-policy-and-guardrails.md), [`multi-agent-security-model.md`](./council/multi-agent-security-model.md)).

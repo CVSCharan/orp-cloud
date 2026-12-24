@@ -6,7 +6,7 @@
 
 Close the verified OpenAPI gaps (`orp-cloud`: `46` routes in `app.ts`+`conversations.ts` vs `13` in `docs.ts`; `orp-gateway`: `47` routes vs `3` `response_model`s) by generating contracts from source:
 - **Per-service OpenAPI:** `openapi/cloud.yaml` (from `orp-cloud`) and `openapi/gateway.yaml` (from `orp-gateway` Pydantic `response_model`s).
-- **Shared JSON Schemas:** `schemas/provider-account.schema.json`, `routing-profile.schema.json`, `agent-task.schema.json`, `agent-event.schema.json`, `deliberation.schema.json`, `usage-snapshot.schema.json`, `device-registration.schema.json`, `execution-host.schema.json`, `agent-notification.schema.json`, `agent-approval.schema.json`, `mobile-session.schema.json`, `push-subscription.schema.json`.
+- **Shared JSON Schemas:** `schemas/provider-account.schema.json`, `routing-profile.schema.json`, `agent-task.schema.json`, `agent-event.schema.json`, `deliberation.schema.json`, `usage-snapshot.schema.json`, `device-registration.schema.json`, `execution-host.schema.json`, `agent-notification.schema.json`, `agent-approval.schema.json`, `mobile-session.schema.json`, `push-subscription.schema.json`, `council-session.schema.json`, `council-policy.schema.json`, `council-decision.schema.json`.
 - **Outputs & CI:** Generated TypeScript clients (`Cloud Web`, `orp-desktop`), Python validation checks (`orp-gateway`), and cross-repo compatibility tests.
 
 ## 2. Explicit Resource Sync Protocol

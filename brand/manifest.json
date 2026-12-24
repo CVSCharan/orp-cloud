@@ -1,0 +1,33 @@
+{
+  "version": "0.1.0",
+  "assets": {
+    "CHANGELOG.md": "sha256:cf714614a0c8aa80999ee1bc672167bc7dc675cfb6056355e62179ab9b4f20c4",
+    "guidelines.md": "sha256:ce6b1d1cb521989e1f64bf974e4a9864f1c709318812b96e4a78d59fc436ea15",
+    "icons/app-icons/icon-1024.png": "sha256:9789851cc9c0c0f515e4e29f9836ca3b48779d605d94511073f8dc86fd996d56",
+    "icons/app-icons/icon-192.png": "sha256:6d2225d56463d9e8e4cab5f6ebc93928a071ed8c12ca704f44e8a5515654d893",
+    "icons/app-icons/icon-512.png": "sha256:d65299870a470fcbe36f5297c2511fb8f712040eaa377a33407e2a3cc7e025b1",
+    "icons/apple-touch-icon.png": "sha256:c8bf920d28f3e5c7de96c7252839db6abbfe376f6d8a9ec31d70f0a490ab4d9d",
+    "icons/favicon-16.png": "sha256:d0eebb2d97e102b8dff72b21c6f8d3c3d8f50f944014d3cbc97afe1cbcc268eb",
+    "icons/favicon-24.png": "sha256:2cf44674ce4b825ec267be6531d99dd6b5e9ae159c43920121fe0e649177ae7a",
+    "icons/favicon-32.png": "sha256:44c0aa3afc1469ac32dcb18bab603dbf95dcd86f71db7327179031542f80f15b",
+    "icons/favicon-48.png": "sha256:a33757bbea3b522b590cc900136cd86bf0115da61703e2623e8e444e6010d04d",
+    "icons/favicon.ico": "sha256:c727c181b7e01ae0dc8b01ff897284dd627c2d4e0a0df441dddf3ada38efa6a7",
+    "icons/favicon.svg": "sha256:065261fef67b7cb4325a0da393b4392f6b47ac6fe11ced43a1fe96f897cac65d",
+    "identity/logo-dark.svg": "sha256:eccdd63f1137739e3972d1986e25886e77407873425e9c67c2dfe111518fd227",
+    "identity/logo-light.svg": "sha256:cea850809d8a46554cc3cc092cbc8a6e23f40ebc094fdd708953c364eecfe80f",
+    "identity/logo.svg": "sha256:2f03b5c4856b552e9432ce920aec0204ec7800be812ad53b9d78d61be1b0ca8e",
+    "identity/symbol-mono.svg": "sha256:14a0549d62746fc352728230a2c99a8e4920ddee640b3ac8587399e40bcff330",
+    "identity/symbol.svg": "sha256:7f6cc2a0e3a039a8063f814c36cbe8d58481ee363278dc9680484808024112cd",
+    "identity/wordmark.svg": "sha256:d6194fad50cece48ab16671566933ffaebd6f2deb2b4e4016fa94de49afc7f67",
+    "products/cloud.svg": "sha256:78b6b058e99a57c97bac6825e969af8278e0e6f03e7da375dadd64ab40f8fa9d",
+    "products/council.svg": "sha256:e1c314dbde7889b9c7791cc3f5c28b8f45f4e90a4aec50648ff0dfac0eb693a7",
+    "products/gateway.svg": "sha256:cb720daf442b16d46b9b1be5d6910308ebe7c12a8ffe402411d2882a0f6d6302",
+    "products/mobile.svg": "sha256:8bc738b6040a8aa2379e015ee9a088346044041be9906fe0b03ede7147d9c737",
+    "products/studio.svg": "sha256:d0f29d6a68cbc38a6563fdd566ed4bb8cc72831145ed240e08784e4eb0ba43e1",
+    "social/github-banner.png": "sha256:702856c288e56437debb9a684a1118ad6e47861c41d53acd12f35fc2173934b9",
+    "social/og-image.png": "sha256:1edc893b819880d4efaeb58979b6c2aab0ef664400fce969d223facc70be09d5",
+    "tokens/colors.json": "sha256:5e583a66fc63f545b8bfddae8f398190d58eff1cdd9b281140e933c62d049af3",
+    "tokens/design-tokens.css": "sha256:5d22e7d22ef831214bb6efcb889c23568eebc7f21571f62e296aef5bcbae36b9",
+    "tokens/typography.json": "sha256:b9d2290d9428ad4bcb3c4d5a0a4f492d44d368dce47484f1922e2a47c74f274e"
+  }
+}

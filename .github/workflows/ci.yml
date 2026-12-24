@@ -19,6 +19,9 @@ jobs:
       - name: Install backend deps
         run: bun install --frozen-lockfile
 
+      - name: Verify brand manifest & asset checksums
+        run: node scripts/sync-brand.mjs --check
+
       - name: Backend typecheck
         run: bun run typecheck
 

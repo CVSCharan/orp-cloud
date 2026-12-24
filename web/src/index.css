@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/cvsthra-tokens.css";
 @import "./styles/tokens.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -6,6 +7,7 @@ html,
 body {
   background-color: var(--orp-bg);
   color: var(--orp-text);
+  font-family: var(--cvsthra-font-sans);
   overscroll-behavior: none;
   overflow-x: clip;
 }

@@ -158,7 +158,7 @@ describe("ORP Cloud Demo Account & Authenticated Routing", () => {
 
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText("Unable to reach ORP Cloud API")).toBeInTheDocument();
+      expect(screen.getByText("Unable to reach CVSTHRA Cloud API")).toBeInTheDocument();
     });
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign Out" })).toBeInTheDocument();
