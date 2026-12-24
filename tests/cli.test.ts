@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createApp } from "../src/api/app";
 import { loadConfig } from "../src/config";
 import { normalizeGitHubRemoteUrl, runCli } from "../src/cli/main";
@@ -217,6 +218,21 @@ describe("orp-cloud gh-style CLI", () => {
       expect(text).not.toContain(token);
     } finally {
       rmSync(tmpCfg, { recursive: true, force: true });
+    }
+  });
+
+  it("executes directly via shebang for both cvsthra-cloud and orp-cloud symlinks", () => {
+    const binDir = mkdtempSync(join(tmpdir(), "cvsthra-bin-test-"));
+    try {
+      const target = resolve(import.meta.dirname, "../src/cli/main.ts");
+      for (const alias of ["cvsthra-cloud", "orp-cloud"]) {
+        const binPath = join(binDir, alias);
+        symlinkSync(target, binPath);
+        const out = execFileSync(binPath, ["--help"], { encoding: "utf8" });
+        expect(out).toContain("orp-cloud CLI");
+      }
+    } finally {
+      rmSync(binDir, { recursive: true, force: true });
     }
   });
 });
